@@ -21,11 +21,12 @@ import { Link } from "@tanstack/react-router";
 import { useGT, useMessages } from "gt-react";
 import {
   AlertTriangleIcon,
+  BoxIcon,
   ChevronDownIcon,
-  ChevronRightIcon,
   ExternalLinkIcon,
   KeyRoundIcon,
   RotateCcwIcon,
+  TerminalIcon,
 } from "lucide-react";
 import { useState } from "react";
 
@@ -35,6 +36,7 @@ import { usePrimarySettings } from "../../hooks/useSettings";
 import type { ProviderInstanceEntry } from "../../providerInstances";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { RedactedSensitiveText } from "../settings/RedactedSensitiveText";
+import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { ScrollArea } from "../ui/scroll-area";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { PaceIcon, barColor } from "../usage/UsageLimits";
@@ -44,7 +46,6 @@ import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { ThreadDetailsMcpSection, ThreadDetailsModeLimitsSection } from "./ThreadDetailsMcpRows";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import { resolveThreadDetailsLimits, resolveThreadHttpQuotas } from "./ThreadDetailsUsage.logic";
-import { THREAD_DETAILS_PANEL_CHEVRON_CLASS } from "./threadDetailsPanelStyles";
 
 export type ThreadUsageLimitRun = Pick<
   OrchestrationV2Run,
@@ -140,52 +141,99 @@ function paceClipPath(tickLeft: string) {
   };
 }
 
-function CollapsibleNameListSection({
-  headingId,
-  title,
-  items,
-  prefix = "",
+function CollapsibleSkillsAndCommandsSection({
+  skills,
+  commands,
 }: {
-  readonly headingId: string;
-  readonly title: string;
-  readonly items: ReadonlyArray<string>;
-  readonly prefix?: string;
+  readonly skills: ReadonlyArray<string>;
+  readonly commands: ReadonlyArray<string>;
 }) {
+  const gt = useGT();
   const [sectionExpanded, setSectionExpanded] = useState(false);
 
-  if (items.length === 0) return null;
+  const total = skills.length + commands.length;
+  if (total === 0) return null;
 
-  const Chevron = sectionExpanded ? ChevronDownIcon : ChevronRightIcon;
+  const hasBoth = skills.length > 0 && commands.length > 0;
+  const title = hasBoth
+    ? gt("Skills / Commands")
+    : skills.length > 0
+      ? gt("Skills")
+      : gt("Commands");
+  const countLabel = hasBoth
+    ? `${skills.length} / ${commands.length}`
+    : String(skills.length > 0 ? skills.length : commands.length);
 
   return (
-    <ThreadDetailsSection headingId={headingId} title={title} showHeading={false}>
+    <ThreadDetailsSection
+      headingId="thread-details-skills-commands-heading"
+      title={title}
+      showHeading={false}
+    >
       <div className="flex flex-col">
-        <ThreadDetailsControl
-          size="sm"
-          variant="ghost"
-          part="row"
-          aria-expanded={sectionExpanded}
+        <CollapsibleSectionHeader
+          variant="panel"
+          tone="emphasized"
+          expanded={sectionExpanded}
           onClick={() => setSectionExpanded((current) => !current)}
+          accessory={
+            <span className="shrink-0 font-normal text-muted-foreground tabular-nums">
+              {countLabel}
+            </span>
+          }
         >
-          <span className="min-w-0 flex-1 truncate">{title}</span>
-          <span className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums">
-            {items.length}
-          </span>
-          <Chevron className={THREAD_DETAILS_PANEL_CHEVRON_CLASS} aria-hidden />
-        </ThreadDetailsControl>
+          {title}
+        </CollapsibleSectionHeader>
         {sectionExpanded ? (
-          <div className="mt-0.5 flex flex-col">
-            {items.map((name) => (
-              <div
-                key={name}
-                className="flex h-6 min-w-0 items-center rounded-lg px-2.5 text-xs text-muted-foreground"
-              >
-                <span className="truncate font-mono text-2xs">
-                  {prefix}
-                  {name}
-                </span>
+          <div className="mt-1 flex flex-col gap-2 pb-0.5">
+            {skills.length > 0 ? (
+              <div className="flex flex-col">
+                {hasBoth ? (
+                  <div className="flex items-center gap-2 px-2.5 py-1 select-none">
+                    <BoxIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+                    <span className="text-xs font-medium text-foreground/85">{gt("Skills")}</span>
+                    <span aria-hidden className="h-px flex-1 bg-border/50" />
+                    <span className="text-2xs font-normal text-muted-foreground tabular-nums">
+                      {skills.length}
+                    </span>
+                  </div>
+                ) : null}
+                <div className="mx-1.5 flex flex-col rounded-lg bg-black/[0.03] py-1 dark:bg-white/[0.04]">
+                  {skills.map((name) => (
+                    <div
+                      key={name}
+                      className="flex h-6 min-w-0 items-center px-2.5 text-muted-foreground"
+                    >
+                      <span className="truncate font-mono text-2xs">{name}</span>
+                    </div>
+                  ))}
+                </div>
               </div>
-            ))}
+            ) : null}
+            {commands.length > 0 ? (
+              <div className="flex flex-col">
+                {hasBoth ? (
+                  <div className="flex items-center gap-2 px-2.5 py-1 select-none">
+                    <TerminalIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
+                    <span className="text-xs font-medium text-foreground/85">{gt("Commands")}</span>
+                    <span aria-hidden className="h-px flex-1 bg-border/50" />
+                    <span className="text-2xs font-normal text-muted-foreground tabular-nums">
+                      {commands.length}
+                    </span>
+                  </div>
+                ) : null}
+                <div className="mx-1.5 flex flex-col rounded-lg bg-black/[0.03] py-1 dark:bg-white/[0.04]">
+                  {commands.map((name) => (
+                    <div
+                      key={name}
+                      className="flex h-6 min-w-0 items-center px-2.5 text-muted-foreground"
+                    >
+                      <span className="truncate font-mono text-2xs">/{name}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -553,9 +601,6 @@ export function ThreadDetailsModelCard({
     ]),
   ];
 
-  const HeaderChevron = headerExpanded ? ChevronDownIcon : ChevronRightIcon;
-  const UsageChevron = usageExpanded ? ChevronDownIcon : ChevronRightIcon;
-
   return (
     <div
       className="dropdown-glass isolate contain-paint grid min-h-0 max-h-full grid-rows-[minmax(0,1fr)] overflow-hidden rounded-2xl"
@@ -595,7 +640,13 @@ export function ThreadDetailsModelCard({
                     {gt("Queued edit")}
                   </span>
                 ) : null}
-                <HeaderChevron className={THREAD_DETAILS_PANEL_CHEVRON_CLASS} aria-hidden />
+                <ChevronDownIcon
+                  aria-hidden
+                  className={cn(
+                    "size-3 shrink-0 text-muted-foreground transition-transform",
+                    !headerExpanded && "-rotate-90",
+                  )}
+                />
               </ThreadDetailsControl>
 
               {headerExpanded ? (
@@ -692,21 +743,21 @@ export function ThreadDetailsModelCard({
               showHeading={false}
             >
               <div className="flex flex-col">
-                <ThreadDetailsControl
-                  size="sm"
-                  variant="ghost"
-                  part="row"
-                  aria-expanded={usageExpanded}
+                <CollapsibleSectionHeader
+                  variant="panel"
+                  tone="emphasized"
+                  expanded={usageExpanded}
                   onClick={() => setUsageExpanded((current) => !current)}
+                  accessory={
+                    usageHeaderSummary ? (
+                      <span className="shrink-0 font-normal text-muted-foreground tabular-nums">
+                        {usageHeaderSummary}
+                      </span>
+                    ) : undefined
+                  }
                 >
-                  <span className="min-w-0 flex-1 truncate">{gt("Usage")}</span>
-                  {usageHeaderSummary ? (
-                    <span className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums">
-                      {usageHeaderSummary}
-                    </span>
-                  ) : null}
-                  <UsageChevron className={THREAD_DETAILS_PANEL_CHEVRON_CLASS} aria-hidden />
-                </ThreadDetailsControl>
+                  {gt("Usage")}
+                </CollapsibleSectionHeader>
 
                 {usageExpanded ? (
                   <div className="mt-1.5 flex flex-col gap-2 pb-0.5">
@@ -774,18 +825,7 @@ export function ThreadDetailsModelCard({
             servers={providerMcpServers}
           />
 
-          <CollapsibleNameListSection
-            headingId="thread-details-skills-heading"
-            title={gt("Skills")}
-            items={skillNames}
-          />
-
-          <CollapsibleNameListSection
-            headingId="thread-details-commands-heading"
-            title={gt("Commands")}
-            items={commandNames}
-            prefix="/"
-          />
+          <CollapsibleSkillsAndCommandsSection skills={skillNames} commands={commandNames} />
 
           {headerExpanded ? (
             <ThreadDetailsModeLimitsSection

@@ -1,13 +1,12 @@
 import type { ProviderMcpServer, ProviderRuntimeModeLimit } from "@t3tools/contracts";
 import { useGT } from "gt-react";
-import { ChevronDownIcon, ChevronRightIcon, ShieldAlertIcon } from "lucide-react";
+import { ShieldAlertIcon } from "lucide-react";
 import { useState } from "react";
 
 import { cn } from "~/lib/utils";
+import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
-import { THREAD_DETAILS_PANEL_CHEVRON_CLASS } from "./threadDetailsPanelStyles";
 
 function mcpStatusDotClass(status: ProviderMcpServer["status"]): string {
   switch (status) {
@@ -46,11 +45,12 @@ function McpServerRow({
     }
   })();
 
-  const trailingLabel = showSource
-    ? (server.source ?? server.transport ?? statusLabel)
-    : server.status === "disabled" || server.status === "needs-auth" || server.status === "failed"
+  const trailingLabel =
+    server.status === "disabled" || server.status === "needs-auth" || server.status === "failed"
       ? statusLabel
-      : (server.transport ?? statusLabel);
+      : showSource
+        ? (server.source ?? null)
+        : null;
 
   return (
     <Tooltip>
@@ -74,9 +74,11 @@ function McpServerRow({
         >
           {server.name}
         </span>
-        <span className="max-w-28 shrink-0 truncate text-2xs text-muted-foreground">
-          {trailingLabel}
-        </span>
+        {trailingLabel ? (
+          <span className="max-w-28 shrink-0 truncate text-2xs text-muted-foreground">
+            {trailingLabel}
+          </span>
+        ) : null}
       </TooltipTrigger>
       <TooltipPopup side="left" sideOffset={16}>
         <div className="flex flex-col gap-0.5">
@@ -115,8 +117,6 @@ export function ThreadDetailsMcpSection({
 
   if (servers.length === 0) return null;
 
-  const Chevron = sectionExpanded ? ChevronDownIcon : ChevronRightIcon;
-
   return (
     <ThreadDetailsSection
       headingId={headingId}
@@ -125,19 +125,19 @@ export function ThreadDetailsMcpSection({
       showHeading={false}
     >
       <div className="flex flex-col">
-        <ThreadDetailsControl
-          size="sm"
-          variant="ghost"
-          part="row"
-          aria-expanded={sectionExpanded}
+        <CollapsibleSectionHeader
+          variant="panel"
+          tone="emphasized"
+          expanded={sectionExpanded}
           onClick={() => setSectionExpanded((current) => !current)}
+          accessory={
+            <span className="shrink-0 font-normal text-muted-foreground tabular-nums">
+              {servers.length}
+            </span>
+          }
         >
-          <span className="min-w-0 flex-1 truncate">{title}</span>
-          <span className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums">
-            {servers.length}
-          </span>
-          <Chevron className={THREAD_DETAILS_PANEL_CHEVRON_CLASS} aria-hidden />
-        </ThreadDetailsControl>
+          {title}
+        </CollapsibleSectionHeader>
         {sectionExpanded ? (
           <div className="mt-0.5 flex flex-col">
             {servers.map((server) => (

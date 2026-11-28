@@ -253,15 +253,14 @@ describe("ThreadDetailsModelCard", () => {
       width: "5%",
     });
 
-    // Expand MCP servers, Skills, Commands sections
+    // Expand MCP servers and combined Skills / Commands section
     await page.getByRole("button", { name: /MCP servers/ }).click();
     await expect.element(page.getByText("github")).toBeVisible();
     await expect.element(page.getByText("repo-postgres")).not.toBeInTheDocument();
 
-    await page.getByRole("button", { name: /Skills/ }).click();
+    await expect.element(page.getByText("1 / 12")).toBeVisible();
+    await page.getByRole("button", { name: /Skills \/ Commands/ }).click();
     await expect.element(page.getByText("test-t3-app")).toBeVisible();
-
-    await page.getByRole("button", { name: /Commands/ }).click();
     await expect.element(page.getByText("/review")).toBeVisible();
     await expect.element(page.getByText("/cmd-11")).toBeVisible();
     await expect

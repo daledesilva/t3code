@@ -241,7 +241,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                   separated={false}
                   showHeading={false}
                 >
-                  <div className="flex flex-col">
+                  <div className="flex flex-col gap-1.5">
                     {show.environment ? (
                       <BranchToolbar
                         layout="panel"
@@ -294,7 +294,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                   showHeading={false}
                   separated={density === "full"}
                 >
-                  <div className="flex flex-col">
+                  <div className="flex flex-col gap-1.5">
                     {show.branch ? (
                       <BranchToolbar layout="panel" panelSection="branch" {...branchToolbarProps} />
                     ) : null}

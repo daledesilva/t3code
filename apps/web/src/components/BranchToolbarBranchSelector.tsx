@@ -867,7 +867,7 @@ export function BranchToolbarBranchSelector({
       <div
         className={cn(
           "flex min-w-0",
-          displayMode === "panel" ? "w-full flex-col items-stretch" : "items-center gap-1",
+          displayMode === "panel" ? "w-full flex-col items-stretch gap-1.5" : "items-center gap-1",
           className,
         )}
       >

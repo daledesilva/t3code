@@ -811,7 +811,12 @@ export type OrchestrationV2ThreadLaunchWorkspaceStrategy =
 
 export const ORCHESTRATION_V2_WORKSPACE_PREPARATION_FAILURE_CODE = "workspace_preparation_failed";
 
-export const OrchestrationV2QueueHoldReason = Schema.Literals(["stop", "failure", "worktree"]);
+export const OrchestrationV2QueueHoldReason = Schema.Literals([
+  // Every reason also needs its rules in ORCHESTRATION_V2_QUEUE_HOLD_RULES.
+  "stop",
+  "failure",
+  "worktree",
+]);
 export type OrchestrationV2QueueHoldReason = typeof OrchestrationV2QueueHoldReason.Type;
 
 interface OrchestrationV2QueueHoldRule {

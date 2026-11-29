@@ -58,6 +58,9 @@ import {
   type OrchestrationV2ProviderTurn,
   type OrchestrationV2RemoteTaskChild,
   type OrchestrationV2ModelSwitch,
+  ORCHESTRATION_V2_QUEUE_HOLD_RULES,
+  orchestrationV2RunHoldReasons,
+  orchestrationV2RunPausesQueue,
   type OrchestrationV2QueueHoldReason,
   type OrchestrationV2Run,
   type OrchestrationV2RunAttempt,
@@ -1055,19 +1058,43 @@ function worktreeSetupPending(
   );
 }
 
-const GENERAL_RELEASE_HOLD_REASONS: ReadonlyArray<OrchestrationV2QueueHoldReason> = [
-  "stop",
-  "failure",
-  "worktree",
-];
+const QUEUE_HOLD_REASONS = Object.keys(
+  ORCHESTRATION_V2_QUEUE_HOLD_RULES,
+) as ReadonlyArray<OrchestrationV2QueueHoldReason>;
 
-function getRunHoldReasons(
-  run: Pick<OrchestrationV2Run, "queueHeld" | "queueHoldReasons">,
-): ReadonlyArray<OrchestrationV2QueueHoldReason> {
-  if (run.queueHoldReasons !== undefined && run.queueHoldReasons.length > 0) {
-    return run.queueHoldReasons;
+const GENERAL_RELEASE_HOLD_REASONS = QUEUE_HOLD_REASONS.filter(
+  (reason) => ORCHESTRATION_V2_QUEUE_HOLD_RULES[reason].release === "general",
+);
+
+/** Holds a Resume (or Send now) clears from a queued run; only Resume reaches `resume-next`. */
+function holdReasonsReleasedByResume(input: {
+  readonly isNextResumedRun: boolean;
+}): ReadonlyArray<OrchestrationV2QueueHoldReason> {
+  return QUEUE_HOLD_REASONS.filter((reason) => {
+    const { release } = ORCHESTRATION_V2_QUEUE_HOLD_RULES[reason];
+    return (
+      release === "general" ||
+      release === "resume" ||
+      (release === "resume-next" && input.isNextResumedRun)
+    );
+  });
+}
+
+const getRunHoldReasons = orchestrationV2RunHoldReasons;
+
+/** The thread whose queue may be free to start its next run after this command, if any. */
+function threadQueueReleasedBy(command: OrchestrationV2ServerCommand): ThreadId | null {
+  switch (command.type) {
+    case "queue.resume":
+    case "queued-run.start":
+    case "queued-run.edit":
+    case "queued-run.reorder":
+      return command.threadId;
+    case "queued-run.hold":
+      return command.held ? null : command.threadId;
+    default:
+      return null;
   }
-  return run.queueHeld === true ? ["stop"] : [];
 }
 
 function initialQueueHoldFields(
@@ -8409,10 +8436,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
               ),
             );
       const queueIsHeld = projection.runs.some(
-        (candidate) =>
-          candidate.status === "queued" &&
-          candidate.queueHeld === true &&
-          getRunHoldReasons(candidate).some((reason) => reason !== "edit"),
+        (candidate) => candidate.status === "queued" && orchestrationV2RunPausesQueue(candidate),
       );
       // Buffered wakes need a T3 run for output the CLI already started producing.
       // Stop still holds wakes that arrive before the active run settles.
@@ -16959,9 +16983,12 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           const updatedRun =
             selectedRunId !== undefined && run.id === selectedRunId
               ? withRunHoldReasons(run, [])
-              : command.type === "queue.resume" && nextRun !== undefined && run.id === nextRun.id
-                ? removeRunHoldReasons(run, [...GENERAL_RELEASE_HOLD_REASONS, "stop_before"])
-                : removeRunHoldReasons(run, GENERAL_RELEASE_HOLD_REASONS);
+              : removeRunHoldReasons(
+                  run,
+                  holdReasonsReleasedByResume({
+                    isNextResumedRun: command.type === "queue.resume" && run.id === nextRun?.id,
+                  }),
+                );
           yield* emit(
             events,
             command,
@@ -17107,15 +17134,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           }),
       ),
     );
-    if (
-      command.type === "queue.resume" ||
-      command.type === "queued-run.start" ||
-      command.type === "queued-run.edit" ||
-      command.type === "queued-run.reorder" ||
-      (command.type === "queued-run.hold" && !command.held)
-    ) {
+    const releasedQueueThreadId = threadQueueReleasedBy(command);
+    if (releasedQueueThreadId !== null) {
       yield* mapDispatchError(command)(
-        startNextQueuedRun(command.threadId, {
+        startNextQueuedRun(releasedQueueThreadId, {
           userStarted: true,
           ...(command.type === "queued-run.start" ? { queuedRunId: command.runId } : {}),
         }),
@@ -17366,16 +17388,14 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
         commandThreadId: commandThreadId(command),
       });
     }
-    if (
-      command.type === "queue.resume" ||
-      command.type === "queued-run.start" ||
-      command.type === "queued-run.edit" ||
-      command.type === "queued-run.reorder" ||
-      (command.type === "queued-run.hold" && !command.held) ||
-      (command.type === "thread.runtime-mode.set" && runtimeModeCeiling !== undefined)
-    ) {
+    const releasedQueueThreadId =
+      threadQueueReleasedBy(command) ??
+      (command.type === "thread.runtime-mode.set" && runtimeModeCeiling !== undefined
+        ? command.threadId
+        : null);
+    if (releasedQueueThreadId !== null) {
       yield* mapDispatchError(command)(
-        startNextQueuedRun(command.threadId, {
+        startNextQueuedRun(releasedQueueThreadId, {
           userStarted: command.type !== "thread.runtime-mode.set",
           ...(command.type === "queued-run.start" ? { queuedRunId: command.runId } : {}),
         }),

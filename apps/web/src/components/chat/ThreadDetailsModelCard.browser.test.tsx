@@ -1,4 +1,5 @@
 import {
+  EnvironmentId,
   ProviderDriverKind,
   ProviderInstanceId,
   type ProviderMcpServer,
@@ -10,7 +11,7 @@ import { page } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
 import type { ProviderInstanceEntry } from "../../providerInstances";
-import { ThreadDetailsModelCard } from "./ThreadDetailsModelCard";
+import { ThreadDetailsModelCard, ThreadDetailsModelCardPair } from "./ThreadDetailsModelCard";
 
 function makeProvider(overrides?: Partial<ServerProvider>): ServerProvider {
   return {
@@ -76,6 +77,8 @@ function makeProvider(overrides?: Partial<ServerProvider>): ServerProvider {
   };
 }
 
+const ENVIRONMENT_ID = EnvironmentId.make("environment-local");
+
 function makeEntry(provider: ServerProvider): ProviderInstanceEntry {
   return {
     instanceId: provider.instanceId,
@@ -113,6 +116,7 @@ describe("ThreadDetailsModelCard", () => {
 
     await using _screen = await render(
       <ThreadDetailsModelCard
+        environmentId={ENVIRONMENT_ID}
         providerEntry={makeEntry(provider)}
         selectedModel="claude-opus-5-5"
         providers={[provider]}
@@ -280,6 +284,7 @@ describe("ThreadDetailsModelCard", () => {
 
     await using _screen = await render(
       <ThreadDetailsModelCard
+        environmentId={ENVIRONMENT_ID}
         providerEntry={makeEntry(provider)}
         selectedModel="claude-opus-5-5"
         providers={[provider]}
@@ -304,5 +309,45 @@ describe("ThreadDetailsModelCard", () => {
     await expect.element(page.getByRole("button", { name: /Skills/ })).not.toBeInTheDocument();
     await expect.element(page.getByRole("button", { name: /Commands/ })).not.toBeInTheDocument();
     await expect.element(page.getByRole("button", { name: /Usage/ })).not.toBeInTheDocument();
+  });
+
+  it("shows the running model and the composer model as two cards with one open at a time", async () => {
+    const provider = makeProvider();
+    const shared = {
+      environmentId: ENVIRONMENT_ID,
+      providerEntry: makeEntry(provider),
+      providers: [provider],
+      sources: [],
+      isServerThread: true,
+      isEditingQueuedRun: false,
+      mcpServers: [],
+      runtimeModeLimits: [],
+      cwd: "/repo",
+    };
+
+    await using _screen = await render(
+      <ThreadDetailsModelCardPair
+        running={{ ...shared, selectedModel: "claude-sonnet-5-5" }}
+        composer={{ ...shared, selectedModel: "claude-opus-5-5" }}
+      />,
+    );
+
+    const cards = () => [...document.querySelectorAll("[data-thread-details-model-card]")];
+    await expect.poll(() => cards().length).toBe(2);
+    const [running, composer] = cards();
+    expect(running?.textContent).toContain("Claude Sonnet 5.5");
+    expect(running?.textContent).toContain("Running in background");
+    expect(running?.getAttribute("data-collapsed")).toBe("true");
+    expect(composer?.textContent).toContain("Claude Opus 5.5");
+    expect(composer?.textContent).toContain("Set in composer");
+    expect(composer?.getAttribute("data-collapsed")).toBeNull();
+
+    await page.getByRole("button", { name: "Show Claude Sonnet 5.5 details" }).click();
+
+    await expect.poll(() => cards()[0]?.getAttribute("data-collapsed") ?? null).toBeNull();
+    expect(cards()[1]?.getAttribute("data-collapsed")).toBe("true");
+    expect(
+      cards()[0]?.querySelector('[data-testid="model-card-usage-bar-session"]'),
+    ).not.toBeNull();
   });
 });

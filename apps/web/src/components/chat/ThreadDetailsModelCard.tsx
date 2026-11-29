@@ -1,4 +1,5 @@
 import {
+  type EnvironmentId,
   type ModelSelection,
   type OrchestrationV2Run,
   type ProviderInstanceId,
@@ -11,6 +12,7 @@ import {
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
 import {
   formatRunUsageUsedPercent,
+  instanceHubs,
   paceOf,
   paceRemainingPercent,
   remainingPercent,
@@ -46,6 +48,7 @@ import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { ThreadDetailsMcpSection, ThreadDetailsModeLimitsSection } from "./ThreadDetailsMcpRows";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import { resolveThreadDetailsLimits, resolveThreadHttpQuotas } from "./ThreadDetailsUsage.logic";
+import { useLiveProviderUsageRefresh } from "./useLiveProviderUsageRefresh";
 
 export type ThreadUsageLimitRun = Pick<
   OrchestrationV2Run,
@@ -53,6 +56,7 @@ export type ThreadUsageLimitRun = Pick<
 >;
 
 export interface ThreadDetailsModelCardProps {
+  readonly environmentId: EnvironmentId;
   readonly providerEntry: ProviderInstanceEntry | null;
   readonly selectedModel: string | null;
   readonly providers: readonly ServerProvider[];
@@ -66,6 +70,11 @@ export interface ThreadDetailsModelCardProps {
   readonly runtimeModeLimits: ReadonlyArray<ProviderRuntimeModeLimit>;
   readonly cwd: string | null;
   readonly onOpenProviderSetup?: (instanceId: ProviderInstanceId) => void;
+  /** Says which model this is when the panel shows more than one. */
+  readonly label?: string;
+  /** Shows only the header row; pressing it calls `onExpand`. */
+  readonly collapsed?: boolean;
+  readonly onExpand?: () => void;
 }
 
 const WINDOW_RESET_TOLERANCE_MS = 60_000;
@@ -139,6 +148,14 @@ function paceClipPath(tickLeft: string) {
   return {
     clipPath: `polygon(-1px -1px, calc(${tickLeft} - 3px) -1px, calc(${tickLeft} - 3px) calc(100% + 1px), calc(${tickLeft} + 3px) calc(100% + 1px), calc(${tickLeft} + 3px) -1px, calc(100% + 1px) -1px, calc(100% + 1px) calc(100% + 1px), -1px calc(100% + 1px))`,
   };
+}
+
+function ModelCardChip({ children }: { readonly children: string }) {
+  return (
+    <span className="shrink-0 rounded-md bg-black/[0.06] px-1.5 py-0.5 text-4xs font-medium text-foreground/80 dark:bg-white/[0.1]">
+      {children}
+    </span>
+  );
 }
 
 function CollapsibleSkillsAndCommandsSection({
@@ -410,7 +427,36 @@ function UsageLimitBarRow({
   );
 }
 
+/**
+ * Two models are in play: one a run is working on, and a different one set in the composer for
+ * the next send. Each gets a card, and opening one collapses the other.
+ */
+export function ThreadDetailsModelCardPair(props: {
+  readonly running: ThreadDetailsModelCardProps;
+  readonly composer: ThreadDetailsModelCardProps;
+}) {
+  const gt = useGT();
+  const [expanded, setExpanded] = useState<"running" | "composer">("composer");
+  return (
+    <div className="flex min-h-0 flex-col gap-2.5" data-thread-details-model-cards>
+      <ThreadDetailsModelCard
+        {...props.running}
+        label={gt("Running in background")}
+        collapsed={expanded !== "running"}
+        onExpand={() => setExpanded("running")}
+      />
+      <ThreadDetailsModelCard
+        {...props.composer}
+        label={gt("Set in composer")}
+        collapsed={expanded !== "composer"}
+        onExpand={() => setExpanded("composer")}
+      />
+    </div>
+  );
+}
+
 export function ThreadDetailsModelCard({
+  environmentId,
   providerEntry,
   selectedModel,
   providers,
@@ -424,6 +470,9 @@ export function ThreadDetailsModelCard({
   runtimeModeLimits,
   cwd,
   onOpenProviderSetup,
+  label,
+  collapsed = false,
+  onExpand,
 }: ThreadDetailsModelCardProps) {
   const gt = useGT();
   const m = useMessages();
@@ -441,6 +490,14 @@ export function ThreadDetailsModelCard({
 
   const [headerExpanded, setHeaderExpanded] = useState(hasAlert);
   const [usageExpanded, setUsageExpanded] = useState(true);
+  useLiveProviderUsageRefresh({
+    environmentId,
+    instanceId: provider?.instanceId ?? null,
+    includeSharedSources:
+      provider !== null &&
+      (instanceHubs(provider, sources).length > 0 ||
+        resolveThreadHttpQuotas(provider.instanceId, sources).length > 0),
+  });
 
   if (!providerEntry || !provider) return null;
 
@@ -601,6 +658,53 @@ export function ThreadDetailsModelCard({
     ]),
   ];
 
+  const cardChip = isEditingQueuedRun ? gt("Queued edit") : (label ?? null);
+  const providerIcon = (
+    <ProviderInstanceIcon
+      driverKind={providerEntry.driverKind}
+      displayName={providerEntry.displayName}
+      accentColor={providerEntry.accentColor}
+      acpRegistryAgentId={providerEntry.acpRegistryAgentId}
+      acpRegistryIconUrl={providerEntry.acpRegistryIconUrl}
+      size="compact"
+      iconClassName="size-4"
+    />
+  );
+
+  if (collapsed) {
+    return (
+      <div
+        className="dropdown-glass isolate shrink-0 overflow-hidden rounded-2xl p-1.5"
+        data-thread-details-model-card
+        data-collapsed="true"
+      >
+        <ThreadDetailsControl
+          size="sm"
+          variant="ghost"
+          part="row"
+          aria-label={gt("Show {model} details", { model: modelName })}
+          aria-expanded={false}
+          onClick={onExpand}
+        >
+          {providerIcon}
+          <span className="min-w-0 flex-1 truncate text-xs font-medium text-muted-foreground">
+            {modelName}
+          </span>
+          {cardChip !== null ? <ModelCardChip>{cardChip}</ModelCardChip> : null}
+          {usageHeaderSummary ? (
+            <span className="shrink-0 text-2xs text-muted-foreground tabular-nums">
+              {usageHeaderSummary}
+            </span>
+          ) : null}
+          <ChevronDownIcon
+            aria-hidden
+            className="size-3 shrink-0 -rotate-90 text-muted-foreground"
+          />
+        </ThreadDetailsControl>
+      </div>
+    );
+  }
+
   return (
     <div
       className="dropdown-glass isolate contain-paint grid min-h-0 max-h-full grid-rows-[minmax(0,1fr)] overflow-hidden rounded-2xl"
@@ -623,23 +727,11 @@ export function ThreadDetailsModelCard({
                 aria-expanded={headerExpanded}
                 onClick={() => setHeaderExpanded((current) => !current)}
               >
-                <ProviderInstanceIcon
-                  driverKind={providerEntry.driverKind}
-                  displayName={providerEntry.displayName}
-                  accentColor={providerEntry.accentColor}
-                  acpRegistryAgentId={providerEntry.acpRegistryAgentId}
-                  acpRegistryIconUrl={providerEntry.acpRegistryIconUrl}
-                  size="compact"
-                  iconClassName="size-4"
-                />
+                {providerIcon}
                 <span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">
                   {modelName}
                 </span>
-                {isEditingQueuedRun ? (
-                  <span className="shrink-0 rounded-md bg-black/[0.06] px-1.5 py-0.5 text-4xs font-medium text-foreground/80 dark:bg-white/[0.1]">
-                    {gt("Queued edit")}
-                  </span>
-                ) : null}
+                {cardChip !== null ? <ModelCardChip>{cardChip}</ModelCardChip> : null}
                 <ChevronDownIcon
                   aria-hidden
                   className={cn(

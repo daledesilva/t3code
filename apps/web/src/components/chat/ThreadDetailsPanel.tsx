@@ -1,6 +1,7 @@
 import type {
   EditorId,
   EnvironmentId,
+  ModelSelection,
   ProjectId,
   ProjectScript,
   ResolvedKeybindingsConfig,
@@ -31,7 +32,11 @@ import {
   type ThreadDetailsUsageInput,
 } from "./ThreadDetailsUsage";
 import { ThreadDetailsMcpSection, ThreadDetailsModeLimitsSection } from "./ThreadDetailsMcpRows";
-import { ThreadDetailsModelCard, type ThreadDetailsModelCardProps } from "./ThreadDetailsModelCard";
+import {
+  ThreadDetailsModelCard,
+  ThreadDetailsModelCardPair,
+  type ThreadDetailsModelCardProps,
+} from "./ThreadDetailsModelCard";
 import { ThreadDetailsItemsMenuItems } from "./ThreadDetailsItemsMenu";
 import { resolveThreadDetailsVisibility, THREAD_DETAILS_ITEMS } from "./threadDetailsItems";
 import { useClientSettings } from "../../hooks/useSettings";
@@ -98,8 +103,12 @@ interface ThreadDetailsPanelProps extends Pick<
   usage: ThreadDetailsUsageInput;
   modelCard?: Omit<
     ThreadDetailsModelCardProps,
-    "mcpServers" | "runtimeModeLimits" | "cwd" | "isServerThread"
+    "environmentId" | "mcpServers" | "runtimeModeLimits" | "cwd" | "isServerThread"
   >;
+  /** A run working on a model other than the composer's; it gets its own card above. */
+  runningModelCard?: Pick<ThreadDetailsModelCardProps, "providerEntry" | "selectedModel"> & {
+    readonly modelSelection: ModelSelection;
+  };
 }
 
 export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
@@ -117,6 +126,13 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
       activeModelProviderInstanceId ?? undefined,
       props.gitCwd,
     ),
+  );
+  const runningModelInstanceId = props.runningModelCard?.providerEntry?.instanceId ?? null;
+  const runningMcpServers = useProviderMcpServers(
+    providerMcpServersTarget(props.environmentId, runningModelInstanceId, props.gitCwd),
+  );
+  const runningModeLimits = useProviderRuntimeModeLimits(
+    runtimeModeLimitsTarget(props.environmentId, runningModelInstanceId ?? undefined, props.gitCwd),
   );
   const repoMcpServers = mcpServers.filter((server) => server.scope === "repo");
   const repoModeLimits = runtimeModeLimits.filter((limit) => limit.reason === "project-settings");
@@ -174,16 +190,34 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
       : {}),
   };
 
+  const composerModelCardProps =
+    props.modelCard && props.modelCard.providerEntry
+      ? {
+          ...props.modelCard,
+          environmentId: props.environmentId,
+          isServerThread: props.isServerThread,
+          mcpServers,
+          runtimeModeLimits,
+          cwd: props.gitCwd,
+        }
+      : null;
   const secondaryCard =
-    props.modelCard && props.modelCard.providerEntry ? (
-      <ThreadDetailsModelCard
-        {...props.modelCard}
-        isServerThread={props.isServerThread}
-        mcpServers={mcpServers}
-        runtimeModeLimits={runtimeModeLimits}
-        cwd={props.gitCwd}
+    composerModelCardProps === null ? null : props.runningModelCard?.providerEntry ? (
+      <ThreadDetailsModelCardPair
+        running={{
+          ...composerModelCardProps,
+          providerEntry: props.runningModelCard.providerEntry,
+          selectedModel: props.runningModelCard.selectedModel,
+          threadModelSelection: props.runningModelCard.modelSelection,
+          isEditingQueuedRun: false,
+          mcpServers: runningMcpServers,
+          runtimeModeLimits: runningModeLimits,
+        }}
+        composer={composerModelCardProps}
       />
-    ) : null;
+    ) : (
+      <ThreadDetailsModelCard {...composerModelCardProps} />
+    );
 
   return (
     <ThreadDetailsCard

@@ -438,7 +438,7 @@ export function ThreadDetailsModelCardPair(props: {
   const gt = useGT();
   const [expanded, setExpanded] = useState<"running" | "composer">("composer");
   return (
-    <div className="flex min-h-0 flex-col gap-2.5" data-thread-details-model-cards>
+    <div className="flex min-h-0 min-w-0 flex-col gap-2.5" data-thread-details-model-cards>
       <ThreadDetailsModelCard
         {...props.running}
         label={gt("Running in background")}
@@ -674,7 +674,7 @@ export function ThreadDetailsModelCard({
   if (collapsed) {
     return (
       <div
-        className="dropdown-glass isolate shrink-0 overflow-hidden rounded-2xl p-1.5"
+        className="dropdown-glass isolate min-w-0 shrink-0 overflow-hidden rounded-2xl p-1.5"
         data-thread-details-model-card
         data-collapsed="true"
       >
@@ -682,20 +682,25 @@ export function ThreadDetailsModelCard({
           size="sm"
           variant="ghost"
           part="row"
+          multiline
           aria-label={gt("Show {model} details", { model: modelName })}
           aria-expanded={false}
           onClick={onExpand}
         >
           {providerIcon}
-          <span className="min-w-0 flex-1 truncate text-xs font-medium text-muted-foreground">
-            {modelName}
-          </span>
-          {cardChip !== null ? <ModelCardChip>{cardChip}</ModelCardChip> : null}
-          {usageHeaderSummary ? (
-            <span className="shrink-0 text-2xs text-muted-foreground tabular-nums">
-              {usageHeaderSummary}
+          <span className="flex min-w-0 flex-1 flex-col items-start gap-1">
+            <span className="w-full truncate text-left text-xs font-medium text-muted-foreground">
+              {modelName}
             </span>
-          ) : null}
+            <span className="flex w-full min-w-0 items-center gap-1.5">
+              {cardChip !== null ? <ModelCardChip>{cardChip}</ModelCardChip> : null}
+              {usageHeaderSummary ? (
+                <span className="truncate text-2xs text-muted-foreground tabular-nums">
+                  {usageHeaderSummary}
+                </span>
+              ) : null}
+            </span>
+          </span>
           <ChevronDownIcon
             aria-hidden
             className="size-3 shrink-0 -rotate-90 text-muted-foreground"

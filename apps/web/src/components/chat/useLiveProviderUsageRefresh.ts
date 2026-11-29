@@ -2,7 +2,7 @@ import type { EnvironmentId, ProviderInstanceId } from "@t3tools/contracts";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { useAtomValue } from "@effect/atom-react";
 import { Atom } from "effect/reactivity";
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 
 import { useStableCallback } from "../../hooks/useStableCallback";
 import { serverEnvironment } from "../../state/server";
@@ -45,6 +45,9 @@ const providerActivityKeyAtom = Atom.family((key: string) => {
 
 const NO_ACTIVITY_ATOM = Atom.make("");
 
+// Shared across cards, so two cards for one provider, or a card that remounts, read it only once.
+const lastLiveRefreshAt = new Map<string, number>();
+
 /**
  * Keeps a provider's usage bars live while agents spend it: each burst of activity on that
  * instance asks the server to re-read usage, throttled so bursts share one read. The server's
@@ -66,10 +69,10 @@ export function useLiveProviderUsageRefresh(input: {
   const refreshProviders = useAtomCommand(serverEnvironment.refreshProviders, {
     reportFailure: false,
   });
-  const lastRefreshAtRef = useRef(0);
+  const throttleKey = JSON.stringify([environmentId, instanceId, includeSharedSources]);
   const refreshUsage = useStableCallback(() => {
     if (instanceId === null) return;
-    lastRefreshAtRef.current = Date.now();
+    lastLiveRefreshAt.set(throttleKey, Date.now());
     void refreshProviders({
       environmentId,
       input: { limitsOnly: true, ...(includeSharedSources ? {} : { instanceId }) },
@@ -82,9 +85,18 @@ export function useLiveProviderUsageRefresh(input: {
     // Measured from the last read, so a steady stream of activity still refreshes on schedule.
     const wait = Math.max(
       0,
-      lastRefreshAtRef.current + LIVE_USAGE_REFRESH_MIN_INTERVAL_MS - Date.now(),
+      (lastLiveRefreshAt.get(throttleKey) ?? 0) + LIVE_USAGE_REFRESH_MIN_INTERVAL_MS - Date.now(),
     );
-    const timer = window.setTimeout(refreshUsage, wait);
+    const timer = window.setTimeout(() => {
+      // Another card for this provider may have read it while this one waited.
+      if (
+        Date.now() - (lastLiveRefreshAt.get(throttleKey) ?? 0) <
+        LIVE_USAGE_REFRESH_MIN_INTERVAL_MS
+      ) {
+        return;
+      }
+      refreshUsage();
+    }, wait);
     return () => window.clearTimeout(timer);
-  }, [activityKey, canRefresh, refreshUsage]);
+  }, [activityKey, canRefresh, refreshUsage, throttleKey]);
 }

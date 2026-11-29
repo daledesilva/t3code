@@ -332,3 +332,54 @@ it.effect(
       assert.equal(projCAfterDeleteA.runs[0]?.status, "starting");
     }).pipe(Effect.provide(makeLayerTest())),
 );
+
+it.effect(
+  "preserves an existing stop hold when a predecessor finishes and only clears start_after",
+  () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const threadA = ThreadId.make("thread:hold-compose-A");
+      const threadB = ThreadId.make("thread:hold-compose-B");
+
+      yield* createThread(threadA);
+      yield* send(threadA, "work A");
+
+      // Thread B starts a run, queues a follow-up, gets stopped (placing a "stop" hold on the queued run),
+      // and is then chained behind thread A (adding "start_after" alongside "stop").
+      yield* createThread(threadB);
+      yield* send(threadB, "work B1");
+      yield* send(threadB, "work B2");
+      yield* orchestrator.dispatch({
+        type: "thread.stop",
+        commandId: CommandId.make("stop:B"),
+        threadId: threadB,
+      });
+
+      const projBStopped = yield* orchestrator.getThreadProjection(threadB);
+      const queuedB2 = projBStopped.runs.find((run) => run.status === "queued");
+      assert.isDefined(queuedB2);
+      assert.equal(queuedB2?.queueHeld, true);
+
+      yield* orchestrator.dispatch({
+        type: "thread.start-after.set",
+        commandId: CommandId.make("set:B-after-A"),
+        threadId: threadB,
+        startAfterThreadId: threadA,
+      });
+
+      const projBChained = yield* orchestrator.getThreadProjection(threadB);
+      const chainedB2 = projBChained.runs.find((run) => run.id === queuedB2!.id);
+      assert.equal(chainedB2?.queueHeld, true);
+      assert.deepEqual(chainedB2?.queueHoldReasons, ["stop", "start_after"]);
+
+      // Completing A clears startAfterThreadId and removes "start_after", but B2 stays held by "stop".
+      yield* completeActiveRun(threadA, "completed");
+
+      const projBAfterA = yield* orchestrator.getThreadProjection(threadB);
+      assert.isNull(projBAfterA.thread.startAfterThreadId ?? null);
+      const heldB2AfterA = projBAfterA.runs.find((run) => run.id === queuedB2!.id);
+      assert.equal(heldB2AfterA?.status, "queued");
+      assert.equal(heldB2AfterA?.queueHeld, true);
+      assert.isUndefined(heldB2AfterA?.queueHoldReasons);
+    }).pipe(Effect.provide(makeLayerTest())),
+);

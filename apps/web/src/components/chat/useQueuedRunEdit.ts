@@ -232,6 +232,8 @@ export function useQueuedRunEdit(input: {
   const isSaving = useAtomValue(queuedRunEdits.savingAtom)[editKey] === true;
   const editDraftTarget: DraftId | null =
     editing === null ? null : queuedRunEditDraftId(routeThreadRef, editing.runId);
+  // The draft whose model is being chosen: the queued message while it is open, else the thread's.
+  const draftTarget = editDraftTarget ?? threadDraftTarget;
 
   const imageResources = (editing?.existingAttachments ?? [])
     .filter((attachment) => attachment.type === "image")
@@ -579,6 +581,7 @@ export function useQueuedRunEdit(input: {
     editingRunId: editing?.runId ?? null,
     isEditing: editing !== null,
     isSaving,
+    draftTarget,
     editDraftTarget,
     editingAttachments,
     removedEditingAttachments,

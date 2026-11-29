@@ -60,6 +60,20 @@ const EMPTY_RESPONDING_REQUEST_IDS: RuntimeRequestId[] = [];
 const EMPTY_COMPOSER_BANNER_ITEMS: ReadonlyArray<ComposerBannerStackItem> = [];
 const noop = () => {};
 
+// Thread-level question and resume controls belong to the bottom composer, never a queued edit.
+const THREAD_ONLY_COMPOSER_PROPS = {
+  canResume: false,
+  onResume: noop,
+  pendingUserInputs: EMPTY_PENDING_USER_INPUTS,
+  activePendingIsResponding: false,
+  respondingRequestIds: EMPTY_RESPONDING_REQUEST_IDS,
+  onSelectActivePendingUserInputOption: noop,
+  onAdvanceActivePendingUserInput: noop,
+  onDismissActivePendingUserInput: noop,
+  onPreviousActivePendingUserInputQuestion: noop,
+  onChangeActivePendingUserInputCustomAnswer: noop,
+};
+
 function withReplyReference(prompt: string, replyTo: ResponseContextRecord | null): string {
   return replyTo && !collectInlineContextIds(prompt).includes(replyTo.contextId)
     ? `${formatInlineContextReference(responseContextReference(replyTo))} ${prompt}`
@@ -329,6 +343,7 @@ export function QueuedRunInlineComposer(props: {
         <ComposerSurface.Host inert={isSaving} aria-busy={isSaving}>
           <div className="relative z-10">
             <ChatComposer
+              {...THREAD_ONLY_COMPOSER_PROPS}
               editorTestId="queued-run-composer-editor"
               canOperateThread={canOperateThread}
               reportedModelSelection={null}
@@ -356,7 +371,6 @@ export function QueuedRunInlineComposer(props: {
               canSteer={canSteer}
               canInterrupt={false}
               isSendBusy={isSaving}
-              canResume={false}
               isRevertingCheckpoint={false}
               sendDisabledReason={
                 !canOperateThread ? gt("This connection cannot change threads.") : null
@@ -372,9 +386,6 @@ export function QueuedRunInlineComposer(props: {
               activePendingApproval={null}
               pendingApprovals={EMPTY_PENDING_APPROVALS}
               onHeldRequestIdsChange={noop}
-              pendingUserInputs={EMPTY_PENDING_USER_INPUTS}
-              activePendingIsResponding={false}
-              respondingRequestIds={EMPTY_RESPONDING_REQUEST_IDS}
               runtimeMode={activeThread?.runtimeMode ?? "approval-required"}
               defaultRuntimeMode={activeThread?.runtimeMode ?? "approval-required"}
               lockedProvider={lockedProvider}
@@ -406,13 +417,7 @@ export function QueuedRunInlineComposer(props: {
               onPageScrollRelease={noop}
               onCompactContext={noop}
               onSend={handleSave}
-              onResume={noop}
               onInterrupt={noop}
-              onSelectActivePendingUserInputOption={noop}
-              onAdvanceActivePendingUserInput={noop}
-              onDismissActivePendingUserInput={noop}
-              onPreviousActivePendingUserInputQuestion={noop}
-              onChangeActivePendingUserInputCustomAnswer={noop}
               onProviderModelSelect={onProviderModelSelectStable}
               onOpenProviderSetup={openProviderSetupStable}
               getModelDisabledReason={getModelDisabledReason}

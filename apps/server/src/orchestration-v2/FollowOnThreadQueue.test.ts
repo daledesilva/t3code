@@ -383,3 +383,36 @@ it.effect(
       assert.isUndefined(heldB2AfterA?.queueHoldReasons);
     }).pipe(Effect.provide(makeLayerTest())),
 );
+
+it.effect(
+  "does not add a phantom stop hold when queueing additional messages on a waiting follow-on thread",
+  () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const threadA = ThreadId.make("thread:multi-msg-A");
+      const threadB = ThreadId.make("thread:multi-msg-B");
+
+      yield* createThread(threadA);
+      yield* send(threadA, "work A");
+
+      yield* createThread(threadB, threadA);
+      yield* send(threadB, "first follow-on message");
+      yield* send(threadB, "second follow-on message");
+
+      const projBWaiting = yield* orchestrator.getThreadProjection(threadB);
+      assert.equal(projBWaiting.runs.length, 2);
+      for (const run of projBWaiting.runs) {
+        assert.equal(run.status, "queued");
+        assert.equal(run.queueHeld, true);
+        assert.deepEqual(run.queueHoldReasons, ["start_after"]);
+      }
+
+      yield* completeActiveRun(threadA, "completed");
+
+      const projBAfterA = yield* orchestrator.getThreadProjection(threadB);
+      assert.isNull(projBAfterA.thread.startAfterThreadId ?? null);
+      assert.equal(projBAfterA.runs[0]?.status, "starting");
+      assert.equal(projBAfterA.runs[1]?.status, "queued");
+      assert.equal(projBAfterA.runs[1]?.queueHeld, false);
+    }).pipe(Effect.provide(makeLayerTest())),
+);

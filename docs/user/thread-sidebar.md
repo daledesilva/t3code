@@ -54,8 +54,8 @@ When a draft is set up to queue:
 
 On an existing conversation, drag a working thread from the sidebar onto **Wait for...**, which
 appears just above the message box. Messages you queue in that conversation sit below it, and
-they wait until those threads finish. This is available while the conversation is idle. Remove a
-thread from that list to send the next message immediately.
+they wait until those threads finish. This is available while the conversation is idle. Use
+**Send now** on a queued message—or remove a waiting thread from the list—to start immediately.
 
 ### Group threads by project (beta)
 

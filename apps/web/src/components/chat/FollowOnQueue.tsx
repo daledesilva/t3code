@@ -161,6 +161,7 @@ export function FollowOnQueueSection({
   isSidebarDragging = false,
   canOperate = true,
   newThread = false,
+  hasQueuedTurns = false,
   onRemoveItem,
   onReorderQueue,
   onDropSidebarThread,
@@ -173,6 +174,8 @@ export function FollowOnQueueSection({
   readonly canOperate?: boolean | undefined;
   /** The viewed thread is an unsent draft, which changes how the queue tooltips read. */
   readonly newThread?: boolean | undefined;
+  /** The thread already has a queued prompt with a Send now button directly below this list. */
+  readonly hasQueuedTurns?: boolean | undefined;
   readonly onRemoveItem?: ((threadId: ThreadId) => void) | undefined;
   readonly onReorderQueue: (input: {
     readonly movedThreadId: ThreadId;
@@ -206,12 +209,11 @@ export function FollowOnQueueSection({
       : newThread
         ? gt("These threads run after your new thread finishes.")
         : gt("These threads run after this thread finishes.");
-  const removeItem = canOperate ? onRemoveItem : undefined;
+  const hideSingleRemoveForSendNow = section === "before" && hasQueuedTurns && items.length === 1;
+  const removeItem = canOperate && !hideSingleRemoveForSendNow ? onRemoveItem : undefined;
   const itemIds = items.map((item) => item.id);
-  const canReorder =
-    canOperate &&
-    beforeQueue.length + afterQueue.length > 1 &&
-    items.some((item) => !item.isRunning);
+  const movableItemCount = items.filter((item) => !item.isRunning).length;
+  const canReorder = canOperate && movableItemCount > 1;
 
   const handleDragEnd = (event: DragEndEvent) => {
     if (event.over === null || event.active.id === event.over.id) return;

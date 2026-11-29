@@ -4030,6 +4030,7 @@ export default function ChatView(props: ChatViewProps) {
                         afterQueue={followOnAfterQueue}
                         isSidebarDragging={isDraggingWorkingSidebarThread}
                         canOperate={canOperateThread}
+                        hasQueuedTurns={hasQueuedTurns}
                         onRemoveItem={handleRemoveFollowOnQueueItemStable}
                         onReorderQueue={handleReorderFollowOnQueueStable}
                         onDropSidebarThread={

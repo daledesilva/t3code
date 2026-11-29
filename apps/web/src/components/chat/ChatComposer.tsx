@@ -1305,8 +1305,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const activePendingUserInput = pendingUserInputs[0] ?? null;
   const isChoiceOnlyPendingQuestion =
     activePendingProgress?.activeQuestion?.allowCustomAnswer === false;
-  const showComposerTopDrawer =
-    pendingUserInputs.length > 0 || (!isComposerCollapsedMobile && isEditingQueuedMessage);
+  const showComposerTopDrawer = pendingUserInputs.length > 0;
   const showCollapsedMobilePromptRow = isComposerCollapsedMobile;
   const showComposerAttachAction =
     fileStagingLimit !== null &&
@@ -2825,12 +2824,57 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         },
       ]
     : [];
+  const queuedEditBannerItems: readonly ComposerBannerStackItem[] =
+    !isComposerCollapsedMobile && isEditingQueuedMessage
+      ? [
+          {
+            id: "queued-edit-pause",
+            variant: "info",
+            icon: (
+              <PauseIcon
+                className={isPausedOnEditingQueuedMessage ? "text-success-foreground" : undefined}
+              />
+            ),
+            title: (
+              <span
+                data-testid="composer-queued-edit-pause-notice"
+                className={
+                  isPausedOnEditingQueuedMessage
+                    ? "text-foreground"
+                    : "font-normal text-muted-foreground"
+                }
+              >
+                {isPausedOnEditingQueuedMessage
+                  ? gt("The thread is paused until you save, cancel, or reorder this prompt.")
+                  : gt(
+                      "The AI will pause once it reaches this prompt if it is still being edited.",
+                    )}
+              </span>
+            ),
+            ...(onCancelQueuedEdit
+              ? {
+                  actions: (
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      aria-label={gt("Cancel editing queued message")}
+                      onClick={onCancelQueuedEdit}
+                    >
+                      {gt("Cancel")}
+                    </Button>
+                  ),
+                }
+              : {}),
+          },
+        ]
+      : [];
   const bannerItems: readonly ComposerBannerStackItem[] =
     runtimeModeCeilingDenial === undefined || activePendingProgress
-      ? [...props.bannerItems, ...replyBannerItems]
+      ? [...props.bannerItems, ...replyBannerItems, ...queuedEditBannerItems]
       : [
           ...props.bannerItems,
           ...replyBannerItems,
+          ...queuedEditBannerItems,
           {
             id: "managed-runtime-mode",
             variant: "warning",
@@ -3767,44 +3811,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     onAdvance={onAdvanceActivePendingUserInput}
                     onDismiss={onDismissActivePendingUserInput}
                   />
-                ) : !isComposerCollapsedMobile && isEditingQueuedMessage ? (
-                  <ComposerBanner.Row data-testid="composer-queued-edit-pause-notice">
-                    <ComposerBanner.Icon
-                      className={
-                        isPausedOnEditingQueuedMessage ? "text-success-foreground" : undefined
-                      }
-                    >
-                      <PauseIcon />
-                    </ComposerBanner.Icon>
-                    <ComposerBanner.Content>
-                      <span
-                        className={cn(
-                          "min-w-0 flex-1 truncate",
-                          isPausedOnEditingQueuedMessage ? "text-white" : "text-muted-foreground",
-                        )}
-                      >
-                        {isPausedOnEditingQueuedMessage
-                          ? gt(
-                              "The thread is paused until you save, cancel, or reorder this prompt.",
-                            )
-                          : gt(
-                              "The AI will pause once it reaches this prompt if it is still being edited.",
-                            )}
-                      </span>
-                    </ComposerBanner.Content>
-                    {onCancelQueuedEdit ? (
-                      <ComposerBanner.Actions>
-                        <Button
-                          size="xs"
-                          variant="outline"
-                          aria-label={gt("Cancel editing queued message")}
-                          onClick={onCancelQueuedEdit}
-                        >
-                          {gt("Cancel")}
-                        </Button>
-                      </ComposerBanner.Actions>
-                    ) : null}
-                  </ComposerBanner.Row>
                 ) : null}
               </ComposerBanner.Root>
             </ComposerBanner.Attachment>

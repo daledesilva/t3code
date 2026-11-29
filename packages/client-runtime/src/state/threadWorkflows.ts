@@ -3,6 +3,7 @@ import {
   isCompactionCommandMessage,
   type OrchestrationV2ProjectedTurnItem,
   type OrchestrationV2ProviderCapabilities,
+  orchestrationV2RunPausesQueue,
 } from "@t3tools/contracts";
 import { copySorted } from "@t3tools/shared/Array";
 import { mFallback, msg } from "gt-i18n";
@@ -42,17 +43,6 @@ export interface ThreadQueueWorkflowState {
   /** The active run is a compaction, so promoting a queued message stops it instead of steering. */
   readonly promoteSkipsCompaction: boolean;
   readonly canSendNow: boolean;
-}
-
-export function isQueuedRunHeldOnlyForEdit(
-  run: Pick<Run, "queueHeld" | "queueHoldReasons">,
-): boolean {
-  return (
-    run.queueHeld === true &&
-    run.queueHoldReasons !== undefined &&
-    run.queueHoldReasons.length === 1 &&
-    run.queueHoldReasons[0] === "edit"
-  );
 }
 
 export function resolveActiveThreadRun(projection: Pick<Projection, "runs">): Run | null {
@@ -232,8 +222,7 @@ export function deriveThreadQueueWorkflowState(
     activeRun,
     queuedRuns,
     isHeld: projection.runs.some(
-      (run) =>
-        run.status === "queued" && run.queueHeld === true && !isQueuedRunHeldOnlyForEdit(run),
+      (run) => run.status === "queued" && orchestrationV2RunPausesQueue(run),
     ),
     canSendNow:
       activeRun === null &&

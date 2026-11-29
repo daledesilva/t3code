@@ -814,6 +814,44 @@ export const ORCHESTRATION_V2_WORKSPACE_PREPARATION_FAILURE_CODE = "workspace_pr
 export const OrchestrationV2QueueHoldReason = Schema.Literals(["stop", "failure", "worktree"]);
 export type OrchestrationV2QueueHoldReason = typeof OrchestrationV2QueueHoldReason.Type;
 
+interface OrchestrationV2QueueHoldRule {
+  /** The thread's queue is paused and offers Resume (web, mobile, and provider wakes). */
+  readonly pausesQueue: boolean;
+  /**
+   * What clears it: `general` any queue release (send, failure recovery, Resume), `resume` only
+   * Resume or Send now, `resume-next` only Resume and only on the next queued run, `own` only the
+   * command that set it.
+   */
+  readonly release: "general" | "resume" | "resume-next" | "own";
+}
+
+// Keyed by every reason, so a new reason fails to compile until both rules are decided.
+export const ORCHESTRATION_V2_QUEUE_HOLD_RULES = {
+  stop: { pausesQueue: true, release: "general" },
+  failure: { pausesQueue: true, release: "general" },
+  worktree: { pausesQueue: true, release: "general" },
+} as const satisfies Record<OrchestrationV2QueueHoldReason, OrchestrationV2QueueHoldRule>;
+
+/** A run's hold reasons; legacy records carry only `queueHeld: true`, which meant a stop. */
+export function orchestrationV2RunHoldReasons(run: {
+  readonly queueHeld?: boolean | undefined;
+  readonly queueHoldReasons?: ReadonlyArray<OrchestrationV2QueueHoldReason> | undefined;
+}): ReadonlyArray<OrchestrationV2QueueHoldReason> {
+  if (run.queueHoldReasons !== undefined && run.queueHoldReasons.length > 0) {
+    return run.queueHoldReasons;
+  }
+  return run.queueHeld === true ? ["stop"] : [];
+}
+
+/** Whether a queued run pauses its thread's queue until someone resumes it. */
+export function orchestrationV2RunPausesQueue(
+  run: Parameters<typeof orchestrationV2RunHoldReasons>[0],
+): boolean {
+  return orchestrationV2RunHoldReasons(run).some(
+    (reason) => ORCHESTRATION_V2_QUEUE_HOLD_RULES[reason].pausesQueue,
+  );
+}
+
 /** What a run returned as data: a value the server accepted against the run's `outputSchema`. */
 export const OrchestrationV2RunOutput = Schema.Struct({
   value: Schema.Json,

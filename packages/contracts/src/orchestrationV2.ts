@@ -815,7 +815,6 @@ export const OrchestrationV2QueueHoldReason = Schema.Literals([
   "stop",
   "failure",
   "worktree",
-  "start_after",
   "edit",
   "stop_before",
 ]);

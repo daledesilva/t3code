@@ -655,7 +655,8 @@ export default function ChatView(props: ChatViewProps) {
   const composerRuntimeMode = useComposerDraftStore(
     (store) => store.getComposerDraft(composerDraftTarget)?.runtimeMode ?? null,
   );
-  const composerDraftModelState = useComposerDraftModelState(composerDraftTarget);
+  // The model card follows the queued message while it is open for editing.
+  const modelCardDraftModelState = useComposerDraftModelState(queuedRunEdit.draftTarget);
   const composerActiveProvider = useComposerDraftStore(
     (store) => store.getComposerDraft(composerDraftTarget)?.activeProvider ?? null,
   );
@@ -1469,7 +1470,9 @@ export default function ChatView(props: ChatViewProps) {
   const modelCardSelection = resolveComposerProviderSelection({
     entries: providerInstanceEntries,
     candidateInstanceIds: [
-      selectedProviderByThreadId,
+      queuedRunEdit.isEditing
+        ? modelCardDraftModelState.activeProvider
+        : selectedProviderByThreadId,
       activeRuntime?.providerInstanceId,
       activeThreadModelInstanceId,
       activeProjectDefaultModelSelection?.instanceId,
@@ -1485,7 +1488,7 @@ export default function ChatView(props: ChatViewProps) {
         ) ?? null)
       : null);
   const modelCardEffectiveModelState = deriveEffectiveComposerModelState({
-    draft: composerDraftModelState,
+    draft: modelCardDraftModelState,
     threadStarted: threadHasStarted(activeThread),
     providers: providerStatuses,
     selectedProvider: modelCardProviderEntry?.driverKind ?? modelCardSelection.requestedDriverKind,

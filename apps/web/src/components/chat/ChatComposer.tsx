@@ -669,6 +669,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const isLiteralPendingAnswer = activePendingProgress?.activeQuestion?.initialAnswer !== undefined;
   const isEditingQueuedMessage = editingQueuedAttachments !== null;
   const applyThreadModelPick = useApplyThreadModelPick();
+  const queueOnSubmit = !isEditingQueuedMessage && Boolean(activeThread?.startAfterThreadId);
   const composerDraft = useComposerThreadDraft(composerDraftTarget);
   const composerDraftTargetKeyRef = useRef("");
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes the committed draft target key to a ref read by async handlers
@@ -690,7 +691,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const activeRemovedEditingQueuedAttachments = queuedEditOwnsComposer
     ? removedEditingQueuedAttachments
     : undefined;
-  const queueOnSubmit = !isEditingQueuedMessage && Boolean(activeThread?.startAfterThreadId);
   const attachmentDraftTarget = questionAttachmentTarget ?? composerDraftTarget;
   const attachmentDraft = useComposerThreadDraft(attachmentDraftTarget);
   const questionTakesSnapShots =

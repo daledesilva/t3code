@@ -40,6 +40,10 @@ type RecoveryProps = {
   onChange: (recovery: OrchestrationV2LimitRecoveryUpdate) => Promise<void>;
 };
 
+export function isUsageLimitRecoveryBannerItem(item: ComposerBannerStackItem): boolean {
+  return item.id.startsWith("usage-limit-recovery:");
+}
+
 export function exhaustedModelUsageLimitBannerItem(props: {
   readonly instanceId: ProviderInstanceId;
   readonly model: string;

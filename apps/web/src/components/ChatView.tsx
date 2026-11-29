@@ -44,11 +44,7 @@ import { useComposerResume } from "./chat/useComposerResume";
 import { ThreadFind, ThreadFindCanvas } from "./chat/ThreadFindProvider";
 import { closeThreadFind, openThreadFind, useThreadFindOpen } from "./chat/threadFindStore";
 import { THREAD_FIND_BAR_RESERVED_HEIGHT } from "./chat/ThreadFindBar";
-import {
-  exhaustedModelUsageLimitBannerItem,
-  useUsageLimitRecoveryBannerItem,
-} from "./chat/UsageLimitRecoveryBanner";
-import { formatModelSelectionTriggerLabel } from "./chat/TimelineRunModelChip";
+import { useUsageLimitRecoveryBannerItem } from "./chat/UsageLimitRecoveryBanner";
 import {
   isThreadEnvironmentLocked,
   resolveDraftHeroState,
@@ -109,7 +105,6 @@ import {
   pendingProviderStartup,
   deriveThreadStructureRuntime,
   limitRecoveryOwnsSnooze,
-  resolveExhaustedModelUsageLimit,
   shouldShowUsageLimitRecovery,
 } from "@t3tools/client-runtime/state/thread-execution";
 import {
@@ -2831,29 +2826,6 @@ export default function ChatView(props: ChatViewProps) {
       : null,
     messages,
   );
-  const exhaustedModelLimit =
-    limitRecoveryBanner === null
-      ? resolveExhaustedModelUsageLimit({
-          selectedModelSelections: selectedComposerModelSelections,
-          providers: providerStatuses,
-          now: limitRecoveryNow,
-        })
-      : null;
-  const exhaustedModelBanner =
-    exhaustedModelLimit === null
-      ? null
-      : exhaustedModelUsageLimitBannerItem({
-          instanceId: exhaustedModelLimit.modelSelection.instanceId,
-          model: exhaustedModelLimit.modelSelection.model,
-          modelLabel: formatModelSelectionTriggerLabel(
-            exhaustedModelLimit.modelSelection,
-            providerStatuses,
-            messages,
-          ),
-          resetAt: exhaustedModelLimit.resetsAt,
-          timestampFormat,
-          resolve: messages,
-        });
   const composerBannerItems = (() => {
     const fallbackSelection = draftFallback?.selection;
     const defaultSelection =
@@ -2903,12 +2875,7 @@ export default function ChatView(props: ChatViewProps) {
             ),
           ]
         : [];
-    const limitRecoveryItems =
-      limitRecoveryBanner !== null
-        ? [limitRecoveryBanner]
-        : exhaustedModelBanner !== null
-          ? [exhaustedModelBanner]
-          : [];
+    const limitRecoveryItems = limitRecoveryBanner === null ? [] : [limitRecoveryBanner];
     const extensionStatusBanner = extensionStatusBannerItem(
       deriveProviderExtensionStatuses(serverProjection),
     );

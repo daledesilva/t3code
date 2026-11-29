@@ -1385,9 +1385,14 @@ export function useComposerSend(input: ComposerSendInput) {
         return;
       }
     }
+    const queuesBehindStartAfter =
+      Boolean(activeThread.startAfterThreadId) &&
+      !baseBranchForWorktree &&
+      multipleModelSelections === null &&
+      submissionIntent !== "background";
     if (sendQueuesBehindSetup) {
       setSetupQueueSendThreadKey(activeThreadKey);
-    } else if (isCurrentRouteThread()) {
+    } else if (isCurrentRouteThread() && !queuesBehindStartAfter) {
       beginLocalDispatch({
         providerInstanceId: ctxSelectedModelSelection.instanceId,
         preparingWorktree: multipleModelSelections !== null || Boolean(baseBranchForWorktree),

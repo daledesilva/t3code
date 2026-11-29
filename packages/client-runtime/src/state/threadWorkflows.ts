@@ -3,6 +3,7 @@ import {
   isCompactionCommandMessage,
   type OrchestrationV2ProjectedTurnItem,
   type OrchestrationV2ProviderCapabilities,
+  orchestrationV2RunPausesQueue,
 } from "@t3tools/contracts";
 import { copySorted } from "@t3tools/shared/Array";
 import { mFallback, msg } from "gt-i18n";
@@ -220,7 +221,9 @@ export function deriveThreadQueueWorkflowState(
   return {
     activeRun,
     queuedRuns,
-    isHeld: projection.runs.some((run) => run.status === "queued" && run.queueHeld === true),
+    isHeld: projection.runs.some(
+      (run) => run.status === "queued" && orchestrationV2RunPausesQueue(run),
+    ),
     canSendNow:
       activeRun === null &&
       projection.thread.archivedAt == null &&

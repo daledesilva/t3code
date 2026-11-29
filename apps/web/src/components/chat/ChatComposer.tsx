@@ -690,6 +690,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const activeRemovedEditingQueuedAttachments = queuedEditOwnsComposer
     ? removedEditingQueuedAttachments
     : undefined;
+  const queueOnSubmit = !isEditingQueuedMessage && Boolean(activeThread?.startAfterThreadId);
   const attachmentDraftTarget = questionAttachmentTarget ?? composerDraftTarget;
   const attachmentDraft = useComposerThreadDraft(attachmentDraftTarget);
   const questionTakesSnapShots =
@@ -1358,7 +1359,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     !composerDraftHasUserContent(composerDraft) &&
     !messageHasPreparingImages &&
     !isEditingQueuedMessage;
-  const queueOnSubmit = !isEditingQueuedMessage && Boolean(activeThread?.startAfterThreadId);
   const collapsedComposerPrimaryActionDisabled =
     phase === "running" ||
     isSendBusy ||

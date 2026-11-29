@@ -832,14 +832,16 @@ interface OrchestrationV2QueueHoldRule {
 }
 
 // Keyed by every reason, so a new reason fails to compile until both rules are decided.
-export const ORCHESTRATION_V2_QUEUE_HOLD_RULES = {
+export const ORCHESTRATION_V2_QUEUE_HOLD_RULES: Readonly<
+  Record<OrchestrationV2QueueHoldReason, OrchestrationV2QueueHoldRule>
+> = {
   stop: { pausesQueue: true, release: "general" },
   // Only the edited run waits, and saving or cancelling the edit releases it.
   edit: { pausesQueue: false, release: "own" },
   stop_before: { pausesQueue: true, release: "resume-next" },
   failure: { pausesQueue: true, release: "general" },
   worktree: { pausesQueue: true, release: "general" },
-} as const satisfies Record<OrchestrationV2QueueHoldReason, OrchestrationV2QueueHoldRule>;
+};
 
 /** A run's hold reasons; legacy records carry only `queueHeld: true`, which meant a stop. */
 export function orchestrationV2RunHoldReasons(run: {

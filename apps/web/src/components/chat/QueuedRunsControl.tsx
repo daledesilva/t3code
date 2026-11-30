@@ -56,6 +56,7 @@ import {
   MessagesSquareIcon,
   LinkIcon,
   PencilIcon,
+  PlayIcon,
   XIcon,
 } from "lucide-react";
 import * as DateTime from "effect/DateTime";
@@ -153,6 +154,9 @@ export function QueuedRunsControl({
   readonly timestampFormat: TimestampFormat;
   readonly onOpenThread: (threadId: ThreadId, environmentId?: EnvironmentId) => void;
   readonly onImageExpand: (preview: ExpandedImagePreview) => void;
+  readonly canResume?: boolean;
+  readonly isResuming?: boolean;
+  readonly onResume?: () => void;
 }) {
   const gt = useGT();
   const messages = useMessages();
@@ -408,7 +412,7 @@ export function QueuedRunsControl({
         onDragEnd={handleDragEnd}
       >
         <SortableContext items={sortableIds} strategy={verticalListSortingStrategy}>
-          <ol className="flex flex-col items-end gap-3" id={queueListId}>
+          <ol className="flex flex-col items-end gap-0.5" id={queueListId}>
             {visibleItems.map((item, position) => {
               const previewText = isAttachmentOnlyBootstrapPrompt(item.text)
                 ? ""
@@ -578,13 +582,33 @@ export function QueuedRunsControl({
               return (
                 <Fragment key={item.key}>
                   {item.stopsBefore && item.runId !== null ? (
-                    <li role="presentation" className="w-full" data-slot="queue-stop-divider">
+                    <li
+                      role="presentation"
+                      className="w-full pb-2.5"
+                      data-slot="queue-stop-divider"
+                    >
                       {stoppedAtDivider ? (
-                        <TimelineSystemDivider
-                          label={gt("Queue interrupted")}
-                          detail={gt("Stopped by user")}
-                          icon={CircleStopIcon}
-                        />
+                        <>
+                          <TimelineSystemDivider
+                            label={gt("Queue interrupted")}
+                            detail={gt("Stopped by user")}
+                            icon={CircleStopIcon}
+                          />
+                          {props.canResume && props.onResume ? (
+                            <div className="mt-2 flex justify-end">
+                              <button
+                                type="button"
+                                data-slot="queue-resume-button"
+                                className="inline-flex h-8 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-info/90 px-3 font-medium text-sm text-white shadow-xs shadow-info/24 inset-shadow-control-highlight transition-colors duration-150 hover:bg-info active:inset-shadow-control-pressed active:shadow-none disabled:pointer-events-none disabled:opacity-64 disabled:shadow-none [&_svg]:pointer-events-none"
+                                disabled={props.isResuming || busyRunId !== null}
+                                onClick={props.onResume}
+                              >
+                                <PlayIcon aria-hidden="true" className="size-3.5 fill-current" />
+                                <T>Resume</T>
+                              </button>
+                            </div>
+                          ) : null}
+                        </>
                       ) : (
                         <TimelineSystemDivider
                           label={gt("Stops here")}
@@ -778,7 +802,7 @@ function SortableQueuedMessageItem(props: {
       aria-setsize={props.total}
       aria-current={props.isEditing ? "true" : undefined}
       className={cn(
-        "group/queued flex w-full flex-col items-end gap-1",
+        "group/queued flex w-full flex-col items-end",
         isDragging && "relative z-10 opacity-90",
       )}
     >
@@ -1017,102 +1041,100 @@ function QueuedMessage(props: {
         props.previewText ||
         props.removeControl ||
         hasPersistentFooter ? (
+          // Reserve the footer slot so hovering a row never shifts adjacent items or triggers timeline footer-grow jumps.
           <div
+            data-slot="queued-message-footer"
             className={cn(
-              "grid w-full transition-[grid-template-rows,opacity] duration-200 ease-out motion-reduce:transition-none",
+              "mt-0.5 flex h-6 w-full items-center justify-end gap-1.5 text-xs text-muted-foreground transition-opacity duration-150 motion-reduce:transition-none",
               hasPersistentFooter
-                ? "grid-rows-[1fr] opacity-100"
-                : "grid-rows-[0fr] opacity-0 pointer-coarse:grid-rows-[1fr] pointer-coarse:opacity-100 focus-within:grid-rows-[1fr] focus-within:opacity-100 group-hover/queued:grid-rows-[1fr] group-hover/queued:opacity-100",
+                ? "opacity-100"
+                : "pointer-events-none opacity-0 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 group-hover/queued:pointer-events-auto group-hover/queued:opacity-100",
             )}
           >
-            <div className="min-h-0 overflow-hidden">
-              <div className="flex w-full items-center justify-end gap-1.5 pt-1 text-xs text-muted-foreground">
-                <div className="flex min-w-0 items-center justify-end">
-                  {props.footerLeading ||
-                  props.stopAfterControl ||
-                  props.message ||
-                  props.previewText ||
-                  props.removeControl ? (
-                    <span
-                      className={cn(
-                        "flex items-center",
-                        hasPersistentFooter &&
-                          "opacity-0 transition-opacity duration-200 pointer-coarse:opacity-100 focus-within:opacity-100 group-hover/queued:opacity-100",
-                      )}
-                    >
-                      <span className="flex items-center gap-1">
-                        {attribution === "agent" &&
-                        senderRef &&
-                        // Only an environment this client is connected to can open the sender's thread there.
-                        (props.message?.linkedSender === undefined ||
-                          linkedSenderEnvironment !== null) ? (
-                          <InlineButton
-                            tone="muted"
-                            onClick={() =>
-                              props.onOpenThread(senderRef.threadId, senderRef.environmentId)
-                            }
-                          >
-                            <T>Open thread</T>
-                          </InlineButton>
-                        ) : null}
-                        {scheduledTaskId ? (
-                          <InlineButton
-                            tone="muted"
-                            render={
-                              <Link
-                                to="/settings/scheduled-tasks"
-                                search={{
-                                  environmentId: props.environmentId,
-                                  taskId: scheduledTaskId,
-                                }}
-                              />
-                            }
-                          >
-                            <T>Open automation</T>
-                          </InlineButton>
-                        ) : null}
-                        {props.message ? (
-                          <TimelineRowTimestamp
-                            createdAt={DateTime.formatIso(props.message.createdAt)}
-                            timestampFormat={props.timestampFormat}
-                            alwaysVisible
+            <div className="flex min-w-0 items-center justify-end">
+              {props.footerLeading ||
+              props.stopAfterControl ||
+              props.message ||
+              props.previewText ||
+              props.removeControl ? (
+                <span
+                  className={cn(
+                    "flex items-center",
+                    hasPersistentFooter &&
+                      "pointer-events-none opacity-0 transition-opacity duration-150 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100 group-hover/queued:pointer-events-auto group-hover/queued:opacity-100",
+                  )}
+                >
+                  <span className="flex items-center gap-1">
+                    {attribution === "agent" &&
+                    senderRef &&
+                    // Only an environment this client is connected to can open the sender's thread there.
+                    (props.message?.linkedSender === undefined ||
+                      linkedSenderEnvironment !== null) ? (
+                      <InlineButton
+                        tone="muted"
+                        onClick={() =>
+                          props.onOpenThread(senderRef.threadId, senderRef.environmentId)
+                        }
+                      >
+                        <T>Open thread</T>
+                      </InlineButton>
+                    ) : null}
+                    {scheduledTaskId ? (
+                      <InlineButton
+                        tone="muted"
+                        render={
+                          <Link
+                            to="/settings/scheduled-tasks"
+                            search={{
+                              environmentId: props.environmentId,
+                              taskId: scheduledTaskId,
+                            }}
                           />
-                        ) : null}
-                        {props.previewText ? (
-                          <MessageCopyButton text={props.previewText} variant="ghost" />
-                        ) : null}
-                        {promptLink !== null ? (
-                          <MessageCopyButton
-                            text={promptLink}
-                            label={gt("Copy prompt link")}
-                            icon={LinkIcon}
-                            variant="ghost"
-                          />
-                        ) : null}
-                      </span>
-                      {props.footerLeading ? (
-                        <>
-                          <MetaDot />
-                          {props.footerLeading}
-                        </>
-                      ) : null}
-                      {props.stopAfterControl ? (
-                        <>
-                          <MetaDot />
-                          {props.stopAfterControl}
-                        </>
-                      ) : null}
-                      {props.removeControl ? (
-                        <>
-                          <MetaDot />
-                          {props.removeControl}
-                        </>
-                      ) : null}
-                    </span>
+                        }
+                      >
+                        <T>Open automation</T>
+                      </InlineButton>
+                    ) : null}
+                    {props.message ? (
+                      <TimelineRowTimestamp
+                        createdAt={DateTime.formatIso(props.message.createdAt)}
+                        timestampFormat={props.timestampFormat}
+                        alwaysVisible
+                      />
+                    ) : null}
+                    {props.previewText ? (
+                      <MessageCopyButton text={props.previewText} variant="ghost" />
+                    ) : null}
+                    {promptLink !== null ? (
+                      <MessageCopyButton
+                        text={promptLink}
+                        label={gt("Copy prompt link")}
+                        icon={LinkIcon}
+                        variant="ghost"
+                      />
+                    ) : null}
+                  </span>
+                  {props.footerLeading ? (
+                    <>
+                      <MetaDot />
+                      {props.footerLeading}
+                    </>
                   ) : null}
-                  {props.children}
-                </div>
-              </div>
+                  {props.stopAfterControl ? (
+                    <>
+                      <MetaDot />
+                      {props.stopAfterControl}
+                    </>
+                  ) : null}
+                  {props.removeControl ? (
+                    <>
+                      <MetaDot />
+                      {props.removeControl}
+                    </>
+                  ) : null}
+                </span>
+              ) : null}
+              {props.children}
             </div>
           </div>
         ) : null}

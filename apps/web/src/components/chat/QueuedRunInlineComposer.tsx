@@ -1,4 +1,7 @@
-import { resolveComposerContextImplication } from "@t3tools/client-runtime/handoff";
+import {
+  resolveComposerContextImplication,
+  resolvePrecedingRunModelSelection,
+} from "@t3tools/client-runtime/handoff";
 import type { ComposerDispatchMode } from "@t3tools/client-runtime/state/composer-dispatch";
 import type { EnvironmentThreadShell, ThreadStructure } from "@t3tools/client-runtime/state/shell";
 import type { deriveThreadStructureRuntime } from "@t3tools/client-runtime/state/thread-execution";
@@ -259,6 +262,9 @@ export function QueuedRunInlineComposer(props: {
       freshSessionPending: false,
     },
   );
+  const precedingModelSelection = resolvePrecedingRunModelSelection(serverProjection, {
+    editingRunId: runId,
+  });
 
   const getInlineShortcutContext = useStableCallback((eventTarget: EventTarget | null) => ({
     ...getShortcutContext(eventTarget),
@@ -348,6 +354,7 @@ export function QueuedRunInlineComposer(props: {
               canOperateThread={canOperateThread}
               reportedModelSelection={null}
               contextImplication={contextImplication}
+              precedingModelSelection={precedingModelSelection}
               multipleModelSelections={null}
               supportsMultipleModels={false}
               onMultipleModelSelectionsChange={noop}

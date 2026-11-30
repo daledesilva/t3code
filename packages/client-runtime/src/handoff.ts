@@ -11,6 +11,7 @@ import type {
 import {
   getModelSelectionStringOptionValue,
   getProviderOptionCurrentValue,
+  modelSelectionsEqual,
 } from "@t3tools/shared/model";
 import { mFallback, msg } from "gt-i18n";
 import type { MFunctionType } from "gt-i18n/types";
@@ -123,6 +124,112 @@ export function resolvePendingHandoff(
     : null;
 }
 
+function resolvePrecedingSelectionContext(
+  projection: Pick<ThreadStructure, "thread" | "runs"> & {
+    readonly messages?: ThreadStructure["messages"];
+    readonly providerThreads?: ThreadStructure["providerThreads"];
+  },
+  editingRunId?: RunId | null,
+) {
+  const activeRun = projection.runs.findLast((run) => ACTIVE_RUN_STATUSES.has(run.status));
+  const lastExecutedRun = projection.runs.findLast(
+    (run) =>
+      run.status !== "rolled_back" &&
+      (run.startedAt !== null || (run.status === "starting" && run.contextHandoffId !== null)),
+  );
+  let previous: ModelSelection | undefined =
+    activeRun?.modelSelection ??
+    lastExecutedRun?.modelSelection ??
+    projection.thread?.modelSelection;
+  const visitedProviderInstances = collectVisitedProviderInstances({
+    runs: projection.runs,
+    providerThreads: projection.providerThreads ?? [],
+  });
+  const queuedRuns = orderedUserQueuedRuns(projection);
+
+  let editedRunFreshContext = false;
+  if (editingRunId != null) {
+    for (const queuedRun of queuedRuns) {
+      if (queuedRun.id === editingRunId) {
+        editedRunFreshContext = queuedRun.freshContext === true;
+        break;
+      }
+      previous = queuedRun.modelSelection;
+      visitedProviderInstances.add(queuedRun.providerInstanceId);
+    }
+  } else {
+    for (const queuedRun of queuedRuns) {
+      previous = queuedRun.modelSelection;
+      visitedProviderInstances.add(queuedRun.providerInstanceId);
+    }
+  }
+
+  return { previous, visitedProviderInstances, editedRunFreshContext };
+}
+
+/**
+ * Resolves the model selection of the last run immediately above the composer (or above an
+ * edited queued run) in the queue or thread. Returns null when the thread has no prior turns.
+ */
+export function resolvePrecedingRunModelSelection(
+  projection:
+    | (Pick<ThreadStructure, "thread" | "runs" | "visibleTurnItems"> & {
+        readonly messages?: ThreadStructure["messages"];
+      })
+    | null
+    | undefined,
+  options?: {
+    readonly editingRunId?: RunId | null;
+  },
+): ModelSelection | null {
+  if (!projection?.visibleTurnItems.length) return null;
+  return resolvePrecedingSelectionContext(projection, options?.editingRunId).previous ?? null;
+}
+
+/**
+ * Compares two model selections while treating omitted default options as equal to explicit
+ * defaults from the provider model catalog.
+ */
+export function areModelSelectionsVisiblyEqual(
+  left: ModelSelection,
+  right: ModelSelection,
+  providers: ReadonlyArray<Pick<ServerProvider, "instanceId" | "models">>,
+): boolean {
+  if (left.instanceId !== right.instanceId || left.model !== right.model) return false;
+  if (modelSelectionsEqual(left, right)) return true;
+
+  const model = providers
+    .find((provider) => provider.instanceId === left.instanceId)
+    ?.models.find((candidate) => candidate.slug === left.model);
+  const descriptors = model?.capabilities?.optionDescriptors;
+  if (!descriptors || descriptors.length === 0) return false;
+
+  const descriptorIds = new Set<string>();
+  const effectiveValue = (descriptor: (typeof descriptors)[number], selection: ModelSelection) =>
+    selection.options?.find((option) => option.id === descriptor.id)?.value ??
+    getProviderOptionCurrentValue(descriptor, selection);
+  for (const descriptor of descriptors) {
+    descriptorIds.add(descriptor.id);
+    if (effectiveValue(descriptor, left) !== effectiveValue(descriptor, right)) {
+      return false;
+    }
+  }
+
+  const extraOptions = (selection: ModelSelection) =>
+    new Map(
+      (selection.options ?? [])
+        .filter((option) => !descriptorIds.has(option.id))
+        .map((option) => [option.id, option.value] as const),
+    );
+  const leftExtra = extraOptions(left);
+  const rightExtra = extraOptions(right);
+  if (leftExtra.size !== rightExtra.size) return false;
+  for (const [id, value] of leftExtra) {
+    if (rightExtra.get(id) !== value) return false;
+  }
+  return true;
+}
+
 /**
  * Resolves any context implication (full handoff, delta handoff, or fresh session) that the
  * composer's current selection will trigger when sent, or when saving an edited queued prompt.
@@ -142,35 +249,8 @@ export function resolveComposerContextImplication(
   },
 ): QueuedRunContextImplication | null {
   if (!projection?.visibleTurnItems.length || selection == null) return null;
-  const activeRun = projection.runs.findLast((run) => ACTIVE_RUN_STATUSES.has(run.status));
-  const lastExecutedRun = projection.runs.findLast(
-    (run) =>
-      run.status !== "rolled_back" &&
-      (run.startedAt !== null || (run.status === "starting" && run.contextHandoffId !== null)),
-  );
-  let previous: ModelSelection | undefined =
-    activeRun?.modelSelection ??
-    lastExecutedRun?.modelSelection ??
-    projection.thread?.modelSelection;
-  const visitedProviderInstances = collectVisitedProviderInstances(projection);
-  const queuedRuns = orderedUserQueuedRuns(projection);
-
-  let editedRunFreshContext = false;
-  if (options?.editingRunId != null) {
-    for (const queuedRun of queuedRuns) {
-      if (queuedRun.id === options.editingRunId) {
-        editedRunFreshContext = queuedRun.freshContext === true;
-        break;
-      }
-      previous = queuedRun.modelSelection;
-      visitedProviderInstances.add(queuedRun.providerInstanceId);
-    }
-  } else {
-    for (const queuedRun of queuedRuns) {
-      previous = queuedRun.modelSelection;
-      visitedProviderInstances.add(queuedRun.providerInstanceId);
-    }
-  }
+  const { previous, visitedProviderInstances, editedRunFreshContext } =
+    resolvePrecedingSelectionContext(projection, options?.editingRunId);
 
   if (previous === undefined) return null;
   if (editedRunFreshContext || (options?.editingRunId == null && options?.freshSessionPending)) {

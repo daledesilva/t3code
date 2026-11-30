@@ -645,7 +645,7 @@ export function QueuedRunsControl({
                         }
                       }}
                     >
-                      <CircleStopIcon />
+                      <CircleStopIcon className="text-destructive" />
                       <T>Stop After</T>
                     </Button>
                   </TooltipTrigger>
@@ -785,6 +785,7 @@ function SortableQueueStopDivider(props: {
           label={gt("Queue interrupted")}
           detail={gt("Stopped by user")}
           icon={CircleStopIcon}
+          iconClassName="text-destructive"
         />
         {props.canResume && props.onResume ? (
           <div className="mt-2 flex justify-end">
@@ -822,6 +823,7 @@ function SortableQueueStopDivider(props: {
       <TimelineSystemDivider
         label={gt("Stops here")}
         icon={CircleStopIcon}
+        iconClassName="text-destructive"
         detail={
           <InlineButton
             tone="muted"

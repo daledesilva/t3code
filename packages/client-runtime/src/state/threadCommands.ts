@@ -323,19 +323,19 @@ export function createThreadEnvironmentAtoms<R, E>(
     }),
     setStartAfter: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:set-start-after",
-      execute: setThreadStartAfter,
+      execute: withShellReceipt(setThreadStartAfter),
       scheduler,
       concurrency,
     }),
     reorderStartAfter: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:reorder-start-after",
-      execute: reorderThreadStartAfter,
+      execute: withShellReceipt(reorderThreadStartAfter),
       scheduler,
       concurrency,
     }),
     clearStartAfter: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:clear-start-after",
-      execute: clearThreadStartAfter,
+      execute: withShellReceipt(clearThreadStartAfter),
       scheduler,
       concurrency,
     }),

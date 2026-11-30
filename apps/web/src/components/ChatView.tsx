@@ -1499,29 +1499,6 @@ export default function ChatView(props: ChatViewProps) {
     projectModelSelection: activeProjectDefaultModelSelection,
     settings,
   });
-  const runningModelSelection =
-    serverRuntime?.activeRunId == null
-      ? null
-      : (serverProjection?.runs.find((run) => run.id === serverRuntime.activeRunId)
-          ?.modelSelection ?? null);
-  const runningModelProviderEntry =
-    runningModelSelection === null
-      ? null
-      : (providerInstanceEntries.find(
-          (entry) => entry.instanceId === runningModelSelection.instanceId,
-        ) ?? null);
-  // A run working on a model other than the composer's gets its own model card.
-  const runningModelCard =
-    runningModelSelection !== null &&
-    runningModelProviderEntry !== null &&
-    (runningModelSelection.instanceId !== modelCardProviderEntry?.instanceId ||
-      runningModelSelection.model !== modelCardEffectiveModelState.selectedModel)
-      ? {
-          providerEntry: runningModelProviderEntry,
-          selectedModel: runningModelSelection.model,
-          modelSelection: runningModelSelection,
-        }
-      : null;
   const conversationProviderStatus =
     providerStatuses.find((status) => status.instanceId === activeRuntime?.providerInstanceId) ??
     activeProviderStatus;
@@ -4282,11 +4259,11 @@ export default function ChatView(props: ChatViewProps) {
                     sources: serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES,
                     contextWindow: activeContextWindow,
                   }}
-                  {...(runningModelCard !== null ? { runningModelCard } : {})}
                   modelCard={{
                     providerEntry: modelCardProviderEntry,
                     selectedModel: modelCardEffectiveModelState.selectedModel || null,
                     providers: providerStatuses,
+                    providerInstanceEntries,
                     sources: serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES,
                     threadRuns: serverProjection?.runs ?? EMPTY_RUNS,
                     isEditingQueuedRun: queuedRunEdit.isEditing,

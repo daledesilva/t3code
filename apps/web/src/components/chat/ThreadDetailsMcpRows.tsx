@@ -58,7 +58,7 @@ function McpServerRow({
         render={
           <div
             tabIndex={0}
-            className="flex h-6 min-w-0 cursor-default items-center gap-2 rounded-lg px-2.5 text-xs outline-none hover:bg-black/[0.035] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:hover:bg-white/[0.08]"
+            className="flex h-6 min-w-0 cursor-default items-center gap-2 rounded-lg px-2.5 text-xs outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           />
         }
       >
@@ -117,6 +117,10 @@ export function ThreadDetailsMcpSection({
 
   if (servers.length === 0) return null;
 
+  const enabledCount = servers.filter((server) => server.enabled).length;
+  const countLabel =
+    enabledCount < servers.length ? `${enabledCount} / ${servers.length}` : String(servers.length);
+
   return (
     <ThreadDetailsSection
       headingId={headingId}
@@ -132,7 +136,7 @@ export function ThreadDetailsMcpSection({
           onClick={() => setSectionExpanded((current) => !current)}
           accessory={
             <span className="shrink-0 font-normal text-muted-foreground tabular-nums">
-              {servers.length}
+              {countLabel}
             </span>
           }
         >

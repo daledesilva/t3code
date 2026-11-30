@@ -2,6 +2,7 @@ import {
   EnvironmentId,
   ProviderDriverKind,
   ProviderInstanceId,
+  RunId,
   type ProviderMcpServer,
   type ProviderRuntimeModeLimit,
   type ServerProvider,
@@ -11,7 +12,7 @@ import { page } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
 import type { ProviderInstanceEntry } from "../../providerInstances";
-import { ThreadDetailsModelCard, ThreadDetailsModelCardPair } from "./ThreadDetailsModelCard";
+import { ThreadDetailsModelCard, ThreadDetailsPoolCardList } from "./ThreadDetailsModelCard";
 
 function makeProvider(overrides?: Partial<ServerProvider>): ServerProvider {
   return {
@@ -99,6 +100,14 @@ describe("ThreadDetailsModelCard", () => {
         source: "~/.claude.json",
         transport: "http",
         enabled: true,
+      },
+      {
+        name: "disabled-mcp",
+        scope: "provider",
+        status: "disabled",
+        source: "~/.claude.json",
+        transport: "stdio",
+        enabled: false,
       },
       {
         name: "repo-postgres",
@@ -229,13 +238,14 @@ describe("ThreadDetailsModelCard", () => {
       />,
     );
 
-    // Collapsed header shows only model name + Queued edit badge, not auth/version
-    await expect.element(page.getByText("Claude Opus 5.5")).toBeVisible();
+    // Collapsed header shows pool title + Queued edit badge, not auth/version
+    await expect.element(page.getByText("Claude", { exact: true })).toBeVisible();
     await expect.element(page.getByText("Queued edit")).toBeVisible();
     await expect.element(page.getByText("Claude Max")).not.toBeInTheDocument();
 
-    // Expand header -> reveals provider, version, auth (with blurred email), and provider-level restriction
-    await page.getByRole("button", { name: /Claude Opus 5\.5/ }).click();
+    // Expand header -> reveals selected model, provider, version, auth (with blurred email), and provider-level restriction
+    await page.getByRole("button", { name: /Pool details: Claude/ }).click();
+    await expect.element(page.getByText("Claude Opus 5.5")).toBeVisible();
     await expect.element(page.getByText("Claude Max")).toBeVisible();
     await expect.element(page.getByText("Version 2.1.311")).toBeVisible();
     await expect.element(page.getByText("dev@example.com")).not.toBeInTheDocument();
@@ -257,14 +267,15 @@ describe("ThreadDetailsModelCard", () => {
       width: "5%",
     });
 
-    // Expand MCP servers and combined Skills / Commands section
+    // Expand MCP servers (shows enabled/total when some are disabled) and combined Skills · Commands section
+    await expect.element(page.getByText("1 / 2")).toBeVisible();
     await page.getByRole("button", { name: /MCP servers/ }).click();
     await expect.element(page.getByText("github")).toBeVisible();
     await expect.element(page.getByText("repo-postgres")).not.toBeInTheDocument();
 
-    await expect.element(page.getByText("1 / 12")).toBeVisible();
-    await page.getByRole("button", { name: /Skills \/ Commands/ }).click();
-    await expect.element(page.getByText("test-t3-app")).toBeVisible();
+    await expect.element(page.getByText("1 · 12")).toBeVisible();
+    await page.getByRole("button", { name: /Skills · Commands/ }).click();
+    await expect.element(page.getByText("$test-t3-app")).toBeVisible();
     await expect.element(page.getByText("/review")).toBeVisible();
     await expect.element(page.getByText("/cmd-11")).toBeVisible();
     await expect
@@ -311,43 +322,105 @@ describe("ThreadDetailsModelCard", () => {
     await expect.element(page.getByRole("button", { name: /Usage/ })).not.toBeInTheDocument();
   });
 
-  it("shows the running model and the composer model as two cards with one open at a time", async () => {
-    const provider = makeProvider();
-    const shared = {
-      environmentId: ENVIRONMENT_ID,
-      providerEntry: makeEntry(provider),
-      providers: [provider],
-      sources: [],
-      isServerThread: true,
-      isEditingQueuedRun: false,
-      mcpServers: [],
-      runtimeModeLimits: [],
-      cwd: "/repo",
-    };
+  it("merges models sharing a quota pool into one panel and separates distinct pools with history and context build-up", async () => {
+    const claude = makeProvider();
+    const codex = makeProvider({
+      instanceId: ProviderInstanceId.make("codex"),
+      driver: ProviderDriverKind.make("codex"),
+      displayName: "Codex",
+      models: [{ slug: "gpt-5.4", name: "GPT-5.4", isCustom: false, capabilities: null }],
+    });
+    const entries = [makeEntry(claude), makeEntry(codex)];
+    const mcpServers: ProviderMcpServer[] = [
+      {
+        name: "github",
+        scope: "provider",
+        status: "configured",
+        source: "~/.claude.json",
+        transport: "http",
+        enabled: true,
+      },
+    ];
 
-    await using _screen = await render(
-      <ThreadDetailsModelCardPair
-        running={{ ...shared, selectedModel: "claude-sonnet-5-5" }}
-        composer={{ ...shared, selectedModel: "claude-opus-5-5" }}
+    // Two Claude models (Sonnet in history, Opus selected) collapse into ONE Claude quota-pool panel
+    await using samePool = await render(
+      <ThreadDetailsPoolCardList
+        environmentId={ENVIRONMENT_ID}
+        providerEntry={entries[0]!}
+        selectedModel="claude-opus-5-5"
+        providers={[claude, codex]}
+        providerInstanceEntries={entries}
+        sources={[]}
+        threadRuns={[
+          {
+            id: RunId.make("run-1"),
+            status: "completed",
+            startedAt: "2026-11-28T11:00:00.000Z",
+            providerInstanceId: claude.instanceId,
+            modelSelection: { instanceId: claude.instanceId, model: "claude-sonnet-5-5" },
+          },
+        ]}
+        isServerThread={true}
+        isEditingQueuedRun={false}
+        mcpServers={mcpServers}
+        runtimeModeLimits={[]}
+        cwd="/repo"
+      />,
+    );
+    const samePoolCards = () => [...document.querySelectorAll("[data-thread-details-model-card]")];
+    await expect.poll(() => samePoolCards().length).toBe(1);
+    expect(samePoolCards()[0]?.textContent).toContain("Claude");
+    expect(samePoolCards()[0]?.textContent).toContain("Thread history");
+    expect(samePoolCards()[0]?.textContent).toContain("Selected");
+    await expect.element(page.getByTestId("model-card-context-buildup")).toBeVisible();
+    await samePool.unmount();
+
+    // History on Claude + Selected on Codex renders two pool panels; history-only omits MCP & Skills/Commands
+    await using twoPools = await render(
+      <ThreadDetailsPoolCardList
+        environmentId={ENVIRONMENT_ID}
+        providerEntry={entries[1]!}
+        selectedModel="gpt-5.4"
+        providers={[claude, codex]}
+        providerInstanceEntries={entries}
+        sources={[]}
+        threadRuns={[
+          {
+            id: RunId.make("run-1"),
+            status: "completed",
+            startedAt: "2026-11-28T11:00:00.000Z",
+            providerInstanceId: claude.instanceId,
+            modelSelection: { instanceId: claude.instanceId, model: "claude-sonnet-5-5" },
+          },
+        ]}
+        isServerThread={true}
+        isEditingQueuedRun={false}
+        mcpServers={mcpServers}
+        runtimeModeLimits={[]}
+        cwd="/repo"
       />,
     );
 
     const cards = () => [...document.querySelectorAll("[data-thread-details-model-card]")];
     await expect.poll(() => cards().length).toBe(2);
-    const [running, composer] = cards();
-    expect(running?.textContent).toContain("Claude Sonnet 5.5");
-    expect(running?.textContent).toContain("Running in background");
-    expect(running?.getAttribute("data-collapsed")).toBe("true");
-    expect(composer?.textContent).toContain("Claude Opus 5.5");
-    expect(composer?.textContent).toContain("Set in composer");
-    expect(composer?.getAttribute("data-collapsed")).toBeNull();
+    const [historyCard, selectedCard] = cards();
+    expect(historyCard?.textContent).toContain("Claude");
+    expect(historyCard?.textContent).toContain("Thread history");
+    expect(historyCard?.getAttribute("data-collapsed")).toBe("true");
+    expect(selectedCard?.textContent).toContain("Codex");
+    expect(selectedCard?.textContent).toContain("Selected");
+    expect(selectedCard?.getAttribute("data-collapsed")).toBeNull();
 
-    await page.getByRole("button", { name: "Show Claude Sonnet 5.5 details" }).click();
+    await page.getByRole("button", { name: "Show Claude details" }).click();
 
     await expect.poll(() => cards()[0]?.getAttribute("data-collapsed") ?? null).toBeNull();
     expect(cards()[1]?.getAttribute("data-collapsed")).toBe("true");
+    expect(cards()[0]?.textContent).not.toContain("MCP servers");
+    expect(cards()[0]?.textContent).not.toContain("Skills · Commands");
     expect(
       cards()[0]?.querySelector('[data-testid="model-card-usage-bar-session"]'),
     ).not.toBeNull();
+    expect(cards()[0]?.querySelector('[data-testid="model-card-context-buildup"]')).not.toBeNull();
+    await twoPools.unmount();
   });
 });

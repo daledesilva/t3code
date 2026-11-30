@@ -47,19 +47,34 @@ import { getDisplayModelName } from "./providerIconUtils";
 import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { ThreadDetailsMcpSection, ThreadDetailsModeLimitsSection } from "./ThreadDetailsMcpRows";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
-import { resolveThreadDetailsLimits, resolveThreadHttpQuotas } from "./ThreadDetailsUsage.logic";
+import {
+  buildThreadQuotaPoolCards,
+  filterDisplayWindowsForPool,
+  resolveQuotaPoolDescriptor,
+  resolveThreadDetailsLimits,
+  resolveThreadHttpQuotas,
+  type ThreadPoolContextCoverage,
+  type ThreadPoolHistoryRun,
+} from "./ThreadDetailsUsage.logic";
 import { useLiveProviderUsageRefresh } from "./useLiveProviderUsageRefresh";
 
 export type ThreadUsageLimitRun = Pick<
   OrchestrationV2Run,
   "modelSelection" | "usageLimitsBefore" | "usageLimitsAfter"
->;
+> &
+  Partial<
+    Pick<
+      ThreadPoolHistoryRun,
+      "id" | "status" | "startedAt" | "providerInstanceId" | "freshContext"
+    >
+  >;
 
 export interface ThreadDetailsModelCardProps {
   readonly environmentId: EnvironmentId;
   readonly providerEntry: ProviderInstanceEntry | null;
   readonly selectedModel: string | null;
   readonly providers: readonly ServerProvider[];
+  readonly providerInstanceEntries?: ReadonlyArray<ProviderInstanceEntry>;
   readonly sources: UsageLimitSourceSnapshots;
   readonly threadRuns?: ReadonlyArray<ThreadUsageLimitRun>;
   readonly isServerThread: boolean;
@@ -70,8 +85,14 @@ export interface ThreadDetailsModelCardProps {
   readonly runtimeModeLimits: ReadonlyArray<ProviderRuntimeModeLimit>;
   readonly cwd: string | null;
   readonly onOpenProviderSetup?: (instanceId: ProviderInstanceId) => void;
-  /** Says which model this is when the panel shows more than one. */
-  readonly label?: string;
+  /** Optional quota pool display title; defaults to the resolved pool title. */
+  readonly poolTitle?: string;
+  /** Whether this quota pool has executed runs in the thread's history. */
+  readonly inThreadHistory?: boolean;
+  /** Whether this quota pool matches the currently selected composer/edit model. */
+  readonly isSelected?: boolean;
+  /** Shows context build-up across executed turns for this quota pool. */
+  readonly contextCoverage?: ThreadPoolContextCoverage | null;
   /** Shows only the header row; pressing it calls `onExpand`. */
   readonly collapsed?: boolean;
   readonly onExpand?: () => void;
@@ -173,12 +194,12 @@ function CollapsibleSkillsAndCommandsSection({
 
   const hasBoth = skills.length > 0 && commands.length > 0;
   const title = hasBoth
-    ? gt("Skills / Commands")
+    ? gt("Skills · Commands")
     : skills.length > 0
       ? gt("Skills")
       : gt("Commands");
   const countLabel = hasBoth
-    ? `${skills.length} / ${commands.length}`
+    ? `${skills.length} · ${commands.length}`
     : String(skills.length > 0 ? skills.length : commands.length);
 
   return (
@@ -221,7 +242,7 @@ function CollapsibleSkillsAndCommandsSection({
                       key={name}
                       className="flex h-6 min-w-0 items-center px-2.5 text-muted-foreground"
                     >
-                      <span className="truncate font-mono text-2xs">{name}</span>
+                      <span className="truncate font-mono text-2xs">${name}</span>
                     </div>
                   ))}
                 </div>
@@ -427,30 +448,149 @@ function UsageLimitBarRow({
   );
 }
 
-/**
- * Two models are in play: one a run is working on, and a different one set in the composer for
- * the next send. Each gets a card, and opening one collapses the other.
- */
-export function ThreadDetailsModelCardPair(props: {
-  readonly running: ThreadDetailsModelCardProps;
-  readonly composer: ThreadDetailsModelCardProps;
+function PoolContextBuildUpBar({
+  coverage,
+  color,
+}: {
+  readonly coverage: ThreadPoolContextCoverage;
+  readonly color: string;
 }) {
   const gt = useGT();
-  const [expanded, setExpanded] = useState<"running" | "composer">("composer");
+  const statusLabel =
+    coverage.nativeTurns === 0
+      ? gt("Handoff on send")
+      : coverage.turnsBehind === 0
+        ? gt("Up to date")
+        : gt("{covered}/{total} turns", {
+            covered: coverage.coveredTurns,
+            total: coverage.totalTurns,
+          });
+  const ariaLabel = gt("Thread context: {status}", { status: statusLabel });
+
+  return (
+    <div className="flex flex-col gap-1 px-2.5" data-testid="model-card-context-buildup">
+      <div className="flex items-center justify-between gap-2 text-2xs leading-none">
+        <span className="truncate text-muted-foreground">{gt("Context")}</span>
+        <span className="shrink-0 font-medium text-foreground tabular-nums">{statusLabel}</span>
+      </div>
+      <SharedTooltipTrigger
+        render={
+          <div
+            tabIndex={0}
+            aria-label={ariaLabel}
+            className="flex h-4 w-full gap-px overflow-hidden rounded-md bg-muted outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          />
+        }
+        label={
+          <div className="flex flex-col gap-0.5">
+            <span className="text-foreground">
+              {gt("{native} of {total} turns run in this pool", {
+                native: coverage.nativeTurns,
+                total: coverage.totalTurns,
+              })}
+            </span>
+            {coverage.handoffTurns > 0 ? (
+              <span className="text-muted-foreground">
+                {gt("{handoff} earlier turns included via handoff", {
+                  handoff: coverage.handoffTurns,
+                })}
+              </span>
+            ) : null}
+            {coverage.turnsBehind > 0 ? (
+              <span className="text-muted-foreground">
+                {gt("{behind} newer turns not yet in context", {
+                  behind: coverage.turnsBehind,
+                })}
+              </span>
+            ) : (
+              <span className="text-muted-foreground">{gt("Up to date with thread")}</span>
+            )}
+          </div>
+        }
+      >
+        {coverage.segments.map((segment) => (
+          <span
+            key={segment.runId}
+            aria-hidden
+            data-context-segment={segment.kind}
+            className="h-full flex-1"
+            style={
+              segment.kind === "native"
+                ? { backgroundColor: color, opacity: 0.5 }
+                : segment.kind === "handoff"
+                  ? {
+                      backgroundImage: `repeating-linear-gradient(135deg, color-mix(in oklch, ${color} 45%, transparent) 0 1.5px, transparent 1.5px 5px)`,
+                    }
+                  : undefined
+            }
+          />
+        ))}
+      </SharedTooltipTrigger>
+    </div>
+  );
+}
+
+/**
+ * Quota pool panels for every pool used in the thread history plus the currently selected pool.
+ * Opening one collapses the others when more than one pool is present.
+ */
+export function ThreadDetailsPoolCardList(props: ThreadDetailsModelCardProps) {
+  const entries =
+    props.providerInstanceEntries ?? (props.providerEntry ? [props.providerEntry] : []);
+  const historyRuns = (props.threadRuns ?? []).filter(
+    (run): run is ThreadPoolHistoryRun =>
+      run.id !== undefined &&
+      run.status !== undefined &&
+      run.startedAt !== undefined &&
+      run.providerInstanceId !== undefined,
+  );
+  const pools = buildThreadQuotaPoolCards({
+    selectedProviderEntry: props.providerEntry,
+    selectedModel: props.selectedModel,
+    providerInstanceEntries: entries,
+    threadRuns: historyRuns,
+  });
+  const selectedPoolKey =
+    pools.find((pool) => pool.isSelected)?.poolKey ?? pools[0]?.poolKey ?? null;
+  const [expandedPoolKey, setExpandedPoolKey] = useState<string | null>(null);
+  if (pools.length === 0) return null;
+  if (pools.length === 1) {
+    const only = pools[0]!;
+    return (
+      <ThreadDetailsModelCard
+        {...props}
+        providerEntry={only.providerEntry}
+        selectedModel={only.selectedModel}
+        poolTitle={only.poolTitle}
+        inThreadHistory={only.inThreadHistory}
+        isSelected={only.isSelected}
+        contextCoverage={only.contextCoverage}
+      />
+    );
+  }
+  const activeExpandedKey =
+    expandedPoolKey !== null && pools.some((pool) => pool.poolKey === expandedPoolKey)
+      ? expandedPoolKey
+      : selectedPoolKey;
   return (
     <div className="flex min-h-0 min-w-0 flex-col gap-2.5" data-thread-details-model-cards>
-      <ThreadDetailsModelCard
-        {...props.running}
-        label={gt("Running in background")}
-        collapsed={expanded !== "running"}
-        onExpand={() => setExpanded("running")}
-      />
-      <ThreadDetailsModelCard
-        {...props.composer}
-        label={gt("Set in composer")}
-        collapsed={expanded !== "composer"}
-        onExpand={() => setExpanded("composer")}
-      />
+      {pools.map((pool) => (
+        <ThreadDetailsModelCard
+          key={pool.poolKey}
+          {...props}
+          providerEntry={pool.providerEntry}
+          selectedModel={pool.selectedModel}
+          poolTitle={pool.poolTitle}
+          inThreadHistory={pool.inThreadHistory}
+          isSelected={pool.isSelected}
+          isEditingQueuedRun={pool.isSelected ? props.isEditingQueuedRun : false}
+          mcpServers={pool.isSelected ? props.mcpServers : []}
+          runtimeModeLimits={pool.isSelected ? props.runtimeModeLimits : []}
+          contextCoverage={pool.contextCoverage}
+          collapsed={activeExpandedKey !== pool.poolKey}
+          onExpand={() => setExpandedPoolKey(pool.poolKey)}
+        />
+      ))}
     </div>
   );
 }
@@ -470,7 +610,10 @@ export function ThreadDetailsModelCard({
   runtimeModeLimits,
   cwd,
   onOpenProviderSetup,
-  label,
+  poolTitle: poolTitleProp,
+  inThreadHistory = false,
+  isSelected = true,
+  contextCoverage = null,
   collapsed = false,
   onExpand,
 }: ThreadDetailsModelCardProps) {
@@ -594,7 +737,8 @@ export function ThreadDetailsModelCard({
     now,
   );
   const httpQuotas = resolveThreadHttpQuotas(provider.instanceId, sources);
-  const displayWindows: ReadonlyArray<ServerProviderUsageWindow> = (() => {
+  const poolTitle = poolTitleProp ?? resolveQuotaPoolDescriptor(providerEntry, selectedModel).title;
+  const rawDisplayWindows: ReadonlyArray<ServerProviderUsageWindow> = (() => {
     const out: ServerProviderUsageWindow[] = [];
     if (resolvedLimits?.kind === "instance" && limitsNotice(resolvedLimits.limits) === null) {
       out.push(...resolvedLimits.limits.windows);
@@ -613,6 +757,7 @@ export function ThreadDetailsModelCard({
     }
     return out;
   })();
+  const displayWindows = filterDisplayWindowsForPool(provider, selectedModel, rawDisplayWindows);
 
   const limitNoticeText =
     resolvedLimits?.kind === "instance" && displayWindows.length === 0
@@ -621,8 +766,10 @@ export function ThreadDetailsModelCard({
 
   const resetCredits = provider.usageLimits?.resetCredits;
   const externalUsage = provider.usageLimits?.externalUsage;
+  const hasContextBar = contextCoverage !== null && contextCoverage.totalTurns > 0;
   const hasUsageSection =
     displayWindows.length > 0 ||
+    hasContextBar ||
     limitNoticeText !== null ||
     Boolean(resetCredits && resetCredits.availableCount > 0) ||
     Boolean(externalUsage);
@@ -658,7 +805,18 @@ export function ThreadDetailsModelCard({
     ]),
   ];
 
-  const cardChip = isEditingQueuedRun ? gt("Queued edit") : (label ?? null);
+  const statusChips: string[] = [];
+  if (inThreadHistory) {
+    statusChips.push(gt("Thread history"));
+  }
+  if (isSelected) {
+    if (isEditingQueuedRun) {
+      statusChips.push(gt("Queued edit"));
+    } else if (inThreadHistory || onExpand !== undefined) {
+      statusChips.push(gt("Selected"));
+    }
+  }
+  const hasMultipleStatusChips = statusChips.length > 1;
   const providerIcon = (
     <ProviderInstanceIcon
       driverKind={providerEntry.driverKind}
@@ -678,34 +836,49 @@ export function ThreadDetailsModelCard({
         data-thread-details-model-card
         data-collapsed="true"
       >
-        <ThreadDetailsControl
-          size="sm"
-          variant="ghost"
-          part="row"
-          multiline
-          aria-label={gt("Show {model} details", { model: modelName })}
+        <button
+          type="button"
+          aria-label={gt("Show {pool} details", { pool: poolTitle })}
           aria-expanded={false}
           onClick={onExpand}
+          className="flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-md py-1 ps-2 pe-2.5 text-left text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
         >
           {providerIcon}
           <span className="flex min-w-0 flex-1 flex-col items-start gap-1">
             <span className="w-full truncate text-left text-xs font-medium text-muted-foreground">
-              {modelName}
+              {poolTitle}
             </span>
-            <span className="flex w-full min-w-0 items-center gap-1.5">
-              {cardChip !== null ? <ModelCardChip>{cardChip}</ModelCardChip> : null}
-              {usageHeaderSummary ? (
-                <span className="truncate text-2xs text-muted-foreground tabular-nums">
-                  {usageHeaderSummary}
+            {hasMultipleStatusChips ? (
+              <>
+                <span className="flex w-full min-w-0 flex-wrap items-center gap-1">
+                  {statusChips.map((chip) => (
+                    <ModelCardChip key={chip}>{chip}</ModelCardChip>
+                  ))}
                 </span>
-              ) : null}
-            </span>
+                {usageHeaderSummary ? (
+                  <span className="w-full truncate text-2xs text-muted-foreground tabular-nums">
+                    {usageHeaderSummary}
+                  </span>
+                ) : null}
+              </>
+            ) : (
+              <span className="flex w-full min-w-0 items-center gap-1.5">
+                {statusChips.map((chip) => (
+                  <ModelCardChip key={chip}>{chip}</ModelCardChip>
+                ))}
+                {usageHeaderSummary ? (
+                  <span className="truncate text-2xs text-muted-foreground tabular-nums">
+                    {usageHeaderSummary}
+                  </span>
+                ) : null}
+              </span>
+            )}
           </span>
           <ChevronDownIcon
             aria-hidden
             className="size-3 shrink-0 -rotate-90 text-muted-foreground"
           />
-        </ThreadDetailsControl>
+        </button>
       </div>
     );
   }
@@ -724,19 +897,26 @@ export function ThreadDetailsModelCard({
             showHeading={false}
           >
             <div className="flex flex-col">
-              <ThreadDetailsControl
-                size="sm"
-                variant="ghost"
-                part="row"
-                aria-label={gt("Model details: {model}", { model: modelName })}
+              <button
+                type="button"
+                aria-label={gt("Pool details: {pool}", { pool: poolTitle })}
                 aria-expanded={headerExpanded}
                 onClick={() => setHeaderExpanded((current) => !current)}
+                className="flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-md py-1 ps-2 pe-2.5 text-left text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
               >
                 {providerIcon}
-                <span className="min-w-0 flex-1 truncate text-xs font-medium text-foreground">
-                  {modelName}
+                <span className="flex min-w-0 flex-1 flex-col items-start gap-1">
+                  <span className="w-full truncate text-xs font-medium text-foreground">
+                    {poolTitle}
+                  </span>
+                  {statusChips.length > 0 ? (
+                    <span className="flex w-full min-w-0 flex-wrap items-center gap-1">
+                      {statusChips.map((chip) => (
+                        <ModelCardChip key={chip}>{chip}</ModelCardChip>
+                      ))}
+                    </span>
+                  ) : null}
                 </span>
-                {cardChip !== null ? <ModelCardChip>{cardChip}</ModelCardChip> : null}
                 <ChevronDownIcon
                   aria-hidden
                   className={cn(
@@ -744,11 +924,16 @@ export function ThreadDetailsModelCard({
                     !headerExpanded && "-rotate-90",
                   )}
                 />
-              </ThreadDetailsControl>
+              </button>
 
               {headerExpanded ? (
                 <div className="mt-1 flex flex-col gap-1.5 px-2.5 pb-0.5">
                   <div className="flex flex-col gap-0.5">
+                    {selectedModel !== null && modelName !== poolTitle ? (
+                      <span className="truncate text-2xs font-medium leading-snug text-foreground">
+                        {modelName}
+                      </span>
+                    ) : null}
                     <span className="truncate text-2xs font-medium leading-snug text-foreground/80">
                       {subProvider
                         ? `${providerEntry.displayName} · ${subProvider}`
@@ -875,6 +1060,10 @@ export function ThreadDetailsModelCard({
                       );
                     })}
 
+                    {hasContextBar && contextCoverage !== null ? (
+                      <PoolContextBuildUpBar coverage={contextCoverage} color={accentColor} />
+                    ) : null}
+
                     {limitNoticeText ? (
                       <Link
                         to="/usage"
@@ -916,13 +1105,17 @@ export function ThreadDetailsModelCard({
             </ThreadDetailsSection>
           ) : null}
 
-          <ThreadDetailsMcpSection
-            headingId="thread-details-provider-mcp-heading"
-            title={gt("MCP servers")}
-            servers={providerMcpServers}
-          />
+          {isSelected ? (
+            <>
+              <ThreadDetailsMcpSection
+                headingId="thread-details-provider-mcp-heading"
+                title={gt("MCP servers")}
+                servers={providerMcpServers}
+              />
 
-          <CollapsibleSkillsAndCommandsSection skills={skillNames} commands={commandNames} />
+              <CollapsibleSkillsAndCommandsSection skills={skillNames} commands={commandNames} />
+            </>
+          ) : null}
 
           {headerExpanded ? (
             <ThreadDetailsModeLimitsSection

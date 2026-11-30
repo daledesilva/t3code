@@ -548,6 +548,9 @@ describe("ThreadDetailsModelCard", () => {
 
       const openAppRow = page.getByTestId("model-card-usage-open-app");
       await expect.element(openAppRow).toBeVisible();
+      await expect.element(openAppRow.getByText("Usage", { exact: true })).toBeVisible();
+      await expect.element(page.getByRole("button", { name: /^Usage/ })).not.toBeInTheDocument();
+      await expect.element(page.getByText("Usage limits")).not.toBeInTheDocument();
       await expect.element(page.getByTestId("model-card-usage-unknown")).not.toBeInTheDocument();
       const seeButton = openAppRow.getByRole("button", { name: "See Antigravity" });
       await expect.element(seeButton).toBeVisible();
@@ -594,6 +597,9 @@ describe("ThreadDetailsModelCard", () => {
 
     const unknownUsage = page.getByTestId("model-card-usage-unknown");
     await expect.element(unknownUsage).toBeVisible();
+    await expect.element(unknownUsage.getByText("Usage", { exact: true })).toBeVisible();
+    await expect.element(page.getByRole("button", { name: /^Usage/ })).not.toBeInTheDocument();
+    await expect.element(page.getByText("Usage limits")).not.toBeInTheDocument();
     await expect.element(unknownUsage.getByText("Unknown")).toBeVisible();
     await unknownUsage.getByText("Unknown").hover();
     await expect.element(page.getByText("Grok doesn't expose usage limits.")).toBeVisible();

@@ -610,6 +610,84 @@ function UsageLimitBarRow({
   );
 }
 
+function UsageUnavailableAction({
+  providerDisplayName,
+  reason,
+  appUrl,
+  unknownClassName,
+}: {
+  readonly providerDisplayName: string;
+  readonly reason: string;
+  readonly appUrl: string | null;
+  readonly unknownClassName?: string;
+}) {
+  const gt = useGT();
+  if (appUrl !== null) {
+    return (
+      <SharedTooltipTrigger
+        render={
+          <ThreadDetailsControl
+            part="meta"
+            onClick={() => openProviderUsageApp(appUrl)}
+            className="shrink-0"
+          />
+        }
+        label={reason}
+      >
+        <span>{gt("See {provider}", { provider: providerDisplayName })}</span>
+        <ExternalLinkIcon className="size-3 shrink-0" aria-hidden />
+      </SharedTooltipTrigger>
+    );
+  }
+  return (
+    <SharedTooltipTrigger
+      render={
+        <span
+          tabIndex={0}
+          className={cn(
+            "shrink-0 cursor-default rounded-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+            unknownClassName,
+          )}
+        />
+      }
+      label={reason}
+    >
+      {gt("Unknown")}
+    </SharedTooltipTrigger>
+  );
+}
+
+function UsageUnavailableSection({
+  headingId,
+  title,
+  providerDisplayName,
+  reason,
+  appUrl,
+}: {
+  readonly headingId: string;
+  readonly title: string;
+  readonly providerDisplayName: string;
+  readonly reason: string;
+  readonly appUrl: string | null;
+}) {
+  return (
+    <ThreadDetailsSection headingId={headingId} title={title} showHeading={false}>
+      <div
+        className="flex h-8 items-center justify-between gap-2 px-2.5 text-xs font-medium"
+        data-testid={appUrl !== null ? "model-card-usage-open-app" : "model-card-usage-unknown"}
+      >
+        <span className="truncate text-foreground/85">{title}</span>
+        <UsageUnavailableAction
+          providerDisplayName={providerDisplayName}
+          reason={reason}
+          appUrl={appUrl}
+          unknownClassName="font-normal"
+        />
+      </div>
+    </ThreadDetailsSection>
+  );
+}
+
 function UsageUnavailableRow({
   providerDisplayName,
   reason,
@@ -620,46 +698,18 @@ function UsageUnavailableRow({
   readonly appUrl: string | null;
 }) {
   const gt = useGT();
-  if (appUrl !== null) {
-    return (
-      <div
-        className="flex items-center justify-between gap-2 px-2.5 text-2xs leading-none"
-        data-testid="model-card-usage-open-app"
-      >
-        <span className="truncate text-muted-foreground">{gt("Usage limits")}</span>
-        <SharedTooltipTrigger
-          render={
-            <ThreadDetailsControl
-              part="meta"
-              onClick={() => openProviderUsageApp(appUrl)}
-              className="shrink-0"
-            />
-          }
-          label={reason}
-        >
-          <span>{gt("See {provider}", { provider: providerDisplayName })}</span>
-          <ExternalLinkIcon className="size-3 shrink-0" aria-hidden />
-        </SharedTooltipTrigger>
-      </div>
-    );
-  }
   return (
     <div
       className="flex items-center justify-between gap-2 px-2.5 text-2xs leading-none"
-      data-testid="model-card-usage-unknown"
+      data-testid={appUrl !== null ? "model-card-usage-open-app" : "model-card-usage-unknown"}
     >
       <span className="truncate text-muted-foreground">{gt("Usage limits")}</span>
-      <SharedTooltipTrigger
-        render={
-          <span
-            tabIndex={0}
-            className="shrink-0 cursor-default rounded-sm font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-          />
-        }
-        label={reason}
-      >
-        {gt("Unknown")}
-      </SharedTooltipTrigger>
+      <UsageUnavailableAction
+        providerDisplayName={providerDisplayName}
+        reason={reason}
+        appUrl={appUrl}
+        unknownClassName="font-medium"
+      />
     </div>
   );
 }
@@ -702,6 +752,10 @@ function OtherPoolUsageSection({
     });
   const usageAppUrl = resolveProviderUsageAppUrl(provider.driver, externalUsage?.url);
   const sectionTitle = gt("{pool} Usage", { pool: pool.poolTitle });
+  const isCompactUnavailableUsage =
+    displayWindows.length === 0 &&
+    usageUnavailableReason !== null &&
+    !(resetCredits && resetCredits.availableCount > 0);
 
   return (
     <ThreadDetailsSection
@@ -710,72 +764,93 @@ function OtherPoolUsageSection({
       showHeading={false}
     >
       <div className="flex flex-col" data-other-pool-section={pool.poolKey}>
-        <div className="flex min-h-7 items-center gap-1.5 px-2.5 text-xs font-medium text-foreground/85">
-          <ProviderInstanceIcon
-            driverKind={pool.providerEntry.driverKind}
-            displayName={pool.providerEntry.displayName}
-            accentColor={pool.providerEntry.accentColor}
-            acpRegistryAgentId={pool.providerEntry.acpRegistryAgentId}
-            acpRegistryIconUrl={pool.providerEntry.acpRegistryIconUrl}
-            size="compact"
-            iconClassName="size-3.5 shrink-0"
-          />
-          <span className="truncate">{sectionTitle}</span>
-        </div>
-
-        <div className="mt-1 flex flex-col gap-2 pb-0.5">
-          {displayWindows.map((window) => {
-            const threadUsedPercent = sumThreadUsedPercentForWindow({
-              provider,
-              window,
-              runs: threadRuns,
-            });
-            return (
-              <UsageLimitBarRow
-                key={window.id}
-                window={window}
-                label={resolveUsageWindowDisplayLabel(provider, window, gt)}
-                color={accentColor}
-                now={now}
-                threadUsedPercent={threadUsedPercent}
-              />
-            );
-          })}
-
-          {displayWindows.length === 0 && usageUnavailableReason !== null ? (
-            <UsageUnavailableRow
+        <div
+          className="flex min-h-7 items-center justify-between gap-2 px-2.5 text-xs font-medium text-foreground/85"
+          data-testid={
+            isCompactUnavailableUsage
+              ? usageAppUrl !== null
+                ? "model-card-usage-open-app"
+                : "model-card-usage-unknown"
+              : undefined
+          }
+        >
+          <span className="flex min-w-0 items-center gap-1.5">
+            <ProviderInstanceIcon
+              driverKind={pool.providerEntry.driverKind}
+              displayName={pool.providerEntry.displayName}
+              accentColor={pool.providerEntry.accentColor}
+              acpRegistryAgentId={pool.providerEntry.acpRegistryAgentId}
+              acpRegistryIconUrl={pool.providerEntry.acpRegistryIconUrl}
+              size="compact"
+              iconClassName="size-3.5 shrink-0"
+            />
+            <span className="truncate">{sectionTitle}</span>
+          </span>
+          {isCompactUnavailableUsage ? (
+            <UsageUnavailableAction
               providerDisplayName={pool.providerEntry.displayName}
               reason={usageUnavailableReason}
               appUrl={usageAppUrl}
+              unknownClassName="font-normal"
             />
           ) : null}
-
-          {resetCredits && resetCredits.availableCount > 0 ? (
-            <Link
-              to="/usage"
-              className="flex h-6 min-w-0 items-center gap-2 rounded-lg px-2.5 text-xs text-muted-foreground outline-none hover:bg-black/[0.035] hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:hover:bg-white/[0.08]"
-            >
-              <RotateCcwIcon className="size-3.5 shrink-0" aria-hidden />
-              <span className="min-w-0 flex-1 truncate">
-                {gt("{count, plural, one {{count} reset credit} other {{count} reset credits}}", {
-                  count: resetCredits.availableCount,
-                })}
-              </span>
-            </Link>
-          ) : null}
-
-          {externalUsage && !(displayWindows.length === 0 && usageUnavailableReason !== null) ? (
-            <a
-              href={externalUsage.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="flex h-6 min-w-0 items-center gap-2 rounded-lg px-2.5 text-xs text-muted-foreground outline-none hover:bg-black/[0.035] hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:hover:bg-white/[0.08]"
-            >
-              <ExternalLinkIcon className="size-3.5 shrink-0" aria-hidden />
-              <span className="min-w-0 flex-1 truncate">{externalUsage.label}</span>
-            </a>
-          ) : null}
         </div>
+
+        {!isCompactUnavailableUsage ? (
+          <div className="mt-1 flex flex-col gap-2 pb-0.5">
+            {displayWindows.map((window) => {
+              const threadUsedPercent = sumThreadUsedPercentForWindow({
+                provider,
+                window,
+                runs: threadRuns,
+              });
+              return (
+                <UsageLimitBarRow
+                  key={window.id}
+                  window={window}
+                  label={resolveUsageWindowDisplayLabel(provider, window, gt)}
+                  color={accentColor}
+                  now={now}
+                  threadUsedPercent={threadUsedPercent}
+                />
+              );
+            })}
+
+            {displayWindows.length === 0 && usageUnavailableReason !== null ? (
+              <UsageUnavailableRow
+                providerDisplayName={pool.providerEntry.displayName}
+                reason={usageUnavailableReason}
+                appUrl={usageAppUrl}
+              />
+            ) : null}
+
+            {resetCredits && resetCredits.availableCount > 0 ? (
+              <Link
+                to="/usage"
+                className="flex h-6 min-w-0 items-center gap-2 rounded-lg px-2.5 text-xs text-muted-foreground outline-none hover:bg-black/[0.035] hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:hover:bg-white/[0.08]"
+              >
+                <RotateCcwIcon className="size-3.5 shrink-0" aria-hidden />
+                <span className="min-w-0 flex-1 truncate">
+                  {gt("{count, plural, one {{count} reset credit} other {{count} reset credits}}", {
+                    count: resetCredits.availableCount,
+                  })}
+                </span>
+              </Link>
+            ) : null}
+
+            {externalUsage && !(displayWindows.length === 0 && usageUnavailableReason !== null) ? (
+              <a
+                href={externalUsage.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex h-6 min-w-0 items-center gap-2 rounded-lg px-2.5 text-xs text-muted-foreground outline-none hover:bg-black/[0.035] hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:hover:bg-white/[0.08]"
+              >
+                <ExternalLinkIcon className="size-3.5 shrink-0" aria-hidden />
+                <span className="min-w-0 flex-1 truncate">{externalUsage.label}</span>
+              </a>
+            ) : null}
+          </div>
+        ) : null}
       </div>
     </ThreadDetailsSection>
   );
@@ -1162,6 +1237,10 @@ export function ThreadDetailsModelCard({
     usageUnavailableReason !== null ||
     Boolean(resetCredits && resetCredits.availableCount > 0) ||
     Boolean(externalUsage);
+  const hasExpandableUsageDetails =
+    displayWindows.length > 0 ||
+    Boolean(resetCredits && resetCredits.availableCount > 0) ||
+    (Boolean(externalUsage) && usageUnavailableReason === null);
 
   const usageAppUrl = resolveProviderUsageAppUrl(provider.driver, externalUsage?.url);
   const usageHeaderSummary = (() => {
@@ -1433,87 +1512,97 @@ export function ThreadDetailsModelCard({
           </ThreadDetailsSection>
 
           {hasUsageSection ? (
-            <ThreadDetailsSection
-              headingId="thread-details-model-usage-heading"
-              title={gt("Usage")}
-              showHeading={false}
-            >
-              <div className="flex flex-col">
-                <CollapsibleSectionHeader
-                  variant="panel"
-                  tone="emphasized"
-                  expanded={usageExpanded}
-                  onClick={() => setUsageExpanded((current) => !current)}
-                  accessory={
-                    usageSectionAccessory ? (
-                      <span className="shrink-0 font-normal text-muted-foreground tabular-nums">
-                        {usageSectionAccessory}
-                      </span>
-                    ) : undefined
-                  }
-                >
-                  {gt("Usage")}
-                </CollapsibleSectionHeader>
-
-                {usageExpanded ? (
-                  <div className="mt-1.5 flex flex-col gap-2 pb-0.5">
-                    {displayWindows.map((window) => {
-                      const threadUsedPercent = sumThreadUsedPercentForWindow({
-                        provider,
-                        window,
-                        runs: threadRuns,
-                      });
-                      return (
-                        <UsageLimitBarRow
-                          key={window.id}
-                          window={window}
-                          label={resolveUsageWindowDisplayLabel(provider, window, gt)}
-                          color={accentColor}
-                          now={now}
-                          threadUsedPercent={threadUsedPercent}
-                        />
-                      );
-                    })}
-
-                    {displayWindows.length === 0 && usageUnavailableReason !== null ? (
-                      <UsageUnavailableRow
-                        providerDisplayName={providerEntry.displayName}
-                        reason={usageUnavailableReason}
-                        appUrl={usageAppUrl}
-                      />
-                    ) : null}
-
-                    {resetCredits && resetCredits.availableCount > 0 ? (
-                      <Link
-                        to="/usage"
-                        className="flex h-6 min-w-0 items-center gap-2 rounded-lg px-2.5 text-xs text-muted-foreground outline-none hover:bg-black/[0.035] hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:hover:bg-white/[0.08]"
-                      >
-                        <RotateCcwIcon className="size-3.5 shrink-0" aria-hidden />
-                        <span className="min-w-0 flex-1 truncate">
-                          {gt(
-                            "{count, plural, one {{count} reset credit} other {{count} reset credits}}",
-                            { count: resetCredits.availableCount },
-                          )}
+            !hasExpandableUsageDetails && usageUnavailableReason !== null ? (
+              <UsageUnavailableSection
+                headingId="thread-details-model-usage-heading"
+                title={gt("Usage")}
+                providerDisplayName={providerEntry.displayName}
+                reason={usageUnavailableReason}
+                appUrl={usageAppUrl}
+              />
+            ) : (
+              <ThreadDetailsSection
+                headingId="thread-details-model-usage-heading"
+                title={gt("Usage")}
+                showHeading={false}
+              >
+                <div className="flex flex-col">
+                  <CollapsibleSectionHeader
+                    variant="panel"
+                    tone="emphasized"
+                    expanded={usageExpanded}
+                    onClick={() => setUsageExpanded((current) => !current)}
+                    accessory={
+                      usageSectionAccessory ? (
+                        <span className="shrink-0 font-normal text-muted-foreground tabular-nums">
+                          {usageSectionAccessory}
                         </span>
-                      </Link>
-                    ) : null}
+                      ) : undefined
+                    }
+                  >
+                    {gt("Usage")}
+                  </CollapsibleSectionHeader>
 
-                    {externalUsage &&
-                    !(displayWindows.length === 0 && usageUnavailableReason !== null) ? (
-                      <a
-                        href={externalUsage.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="flex h-6 min-w-0 items-center gap-2 rounded-lg px-2.5 text-xs text-muted-foreground outline-none hover:bg-black/[0.035] hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:hover:bg-white/[0.08]"
-                      >
-                        <ExternalLinkIcon className="size-3.5 shrink-0" aria-hidden />
-                        <span className="min-w-0 flex-1 truncate">{externalUsage.label}</span>
-                      </a>
-                    ) : null}
-                  </div>
-                ) : null}
-              </div>
-            </ThreadDetailsSection>
+                  {usageExpanded ? (
+                    <div className="mt-1.5 flex flex-col gap-2 pb-0.5">
+                      {displayWindows.map((window) => {
+                        const threadUsedPercent = sumThreadUsedPercentForWindow({
+                          provider,
+                          window,
+                          runs: threadRuns,
+                        });
+                        return (
+                          <UsageLimitBarRow
+                            key={window.id}
+                            window={window}
+                            label={resolveUsageWindowDisplayLabel(provider, window, gt)}
+                            color={accentColor}
+                            now={now}
+                            threadUsedPercent={threadUsedPercent}
+                          />
+                        );
+                      })}
+
+                      {displayWindows.length === 0 && usageUnavailableReason !== null ? (
+                        <UsageUnavailableRow
+                          providerDisplayName={providerEntry.displayName}
+                          reason={usageUnavailableReason}
+                          appUrl={usageAppUrl}
+                        />
+                      ) : null}
+
+                      {resetCredits && resetCredits.availableCount > 0 ? (
+                        <Link
+                          to="/usage"
+                          className="flex h-6 min-w-0 items-center gap-2 rounded-lg px-2.5 text-xs text-muted-foreground outline-none hover:bg-black/[0.035] hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:hover:bg-white/[0.08]"
+                        >
+                          <RotateCcwIcon className="size-3.5 shrink-0" aria-hidden />
+                          <span className="min-w-0 flex-1 truncate">
+                            {gt(
+                              "{count, plural, one {{count} reset credit} other {{count} reset credits}}",
+                              { count: resetCredits.availableCount },
+                            )}
+                          </span>
+                        </Link>
+                      ) : null}
+
+                      {externalUsage &&
+                      !(displayWindows.length === 0 && usageUnavailableReason !== null) ? (
+                        <a
+                          href={externalUsage.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex h-6 min-w-0 items-center gap-2 rounded-lg px-2.5 text-xs text-muted-foreground outline-none hover:bg-black/[0.035] hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:hover:bg-white/[0.08]"
+                        >
+                          <ExternalLinkIcon className="size-3.5 shrink-0" aria-hidden />
+                          <span className="min-w-0 flex-1 truncate">{externalUsage.label}</span>
+                        </a>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+              </ThreadDetailsSection>
+            )
           ) : null}
 
           {isSelected ? (

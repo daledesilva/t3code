@@ -2,7 +2,6 @@ import {
   EnvironmentId,
   type OrchestrationV2Run,
   type ProviderInstanceId,
-  type RunId,
   type ServerProvider,
   type ServerProviderUsageLimits,
   type ServerProviderUsageWindow,
@@ -16,6 +15,7 @@ import {
   displayLimitWindows,
   hubRoutes,
   instanceHubs,
+  usageWindowAppliesToModel,
   type LimitPoolWindow,
 } from "@t3tools/shared/usageLimits";
 import { limitsNotice } from "@t3tools/shared/usageLimitsCopy";
@@ -124,22 +124,6 @@ export function poolSources(window: LimitPoolWindow) {
   return { hubs: [...new Set(hubs)], signedIn };
 }
 
-export type ThreadPoolContextSegmentKind = "native" | "handoff" | "missing";
-
-export interface ThreadPoolContextSegment {
-  readonly runId: RunId;
-  readonly kind: ThreadPoolContextSegmentKind;
-}
-
-export interface ThreadPoolContextCoverage {
-  readonly totalTurns: number;
-  readonly nativeTurns: number;
-  readonly handoffTurns: number;
-  readonly coveredTurns: number;
-  readonly turnsBehind: number;
-  readonly segments: ReadonlyArray<ThreadPoolContextSegment>;
-}
-
 export interface ThreadQuotaPoolDescriptor {
   readonly key: string;
   readonly title: string;
@@ -153,7 +137,6 @@ export type ThreadPoolHistoryRun = Pick<
   | "startedAt"
   | "providerInstanceId"
   | "modelSelection"
-  | "freshContext"
   | "usageLimitsBefore"
   | "usageLimitsAfter"
 >;
@@ -165,7 +148,6 @@ export interface ThreadQuotaPoolCardItem {
   readonly selectedModel: string | null;
   readonly inThreadHistory: boolean;
   readonly isSelected: boolean;
-  readonly contextCoverage: ThreadPoolContextCoverage | null;
 }
 
 const ACTIVE_OR_EXECUTED_STATUSES = new Set<OrchestrationV2Run["status"]>([
@@ -292,71 +274,44 @@ export function resolveQuotaPoolDescriptor(
   }
 }
 
+const WINDOW_KIND_ORDER: Record<ServerProviderUsageWindow["kind"], number> = {
+  session: 0,
+  weekly: 1,
+  monthly: 2,
+  other: 3,
+};
+
 export function filterDisplayWindowsForPool(
   provider: Pick<ServerProvider, "driver">,
   model: string | null,
   windows: ReadonlyArray<ServerProviderUsageWindow>,
 ): ReadonlyArray<ServerProviderUsageWindow> {
-  if (!model || windows.length === 0) return windows;
+  if (windows.length === 0) return windows;
+  let filtered = model
+    ? windows.filter((window) => usageWindowAppliesToModel(provider.driver, model, window, windows))
+    : [...windows];
   if (provider.driver === "cursor") {
-    const hasAuto = windows.some((entry) => entry.id === "autoPercentUsed");
-    const hasApi = windows.some((entry) => entry.id === "apiPercentUsed");
+    const hasAuto = filtered.some((entry) => entry.id === "autoPercentUsed");
+    const hasApi = filtered.some((entry) => entry.id === "apiPercentUsed");
     if (hasAuto && hasApi) {
-      const isCursorModel = /^(auto|default|grok|composer)/i.test(model);
-      const targetId = isCursorModel ? "autoPercentUsed" : "apiPercentUsed";
-      return windows.filter((entry) => entry.id === targetId || entry.id === "totalPercentUsed");
+      filtered = filtered.filter((entry) => entry.id !== "totalPercentUsed");
+    } else if (filtered.length === 2) {
+      const total = filtered.find((entry) => entry.id === "totalPercentUsed");
+      const auto = filtered.find((entry) => entry.id === "autoPercentUsed");
+      if (
+        total &&
+        auto &&
+        total.kind === auto.kind &&
+        total.usedPercent === auto.usedPercent &&
+        total.resetsAt === auto.resetsAt
+      ) {
+        filtered = filtered.filter((entry) => entry.id !== "totalPercentUsed");
+      }
     }
   }
-  return windows;
-}
-
-function computePoolContextCoverage(
-  executedRuns: ReadonlyArray<{
-    readonly runId: RunId;
-    readonly poolKey: string;
-    readonly freshContext?: boolean | undefined;
-  }>,
-  targetPoolKey: string,
-): ThreadPoolContextCoverage | null {
-  const totalTurns = executedRuns.length;
-  if (totalTurns === 0) return null;
-
-  let lastRunIndex = -1;
-  let freshResetBoundary = 0;
-  for (let index = 0; index < totalTurns; index += 1) {
-    const run = executedRuns[index]!;
-    if (run.freshContext === true) {
-      freshResetBoundary = index;
-    }
-    if (run.poolKey === targetPoolKey) {
-      lastRunIndex = index;
-    }
-  }
-
-  let nativeTurns = 0;
-  let handoffTurns = 0;
-  const segments: ThreadPoolContextSegment[] = executedRuns.map((run, index) => {
-    if (lastRunIndex === -1 || index > lastRunIndex || index < freshResetBoundary) {
-      return { runId: run.runId, kind: "missing" };
-    }
-    if (run.poolKey === targetPoolKey) {
-      nativeTurns += 1;
-      return { runId: run.runId, kind: "native" };
-    }
-    handoffTurns += 1;
-    return { runId: run.runId, kind: "handoff" };
-  });
-
-  const coveredTurns = nativeTurns + handoffTurns;
-  const turnsBehind = lastRunIndex === -1 ? totalTurns : totalTurns - 1 - lastRunIndex;
-  return {
-    totalTurns,
-    nativeTurns,
-    handoffTurns,
-    coveredTurns,
-    turnsBehind,
-    segments,
-  };
+  return [...filtered].sort(
+    (left, right) => WINDOW_KIND_ORDER[left.kind] - WINDOW_KIND_ORDER[right.kind],
+  );
 }
 
 export function buildThreadQuotaPoolCards(input: {
@@ -369,12 +324,10 @@ export function buildThreadQuotaPoolCards(input: {
     input.providerInstanceEntries.map((entry) => [entry.instanceId, entry] as const),
   );
   const executedRuns: Array<{
-    readonly runId: RunId;
     readonly poolKey: string;
     readonly poolTitle: string;
     readonly providerEntry: ProviderInstanceEntry;
     readonly model: string;
-    readonly freshContext?: boolean | undefined;
   }> = [];
 
   for (const run of input.threadRuns) {
@@ -385,12 +338,10 @@ export function buildThreadQuotaPoolCards(input: {
     if (!entry) continue;
     const pool = resolveQuotaPoolDescriptor(entry, run.modelSelection.model);
     executedRuns.push({
-      runId: run.id,
       poolKey: pool.key,
       poolTitle: pool.title,
       providerEntry: entry,
       model: run.modelSelection.model,
-      freshContext: run.freshContext,
     });
   }
 
@@ -444,8 +395,5 @@ export function buildThreadQuotaPoolCards(input: {
     }
   }
 
-  return [...cardsByKey.values()].map((card) => ({
-    ...card,
-    contextCoverage: computePoolContextCoverage(executedRuns, card.poolKey),
-  }));
+  return [...cardsByKey.values()];
 }

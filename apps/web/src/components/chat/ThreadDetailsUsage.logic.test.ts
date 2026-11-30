@@ -9,6 +9,7 @@ import {
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  filterDisplayWindowsForPool,
   poolSources,
   resolveThreadDetailsLimits,
   resolveThreadHttpQuotas,
@@ -174,5 +175,61 @@ describe("resolveThreadHttpQuotas", () => {
       resolveThreadHttpQuotas(instanceId, [source]).map((quota) => quota.accountLabel),
     ).toEqual(["Work plan"]);
     expect(resolveThreadHttpQuotas(null, [source])).toEqual([]);
+  });
+});
+
+describe("filterDisplayWindowsForPool", () => {
+  it("keeps only the pool's own Cursor bucket and drops Overall when Cursor Models and Other Models both exist", () => {
+    const cursorWindows = [
+      { id: "totalPercentUsed", kind: "monthly", label: "Overall", usedPercent: 10 },
+      { id: "autoPercentUsed", kind: "monthly", label: "Cursor Models", usedPercent: 5 },
+      { id: "apiPercentUsed", kind: "monthly", label: "Other Models", usedPercent: 20 },
+    ] as const;
+
+    expect(
+      filterDisplayWindowsForPool(
+        { driver: ProviderDriverKind.make("cursor") },
+        "grok-4.7",
+        cursorWindows,
+      ).map((w) => w.id),
+    ).toEqual(["autoPercentUsed"]);
+
+    expect(
+      filterDisplayWindowsForPool(
+        { driver: ProviderDriverKind.make("cursor") },
+        "claude-opus-5-5",
+        cursorWindows,
+      ).map((w) => w.id),
+    ).toEqual(["apiPercentUsed"]);
+  });
+
+  it("filters model-scoped Claude windows, hides Codex individual credit cap alongside plan windows, and sorts by window kind", () => {
+    const claudeWindows = [
+      { id: "seven_day_sonnet", kind: "weekly", label: "Weekly · Sonnet", usedPercent: 30 },
+      { id: "seven_day", kind: "weekly", label: "Weekly", usedPercent: 40 },
+      { id: "five_hour", kind: "session", label: "Session", usedPercent: 15 },
+    ] as const;
+
+    expect(
+      filterDisplayWindowsForPool({ driver: claude }, "claude-opus-5-5", claudeWindows).map(
+        (w) => w.id,
+      ),
+    ).toEqual(["five_hour", "seven_day"]);
+
+    expect(
+      filterDisplayWindowsForPool({ driver: claude }, "claude-sonnet-5-5", claudeWindows).map(
+        (w) => w.id,
+      ),
+    ).toEqual(["five_hour", "seven_day_sonnet", "seven_day"]);
+
+    const codexWindows = [
+      { id: "individual", kind: "monthly", label: "Monthly credit limit", usedPercent: 5 },
+      { id: "secondary", kind: "weekly", label: "Weekly", usedPercent: 50 },
+      { id: "primary", kind: "session", label: "Session", usedPercent: 20 },
+    ] as const;
+
+    expect(
+      filterDisplayWindowsForPool({ driver: codex }, "gpt-5.4", codexWindows).map((w) => w.id),
+    ).toEqual(["primary", "secondary"]);
   });
 });

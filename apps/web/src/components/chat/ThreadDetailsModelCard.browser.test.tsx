@@ -323,7 +323,7 @@ describe("ThreadDetailsModelCard", () => {
     await expect.element(page.getByRole("button", { name: /Usage/ })).not.toBeInTheDocument();
   });
 
-  it("merges models sharing a quota pool into one panel and separates distinct pools with history and context build-up", async () => {
+  it("merges models sharing a quota pool into one panel and combines all non-selected history pools into one collapsible card", async () => {
     const claude = makeProvider();
     const codex = makeProvider({
       instanceId: ProviderInstanceId.make("codex"),
@@ -331,7 +331,50 @@ describe("ThreadDetailsModelCard", () => {
       displayName: "Codex",
       models: [{ slug: "gpt-5.4", name: "GPT-5.4", isCustom: false, capabilities: null }],
     });
-    const entries = [makeEntry(claude), makeEntry(codex)];
+    const cursor = makeProvider({
+      instanceId: ProviderInstanceId.make("cursor"),
+      driver: ProviderDriverKind.make("cursor"),
+      displayName: "Cursor",
+      auth: {
+        status: "authenticated",
+        label: "Cursor account",
+        email: "cursor@example.com",
+      },
+      models: [
+        { slug: "grok-4.7", name: "Grok 4.7", isCustom: false, capabilities: null },
+        { slug: "claude-opus-5-5", name: "Claude Opus 5.5", isCustom: false, capabilities: null },
+      ],
+      usageLimits: {
+        checkedAt: "2026-11-28T12:00:00.000Z",
+        windows: [
+          {
+            id: "totalPercentUsed",
+            kind: "monthly",
+            label: "Overall",
+            usedPercent: 10,
+            resetsAt: "2026-12-28T00:00:00.000Z",
+            windowDurationMins: 43200,
+          },
+          {
+            id: "autoPercentUsed",
+            kind: "monthly",
+            label: "Cursor Models",
+            usedPercent: 0,
+            resetsAt: "2026-12-28T00:00:00.000Z",
+            windowDurationMins: 43200,
+          },
+          {
+            id: "apiPercentUsed",
+            kind: "monthly",
+            label: "Other Models",
+            usedPercent: 0,
+            resetsAt: "2026-12-28T00:00:00.000Z",
+            windowDurationMins: 43200,
+          },
+        ],
+      },
+    });
+    const entries = [makeEntry(claude), makeEntry(codex), makeEntry(cursor)];
     const mcpServers: ProviderMcpServer[] = [
       {
         name: "github",
@@ -343,13 +386,13 @@ describe("ThreadDetailsModelCard", () => {
       },
     ];
 
-    // Two Claude models (Sonnet in history, Opus selected) collapse into ONE Claude quota-pool panel
+    // Two Claude models (Sonnet in history, Opus selected) collapse into ONE Claude quota-pool panel with no Context bar
     await using samePool = await render(
       <ThreadDetailsPoolCardList
         environmentId={ENVIRONMENT_ID}
         providerEntry={entries[0]!}
         selectedModel="claude-opus-5-5"
-        providers={[claude, codex]}
+        providers={[claude, codex, cursor]}
         providerInstanceEntries={entries}
         sources={[]}
         threadRuns={[
@@ -373,21 +416,35 @@ describe("ThreadDetailsModelCard", () => {
     expect(samePoolCards()[0]?.textContent).toContain("Claude");
     expect(samePoolCards()[0]?.textContent).toContain("Thread history");
     expect(samePoolCards()[0]?.textContent).toContain("Selected");
-    await expect.element(page.getByTestId("model-card-context-buildup")).toBeVisible();
+    await expect.element(page.getByTestId("model-card-context-buildup")).not.toBeInTheDocument();
     await samePool.unmount();
 
-    // History on Claude + Selected on Codex renders two pool panels; history-only omits MCP & Skills/Commands
-    await using twoPools = await render(
+    // Two Cursor pools + Claude in history while Codex is selected -> ONLY TWO cards total: Selected Codex + ONE combined Other token pools (3) card
+    await using combinedPools = await render(
       <ThreadDetailsPoolCardList
         environmentId={ENVIRONMENT_ID}
         providerEntry={entries[1]!}
         selectedModel="gpt-5.4"
-        providers={[claude, codex]}
+        providers={[claude, codex, cursor]}
         providerInstanceEntries={entries}
         sources={[]}
         threadRuns={[
           {
             id: RunId.make("run-1"),
+            status: "completed",
+            startedAt: DateTime.makeUnsafe("2026-11-28T10:00:00.000Z"),
+            providerInstanceId: cursor.instanceId,
+            modelSelection: { instanceId: cursor.instanceId, model: "grok-4.7" },
+          },
+          {
+            id: RunId.make("run-2"),
+            status: "completed",
+            startedAt: DateTime.makeUnsafe("2026-11-28T10:30:00.000Z"),
+            providerInstanceId: cursor.instanceId,
+            modelSelection: { instanceId: cursor.instanceId, model: "claude-opus-5-5" },
+          },
+          {
+            id: RunId.make("run-3"),
             status: "completed",
             startedAt: DateTime.makeUnsafe("2026-11-28T11:00:00.000Z"),
             providerInstanceId: claude.instanceId,
@@ -404,25 +461,55 @@ describe("ThreadDetailsModelCard", () => {
 
     const cards = () => [...document.querySelectorAll("[data-thread-details-model-card]")];
     await expect.poll(() => cards().length).toBe(2);
-    const [historyCard, selectedCard] = cards();
-    expect(historyCard?.textContent).toContain("Claude");
-    expect(historyCard?.textContent).toContain("Thread history");
-    expect(historyCard?.getAttribute("data-collapsed")).toBe("true");
+    const [selectedCard, otherPoolsCard] = cards();
     expect(selectedCard?.textContent).toContain("Codex");
     expect(selectedCard?.textContent).toContain("Selected");
     expect(selectedCard?.getAttribute("data-collapsed")).toBeNull();
 
-    await page.getByRole("button", { name: "Show Claude details" }).click();
-
-    await expect.poll(() => cards()[0]?.getAttribute("data-collapsed") ?? null).toBeNull();
-    expect(cards()[1]?.getAttribute("data-collapsed")).toBe("true");
-    expect(cards()[0]?.textContent).not.toContain("MCP servers");
-    expect(cards()[0]?.textContent).not.toContain("Skills · Commands");
+    // Collapsed Other token pools card shows title with count, unique provider icons, and Thread history chip
+    expect(otherPoolsCard?.getAttribute("data-collapsed")).toBe("true");
+    expect(otherPoolsCard?.textContent).toContain("Other token pools (3)");
+    expect(otherPoolsCard?.textContent).toContain("Thread history");
     expect(
-      cards()[0]?.querySelector('[data-testid="model-card-usage-bar-session"]'),
+      otherPoolsCard?.querySelectorAll('[data-testid="other-pools-provider-icons"] > *').length,
+    ).toBe(2);
+
+    // Expand the combined card -> collapses Selected card, renders non-collapsible "<Pool> Usage" sections without account info or summary
+    await page.getByRole("button", { name: "Show other token pools (3)" }).click();
+
+    await expect.poll(() => cards()[1]?.getAttribute("data-collapsed") ?? null).toBeNull();
+    expect(cards()[0]?.getAttribute("data-collapsed")).toBe("true");
+    const expandedOther = cards()[1]!;
+    expect(expandedOther.textContent).toContain("Cursor · Cursor Models Usage");
+    expect(expandedOther.textContent).toContain("Cursor · Other Models Usage");
+    expect(expandedOther.textContent).toContain("Claude Usage");
+    expect(expandedOther.textContent).not.toContain("30d 100%");
+    expect(expandedOther.textContent).not.toContain("Cursor account");
+    expect(expandedOther.textContent).not.toContain("Claude Max");
+    expect(expandedOther.textContent).not.toContain("MCP servers");
+    expect(expandedOther.textContent).not.toContain("Skills · Commands");
+    expect(expandedOther.textContent).not.toContain("Overall");
+    expect(expandedOther.querySelector('[data-testid="model-card-context-buildup"]')).toBeNull();
+
+    // Cursor sections show only their pool's single Monthly bar (not Overall or Other Models)
+    const cursorApiSection = expandedOther.querySelector(
+      '[data-other-pool-section="cursor:cursor-api"]',
+    );
+    expect(cursorApiSection?.textContent).toContain("Monthly");
+    expect(
+      cursorApiSection?.querySelector('[data-testid="model-card-usage-bar-apiPercentUsed"]'),
     ).not.toBeNull();
-    expect(cards()[0]?.querySelector('[data-testid="model-card-context-buildup"]')).not.toBeNull();
-    await twoPools.unmount();
+    expect(
+      cursorApiSection?.querySelector('[data-testid="model-card-usage-bar-totalPercentUsed"]'),
+    ).toBeNull();
+    // Sub-sections are not individually collapsible buttons
+    expect(cursorApiSection?.querySelector("button")).toBeNull();
+
+    // Clicking the card header collapses it back and re-expands the Selected card
+    await page.getByRole("button", { name: "Hide other token pools (3)" }).click();
+    await expect.poll(() => cards()[1]?.getAttribute("data-collapsed")).toBe("true");
+    expect(cards()[0]?.getAttribute("data-collapsed")).toBeNull();
+    await combinedPools.unmount();
   });
 
   it("shows Unknown with an explanatory tooltip when a provider does not expose usage limits, MCP servers, or skills/commands", async () => {

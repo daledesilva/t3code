@@ -53,8 +53,8 @@ import {
   resolveQuotaPoolDescriptor,
   resolveThreadDetailsLimits,
   resolveThreadHttpQuotas,
-  type ThreadPoolContextCoverage,
   type ThreadPoolHistoryRun,
+  type ThreadQuotaPoolCardItem,
 } from "./ThreadDetailsUsage.logic";
 import { useLiveProviderUsageRefresh } from "./useLiveProviderUsageRefresh";
 
@@ -62,12 +62,7 @@ export type ThreadUsageLimitRun = Pick<
   OrchestrationV2Run,
   "modelSelection" | "usageLimitsBefore" | "usageLimitsAfter"
 > &
-  Partial<
-    Pick<
-      ThreadPoolHistoryRun,
-      "id" | "status" | "startedAt" | "providerInstanceId" | "freshContext"
-    >
-  >;
+  Partial<Pick<ThreadPoolHistoryRun, "id" | "status" | "startedAt" | "providerInstanceId">>;
 
 export interface ThreadDetailsModelCardProps {
   readonly environmentId: EnvironmentId;
@@ -91,8 +86,6 @@ export interface ThreadDetailsModelCardProps {
   readonly inThreadHistory?: boolean;
   /** Whether this quota pool matches the currently selected composer/edit model. */
   readonly isSelected?: boolean;
-  /** Shows context build-up across executed turns for this quota pool. */
-  readonly contextCoverage?: ThreadPoolContextCoverage | null;
   /** Shows only the header row; pressing it calls `onExpand`. */
   readonly collapsed?: boolean;
   readonly onExpand?: () => void;
@@ -382,14 +375,101 @@ function formatWindowTimeLeft(
   return gt("{timeLeft}% of window left", { timeLeft });
 }
 
+function resolveUsageWindowDisplayLabel(
+  provider: Pick<ServerProvider, "driver">,
+  window: Pick<ServerProviderUsageWindow, "id" | "kind" | "label">,
+  gt: ReturnType<typeof useGT>,
+): string {
+  if (
+    provider.driver === "cursor" &&
+    window.kind === "monthly" &&
+    (window.id === "autoPercentUsed" ||
+      window.id === "apiPercentUsed" ||
+      window.id === "totalPercentUsed")
+  ) {
+    return gt("Monthly");
+  }
+  return window.label;
+}
+
+function usePoolUsageSnapshot(input: {
+  readonly providerEntry: ProviderInstanceEntry | null;
+  readonly selectedModel: string | null;
+  readonly providers: readonly ServerProvider[];
+  readonly sources: UsageLimitSourceSnapshots;
+  readonly now: number;
+}) {
+  const gt = useGT();
+  const m = useMessages();
+  const provider = input.providerEntry?.snapshot ?? null;
+  if (!input.providerEntry || !provider) {
+    return {
+      displayWindows: [] as ReadonlyArray<ServerProviderUsageWindow>,
+      isSignedOut: false,
+      usageUnavailableReason: null as string | null,
+      resetCredits: undefined,
+      externalUsage: undefined,
+    };
+  }
+  const resolvedLimits = resolveThreadDetailsLimits(
+    provider.instanceId,
+    input.selectedModel,
+    input.providers,
+    input.sources,
+    input.now,
+  );
+  const httpQuotas = resolveThreadHttpQuotas(provider.instanceId, input.sources);
+  const rawDisplayWindows: ServerProviderUsageWindow[] = [];
+  if (resolvedLimits?.kind === "instance" && limitsNotice(resolvedLimits.limits) === null) {
+    rawDisplayWindows.push(...resolvedLimits.limits.windows);
+  } else if (resolvedLimits?.kind === "pool") {
+    for (const poolWindow of resolvedLimits.windows) {
+      rawDisplayWindows.push({
+        id: poolWindow.id,
+        kind: poolWindow.kind,
+        label: poolWindow.label,
+        usedPercent: Math.max(0, Math.min(100, 100 - poolWindow.remainingPercent)),
+      });
+    }
+  }
+  for (const quota of httpQuotas) {
+    rawDisplayWindows.push(quota.window);
+  }
+  const displayWindows = filterDisplayWindowsForPool(
+    provider,
+    input.selectedModel,
+    rawDisplayWindows,
+  );
+  const isSignedOut = provider.auth.status === "unauthenticated";
+  const usageUnavailableReason = (() => {
+    if (displayWindows.length > 0 || isSignedOut) return null;
+    if (resolvedLimits?.kind === "instance") {
+      const notice = limitsNotice(resolvedLimits.limits, m);
+      if (notice !== null) return notice;
+    }
+    return gt("{provider} doesn't expose usage limits.", {
+      provider: input.providerEntry.displayName,
+    });
+  })();
+  return {
+    displayWindows,
+    isSignedOut,
+    usageUnavailableReason,
+    resetCredits: provider.usageLimits?.resetCredits,
+    externalUsage: provider.usageLimits?.externalUsage,
+  };
+}
+
 /** Matches PR #9's timeline tooltip usage bar: h-4 rounded-md bg-muted, opacity-35 remaining fill, outlined diagonal pinstripe thread-used segment, and clipped pace tick. */
 function UsageLimitBarRow({
   window,
+  label,
   color,
   now,
   threadUsedPercent = 0,
 }: {
   readonly window: ServerProviderUsageWindow;
+  readonly label?: string;
   readonly color: string;
   readonly now: number;
   readonly threadUsedPercent?: number;
@@ -397,6 +477,7 @@ function UsageLimitBarRow({
   const gt = useGT();
   const m = useMessages();
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
+  const displayLabel = label ?? window.label;
   const remaining = remainingPercent(window);
   const spent = Math.max(0, 100 - remaining);
   const clampedThreadUsed = Math.max(0, Math.min(spent, threadUsedPercent));
@@ -409,7 +490,7 @@ function UsageLimitBarRow({
     : null;
 
   const summary = [
-    gt("{label}: {remaining}% usage left", { label: window.label, remaining }),
+    gt("{label}: {remaining}% usage left", { label: displayLabel, remaining }),
     windowTimeLeftLabel,
     resetsAt ? gt("Resets {resetsAt}", { resetsAt }) : null,
   ]
@@ -423,7 +504,7 @@ function UsageLimitBarRow({
           to="/usage"
           className="truncate text-muted-foreground outline-none hover:text-foreground"
         >
-          {window.label}
+          {displayLabel}
         </Link>
         <span className="flex shrink-0 items-center gap-1.5 font-medium text-foreground tabular-nums">
           {pace ? <PaceIcon pace={pace} /> : null}
@@ -503,91 +584,268 @@ function UsageLimitBarRow({
   );
 }
 
-function PoolContextBuildUpBar({
-  coverage,
-  color,
+function OtherPoolUsageSection({
+  environmentId,
+  pool,
+  providers,
+  sources,
+  threadRuns,
+  now,
 }: {
-  readonly coverage: ThreadPoolContextCoverage;
-  readonly color: string;
+  readonly environmentId: EnvironmentId;
+  readonly pool: ThreadQuotaPoolCardItem;
+  readonly providers: readonly ServerProvider[];
+  readonly sources: UsageLimitSourceSnapshots;
+  readonly threadRuns: ReadonlyArray<ThreadUsageLimitRun>;
+  readonly now: number;
 }) {
   const gt = useGT();
-  const statusLabel =
-    coverage.nativeTurns === 0
-      ? gt("Handoff on send")
-      : coverage.turnsBehind === 0
-        ? gt("Up to date")
-        : gt("{covered}/{total} turns", {
-            covered: coverage.coveredTurns,
-            total: coverage.totalTurns,
-          });
-  const ariaLabel = gt("Thread context: {status}", { status: statusLabel });
+  const provider = pool.providerEntry.snapshot;
+  useLiveProviderUsageRefresh({
+    environmentId,
+    instanceId: provider.instanceId,
+    includeSharedSources:
+      instanceHubs(provider, sources).length > 0 ||
+      resolveThreadHttpQuotas(provider.instanceId, sources).length > 0,
+  });
+
+  const accentColor =
+    normalizeProviderAccentColor(pool.providerEntry.accentColor ?? provider.accentColor) ??
+    barColor(provider.driver);
+  const { displayWindows, usageUnavailableReason, resetCredits, externalUsage } =
+    usePoolUsageSnapshot({
+      providerEntry: pool.providerEntry,
+      selectedModel: pool.selectedModel,
+      providers,
+      sources,
+      now,
+    });
+  const sectionTitle = gt("{pool} Usage", { pool: pool.poolTitle });
 
   return (
-    <div className="flex flex-col gap-1 px-2.5" data-testid="model-card-context-buildup">
-      <div className="flex items-center justify-between gap-2 text-2xs leading-none">
-        <span className="truncate text-muted-foreground">{gt("Context")}</span>
-        <span className="shrink-0 font-medium text-foreground tabular-nums">{statusLabel}</span>
+    <ThreadDetailsSection
+      headingId={`thread-details-other-pool-${pool.poolKey}`}
+      title={sectionTitle}
+      showHeading={false}
+    >
+      <div className="flex flex-col" data-other-pool-section={pool.poolKey}>
+        <div className="flex min-h-7 items-center gap-1.5 px-2.5 text-xs font-medium text-foreground/85">
+          <ProviderInstanceIcon
+            driverKind={pool.providerEntry.driverKind}
+            displayName={pool.providerEntry.displayName}
+            accentColor={pool.providerEntry.accentColor}
+            acpRegistryAgentId={pool.providerEntry.acpRegistryAgentId}
+            acpRegistryIconUrl={pool.providerEntry.acpRegistryIconUrl}
+            size="compact"
+            iconClassName="size-3.5 shrink-0"
+          />
+          <span className="truncate">{sectionTitle}</span>
+        </div>
+
+        <div className="mt-1 flex flex-col gap-2 pb-0.5">
+          {displayWindows.map((window) => {
+            const threadUsedPercent = sumThreadUsedPercentForWindow({
+              provider,
+              window,
+              runs: threadRuns,
+            });
+            return (
+              <UsageLimitBarRow
+                key={window.id}
+                window={window}
+                label={resolveUsageWindowDisplayLabel(provider, window, gt)}
+                color={accentColor}
+                now={now}
+                threadUsedPercent={threadUsedPercent}
+              />
+            );
+          })}
+
+          {displayWindows.length === 0 && usageUnavailableReason !== null ? (
+            <div
+              className="flex items-center justify-between gap-2 px-2.5 text-2xs leading-none"
+              data-testid="model-card-usage-unknown"
+            >
+              <span className="truncate text-muted-foreground">{gt("Usage limits")}</span>
+              <SharedTooltipTrigger
+                render={
+                  <span
+                    tabIndex={0}
+                    className="shrink-0 cursor-default rounded-sm font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                  />
+                }
+                label={usageUnavailableReason}
+              >
+                {gt("Unknown")}
+              </SharedTooltipTrigger>
+            </div>
+          ) : null}
+
+          {resetCredits && resetCredits.availableCount > 0 ? (
+            <Link
+              to="/usage"
+              className="flex h-6 min-w-0 items-center gap-2 rounded-lg px-2.5 text-xs text-muted-foreground outline-none hover:bg-black/[0.035] hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:hover:bg-white/[0.08]"
+            >
+              <RotateCcwIcon className="size-3.5 shrink-0" aria-hidden />
+              <span className="min-w-0 flex-1 truncate">
+                {gt("{count, plural, one {{count} reset credit} other {{count} reset credits}}", {
+                  count: resetCredits.availableCount,
+                })}
+              </span>
+            </Link>
+          ) : null}
+
+          {externalUsage ? (
+            <a
+              href={externalUsage.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex h-6 min-w-0 items-center gap-2 rounded-lg px-2.5 text-xs text-muted-foreground outline-none hover:bg-black/[0.035] hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:hover:bg-white/[0.08]"
+            >
+              <ExternalLinkIcon className="size-3.5 shrink-0" aria-hidden />
+              <span className="min-w-0 flex-1 truncate">{externalUsage.label}</span>
+            </a>
+          ) : null}
+        </div>
       </div>
-      <SharedTooltipTrigger
-        render={
-          <div
-            tabIndex={0}
-            aria-label={ariaLabel}
-            className="flex h-4 w-full gap-px overflow-hidden rounded-md bg-muted outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-          />
-        }
-        label={
-          <div className="flex flex-col gap-0.5">
-            <span className="text-foreground">
-              {gt("{native} of {total} turns run in this pool", {
-                native: coverage.nativeTurns,
-                total: coverage.totalTurns,
-              })}
-            </span>
-            {coverage.handoffTurns > 0 ? (
-              <span className="text-muted-foreground">
-                {gt("{handoff} earlier turns included via handoff", {
-                  handoff: coverage.handoffTurns,
-                })}
-              </span>
-            ) : null}
-            {coverage.turnsBehind > 0 ? (
-              <span className="text-muted-foreground">
-                {gt("{behind} newer turns not yet in context", {
-                  behind: coverage.turnsBehind,
-                })}
-              </span>
-            ) : (
-              <span className="text-muted-foreground">{gt("Up to date with thread")}</span>
-            )}
-          </div>
-        }
+    </ThreadDetailsSection>
+  );
+}
+
+function OtherTokenPoolsCard({
+  environmentId,
+  pools,
+  providers,
+  sources,
+  threadRuns,
+  collapsed,
+  onToggle,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly pools: ReadonlyArray<ThreadQuotaPoolCardItem>;
+  readonly providers: readonly ServerProvider[];
+  readonly sources: UsageLimitSourceSnapshots;
+  readonly threadRuns: ReadonlyArray<ThreadUsageLimitRun>;
+  readonly collapsed: boolean;
+  readonly onToggle: () => void;
+}) {
+  const gt = useGT();
+  const nowMinute = useNowMinute();
+  const now = Date.parse(`${nowMinute}:00Z`);
+
+  const uniqueProviderEntries: ProviderInstanceEntry[] = [];
+  const seenInstanceIds = new Set<ProviderInstanceId>();
+  for (const pool of pools) {
+    if (seenInstanceIds.has(pool.providerEntry.instanceId)) continue;
+    seenInstanceIds.add(pool.providerEntry.instanceId);
+    uniqueProviderEntries.push(pool.providerEntry);
+  }
+
+  const title = gt("Other token pools ({count})", { count: pools.length });
+  const providerIcons = (
+    <span className="flex items-center gap-1" data-testid="other-pools-provider-icons">
+      {uniqueProviderEntries.map((entry) => (
+        <ProviderInstanceIcon
+          key={entry.instanceId}
+          driverKind={entry.driverKind}
+          displayName={entry.displayName}
+          accentColor={entry.accentColor}
+          acpRegistryAgentId={entry.acpRegistryAgentId}
+          acpRegistryIconUrl={entry.acpRegistryIconUrl}
+          size="compact"
+          iconClassName="size-3.5"
+        />
+      ))}
+    </span>
+  );
+
+  if (collapsed) {
+    return (
+      <div
+        className="dropdown-glass isolate min-w-0 shrink-0 overflow-hidden rounded-2xl p-1.5"
+        data-thread-details-model-card
+        data-other-token-pools-card
+        data-collapsed="true"
       >
-        {coverage.segments.map((segment) => (
-          <span
-            key={segment.runId}
+        <button
+          type="button"
+          aria-label={gt("Show other token pools ({count})", { count: pools.length })}
+          aria-expanded={false}
+          onClick={onToggle}
+          className="flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-md py-1 ps-2 pe-2.5 text-left text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
+        >
+          <span className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
+            <span className="w-full truncate text-left text-xs font-medium text-muted-foreground">
+              {title}
+            </span>
+            <span className="flex w-full min-w-0 flex-wrap items-center gap-1.5">
+              {providerIcons}
+              <ModelCardChip>{gt("Thread history")}</ModelCardChip>
+            </span>
+          </span>
+          <ChevronDownIcon
             aria-hidden
-            data-context-segment={segment.kind}
-            className="h-full flex-1"
-            style={
-              segment.kind === "native"
-                ? { backgroundColor: color, opacity: 0.5 }
-                : segment.kind === "handoff"
-                  ? {
-                      backgroundImage: `repeating-linear-gradient(135deg, color-mix(in oklch, ${color} 45%, transparent) 0 1.5px, transparent 1.5px 5px)`,
-                    }
-                  : undefined
-            }
+            className="size-3 shrink-0 -rotate-90 text-muted-foreground"
           />
-        ))}
-      </SharedTooltipTrigger>
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className="dropdown-glass isolate contain-paint grid min-h-0 max-h-full grid-rows-[minmax(0,1fr)] overflow-hidden rounded-2xl"
+      data-thread-details-model-card
+      data-other-token-pools-card
+    >
+      <ScrollArea scrollFade observeContent className="min-h-0">
+        <div className="flex flex-col">
+          <ThreadDetailsSection
+            headingId="thread-details-other-pools-header"
+            title={title}
+            separated={false}
+            showHeading={false}
+          >
+            <button
+              type="button"
+              aria-label={gt("Hide other token pools ({count})", { count: pools.length })}
+              aria-expanded={true}
+              onClick={onToggle}
+              className="flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-md py-1 ps-2 pe-2.5 text-left text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
+            >
+              <span className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
+                <span className="w-full truncate text-left text-xs font-medium text-foreground">
+                  {title}
+                </span>
+                <span className="flex w-full min-w-0 flex-wrap items-center gap-1.5">
+                  {providerIcons}
+                  <ModelCardChip>{gt("Thread history")}</ModelCardChip>
+                </span>
+              </span>
+              <ChevronDownIcon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+            </button>
+          </ThreadDetailsSection>
+
+          {pools.map((pool) => (
+            <OtherPoolUsageSection
+              key={pool.poolKey}
+              environmentId={environmentId}
+              pool={pool}
+              providers={providers}
+              sources={sources}
+              threadRuns={threadRuns}
+              now={now}
+            />
+          ))}
+        </div>
+      </ScrollArea>
     </div>
   );
 }
 
 /**
- * Quota pool panels for every pool used in the thread history plus the currently selected pool.
- * Opening one collapses the others when more than one pool is present.
+ * Renders the currently selected quota pool card plus at most one combined collapsible card
+ * covering every other quota pool used in the thread history.
  */
 export function ThreadDetailsPoolCardList(props: ThreadDetailsModelCardProps) {
   const entries =
@@ -605,47 +863,86 @@ export function ThreadDetailsPoolCardList(props: ThreadDetailsModelCardProps) {
     providerInstanceEntries: entries,
     threadRuns: historyRuns,
   });
-  const selectedPoolKey =
-    pools.find((pool) => pool.isSelected)?.poolKey ?? pools[0]?.poolKey ?? null;
-  const [expandedPoolKey, setExpandedPoolKey] = useState<string | null>(null);
+  const selectedPool = pools.find((pool) => pool.isSelected) ?? null;
+  const otherPools = pools.filter((pool) => !pool.isSelected);
+  const selectionScopeKey = selectedPool
+    ? `${selectedPool.poolKey}:${props.isEditingQueuedRun ? "queued" : "main"}`
+    : null;
+  const [otherPoolsToggle, setOtherPoolsToggle] = useState<{
+    readonly forSelectionKey: string | null;
+    readonly expanded: boolean;
+  }>({ forSelectionKey: null, expanded: false });
+
   if (pools.length === 0) return null;
-  if (pools.length === 1) {
-    const only = pools[0]!;
+
+  if (selectedPool !== null && otherPools.length === 0) {
     return (
       <ThreadDetailsModelCard
         {...props}
-        providerEntry={only.providerEntry}
-        selectedModel={only.selectedModel}
-        poolTitle={only.poolTitle}
-        inThreadHistory={only.inThreadHistory}
-        isSelected={only.isSelected}
-        contextCoverage={only.contextCoverage}
+        providerEntry={selectedPool.providerEntry}
+        selectedModel={selectedPool.selectedModel}
+        poolTitle={selectedPool.poolTitle}
+        inThreadHistory={selectedPool.inThreadHistory}
+        isSelected={true}
       />
     );
   }
-  const activeExpandedKey =
-    expandedPoolKey !== null && pools.some((pool) => pool.poolKey === expandedPoolKey)
-      ? expandedPoolKey
-      : selectedPoolKey;
+
+  if (selectedPool === null) {
+    const standaloneCollapsed =
+      otherPoolsToggle.forSelectionKey === null && otherPoolsToggle.expanded;
+    return (
+      <OtherTokenPoolsCard
+        environmentId={props.environmentId}
+        pools={otherPools}
+        providers={props.providers}
+        sources={props.sources}
+        threadRuns={props.threadRuns ?? []}
+        collapsed={standaloneCollapsed}
+        onToggle={() =>
+          setOtherPoolsToggle({
+            forSelectionKey: null,
+            expanded: !standaloneCollapsed,
+          })
+        }
+      />
+    );
+  }
+
+  const otherPoolsExpanded =
+    otherPoolsToggle.forSelectionKey === selectionScopeKey && otherPoolsToggle.expanded;
+
   return (
     <div className="flex min-h-0 min-w-0 flex-col gap-2.5" data-thread-details-model-cards>
-      {pools.map((pool) => (
-        <ThreadDetailsModelCard
-          key={pool.poolKey}
-          {...props}
-          providerEntry={pool.providerEntry}
-          selectedModel={pool.selectedModel}
-          poolTitle={pool.poolTitle}
-          inThreadHistory={pool.inThreadHistory}
-          isSelected={pool.isSelected}
-          isEditingQueuedRun={pool.isSelected ? props.isEditingQueuedRun : false}
-          mcpServers={pool.isSelected ? props.mcpServers : []}
-          runtimeModeLimits={pool.isSelected ? props.runtimeModeLimits : []}
-          contextCoverage={pool.contextCoverage}
-          collapsed={activeExpandedKey !== pool.poolKey}
-          onExpand={() => setExpandedPoolKey(pool.poolKey)}
-        />
-      ))}
+      <ThreadDetailsModelCard
+        {...props}
+        providerEntry={selectedPool.providerEntry}
+        selectedModel={selectedPool.selectedModel}
+        poolTitle={selectedPool.poolTitle}
+        inThreadHistory={selectedPool.inThreadHistory}
+        isSelected={true}
+        collapsed={otherPoolsExpanded}
+        onExpand={() =>
+          setOtherPoolsToggle({
+            forSelectionKey: selectionScopeKey,
+            expanded: false,
+          })
+        }
+      />
+      <OtherTokenPoolsCard
+        environmentId={props.environmentId}
+        pools={otherPools}
+        providers={props.providers}
+        sources={props.sources}
+        threadRuns={props.threadRuns ?? []}
+        collapsed={!otherPoolsExpanded}
+        onToggle={() =>
+          setOtherPoolsToggle({
+            forSelectionKey: selectionScopeKey,
+            expanded: !otherPoolsExpanded,
+          })
+        }
+      />
     </div>
   );
 }
@@ -668,12 +965,10 @@ export function ThreadDetailsModelCard({
   poolTitle: poolTitleProp,
   inThreadHistory = false,
   isSelected = true,
-  contextCoverage = null,
   collapsed = false,
   onExpand,
 }: ThreadDetailsModelCardProps) {
   const gt = useGT();
-  const m = useMessages();
   const nowMinute = useNowMinute();
   const now = Date.parse(`${nowMinute}:00Z`);
 
@@ -696,6 +991,14 @@ export function ThreadDetailsModelCard({
       (instanceHubs(provider, sources).length > 0 ||
         resolveThreadHttpQuotas(provider.instanceId, sources).length > 0),
   });
+  const { displayWindows, isSignedOut, usageUnavailableReason, resetCredits, externalUsage } =
+    usePoolUsageSnapshot({
+      providerEntry,
+      selectedModel,
+      providers,
+      sources,
+      now,
+    });
 
   if (!providerEntry || !provider) return null;
 
@@ -784,52 +1087,9 @@ export function ThreadDetailsModelCard({
       ? "error"
       : "warning";
 
-  const resolvedLimits = resolveThreadDetailsLimits(
-    provider.instanceId,
-    selectedModel,
-    providers,
-    sources,
-    now,
-  );
-  const httpQuotas = resolveThreadHttpQuotas(provider.instanceId, sources);
   const poolTitle = poolTitleProp ?? resolveQuotaPoolDescriptor(providerEntry, selectedModel).title;
-  const rawDisplayWindows: ReadonlyArray<ServerProviderUsageWindow> = (() => {
-    const out: ServerProviderUsageWindow[] = [];
-    if (resolvedLimits?.kind === "instance" && limitsNotice(resolvedLimits.limits) === null) {
-      out.push(...resolvedLimits.limits.windows);
-    } else if (resolvedLimits?.kind === "pool") {
-      for (const poolWindow of resolvedLimits.windows) {
-        out.push({
-          id: poolWindow.id,
-          kind: poolWindow.kind,
-          label: poolWindow.label,
-          usedPercent: Math.max(0, Math.min(100, 100 - poolWindow.remainingPercent)),
-        });
-      }
-    }
-    for (const quota of httpQuotas) {
-      out.push(quota.window);
-    }
-    return out;
-  })();
-  const displayWindows = filterDisplayWindowsForPool(provider, selectedModel, rawDisplayWindows);
-  const isSignedOut = auth.status === "unauthenticated";
-
-  const usageUnavailableReason = (() => {
-    if (displayWindows.length > 0 || isSignedOut) return null;
-    if (resolvedLimits?.kind === "instance") {
-      const notice = limitsNotice(resolvedLimits.limits, m);
-      if (notice !== null) return notice;
-    }
-    return gt("{provider} doesn't expose usage limits.", { provider: providerEntry.displayName });
-  })();
-
-  const resetCredits = provider.usageLimits?.resetCredits;
-  const externalUsage = provider.usageLimits?.externalUsage;
-  const hasContextBar = contextCoverage !== null && contextCoverage.totalTurns > 0;
   const hasUsageSection =
     displayWindows.length > 0 ||
-    hasContextBar ||
     usageUnavailableReason !== null ||
     Boolean(resetCredits && resetCredits.availableCount > 0) ||
     Boolean(externalUsage);
@@ -1137,6 +1397,7 @@ export function ThreadDetailsModelCard({
                         <UsageLimitBarRow
                           key={window.id}
                           window={window}
+                          label={resolveUsageWindowDisplayLabel(provider, window, gt)}
                           color={accentColor}
                           now={now}
                           threadUsedPercent={threadUsedPercent}
@@ -1162,10 +1423,6 @@ export function ThreadDetailsModelCard({
                           {gt("Unknown")}
                         </SharedTooltipTrigger>
                       </div>
-                    ) : null}
-
-                    {hasContextBar && contextCoverage !== null ? (
-                      <PoolContextBuildUpBar coverage={contextCoverage} color={accentColor} />
                     ) : null}
 
                     {resetCredits && resetCredits.availableCount > 0 ? (

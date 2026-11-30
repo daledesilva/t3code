@@ -309,6 +309,7 @@ import {
 } from "../state/entities";
 import { useEnvironmentShellHasSnapshot } from "../state/shell";
 import { ChatComposer, type ChatComposerHandle } from "./chat/ChatComposer";
+import { lastInteractedComposerTargetAtom } from "./chat/activeComposerTarget";
 import { DraftHeroHeadline } from "./chat/DraftHeroHeadline";
 import { ExpandedImageDialogHost, openExpandedImagePreview } from "./chat/ExpandedImageDialog";
 import {
@@ -655,8 +656,16 @@ export default function ChatView(props: ChatViewProps) {
   const composerRuntimeMode = useComposerDraftStore(
     (store) => store.getComposerDraft(composerDraftTarget)?.runtimeMode ?? null,
   );
-  // The model card follows the queued message while it is open for editing.
-  const modelCardDraftModelState = useComposerDraftModelState(queuedRunEdit.draftTarget);
+  const lastInteractedComposerTargetKey = useAtomValue(lastInteractedComposerTargetAtom);
+  const mainComposerTargetKey = composerTargetKey(composerDraftTarget);
+  const queuedEditTargetKey = composerTargetKey(queuedRunEdit.draftTarget);
+  const modelCardFollowsQueuedEdit =
+    queuedRunEdit.isEditing &&
+    (queuedEditTargetKey === mainComposerTargetKey ||
+      lastInteractedComposerTargetKey !== mainComposerTargetKey);
+  const modelCardDraftModelState = useComposerDraftModelState(
+    modelCardFollowsQueuedEdit ? queuedRunEdit.draftTarget : composerDraftTarget,
+  );
   const composerActiveProvider = useComposerDraftStore(
     (store) => store.getComposerDraft(composerDraftTarget)?.activeProvider ?? null,
   );
@@ -1470,7 +1479,7 @@ export default function ChatView(props: ChatViewProps) {
   const modelCardSelection = resolveComposerProviderSelection({
     entries: providerInstanceEntries,
     candidateInstanceIds: [
-      queuedRunEdit.isEditing
+      modelCardFollowsQueuedEdit
         ? modelCardDraftModelState.activeProvider
         : selectedProviderByThreadId,
       activeRuntime?.providerInstanceId,
@@ -4266,7 +4275,7 @@ export default function ChatView(props: ChatViewProps) {
                     providerInstanceEntries,
                     sources: serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES,
                     threadRuns: serverProjection?.runs ?? EMPTY_RUNS,
-                    isEditingQueuedRun: queuedRunEdit.isEditing,
+                    isEditingQueuedRun: modelCardFollowsQueuedEdit,
                     threadModelSelection: activeThread?.modelSelection ?? null,
                     threadRuntimeProviderInstanceId: activeRuntime?.providerInstanceId ?? null,
                     onOpenProviderSetup: openProviderSetupStable,

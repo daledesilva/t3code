@@ -1104,7 +1104,7 @@ export interface RunUsageLimitWindowDelta {
 
 const claudeScopeToken = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, "_");
 
-function usageWindowAppliesToModel(
+export function usageWindowAppliesToModel(
   driver: ServerProvider["driver"],
   model: string,
   window: ServerProviderUsageWindow,

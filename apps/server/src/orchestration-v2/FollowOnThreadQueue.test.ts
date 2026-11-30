@@ -416,3 +416,33 @@ it.effect(
       assert.equal(projBAfterA.runs[1]?.queueHeld, false);
     }).pipe(Effect.provide(makeLayerTest())),
 );
+
+it.effect(
+  "pauses queued runs with stop hold when clearing startAfterThreadId with pauseQueue",
+  () =>
+    Effect.gen(function* () {
+      const orchestrator = yield* Orchestrator.OrchestratorV2;
+      const threadA = ThreadId.make("thread:unqueue-pause-A");
+      const threadB = ThreadId.make("thread:unqueue-pause-B");
+
+      yield* createThread(threadA);
+      yield* send(threadA, "work A");
+
+      yield* createThread(threadB, threadA);
+      yield* send(threadB, "queued prompt to edit");
+
+      yield* orchestrator.dispatch({
+        type: "thread.start-after.clear",
+        commandId: CommandId.make("clear:B-pause"),
+        threadId: threadB,
+        pauseQueue: true,
+      });
+
+      const projB = yield* orchestrator.getThreadProjection(threadB);
+      assert.isNull(projB.thread.startAfterThreadId ?? null);
+      assert.equal(projB.runs.length, 1);
+      assert.equal(projB.runs[0]?.status, "queued");
+      assert.equal(projB.runs[0]?.queueHeld, true);
+      assert.isUndefined(projB.runs[0]?.queueHoldReasons);
+    }).pipe(Effect.provide(makeLayerTest())),
+);

@@ -148,7 +148,9 @@ export interface ReorderThreadStartAfterInput extends ThreadCommandInput {
   readonly startAfterThreadId: ThreadId;
 }
 
-export type ClearThreadStartAfterInput = ThreadCommandInput;
+export interface ClearThreadStartAfterInput extends ThreadCommandInput {
+  readonly pauseQueue?: boolean;
+}
 
 export interface VisitThreadInput extends ThreadCommandInput {
   readonly visitedAt: string;
@@ -731,7 +733,12 @@ export const reorderThreadStartAfter = Effect.fn("EnvironmentCommands.reorderThr
 
 export const clearThreadStartAfter = Effect.fn("EnvironmentCommands.clearThreadStartAfter")(
   function* (input: ClearThreadStartAfterInput) {
-    return yield* simpleThreadCommand("thread.start-after.clear", input);
+    return yield* dispatch({
+      type: "thread.start-after.clear",
+      commandId: yield* allocateCommandId(input),
+      threadId: input.threadId,
+      ...(input.pauseQueue ? { pauseQueue: true } : {}),
+    });
   },
 );
 

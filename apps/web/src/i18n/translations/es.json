@@ -13057,5 +13057,8 @@
   "0d50b5bfe7151ece": "No se pudo descargar el archivo",
   "eb1fd384ad5919dd": "Nota interna",
   "b45f0b467e9406d0": "Responder al cliente",
-  "be0a732cd2055aad": "Hilo de continuación"
+  "be0a732cd2055aad": "Hilo de continuación",
+  "e73f633369ce2f0c": "Sacar hilo de la cola",
+  "442b53317baf8a87": "Sacar hilo de la cola",
+  "f36aaaa198cd18ca": "Quitar de la cola"
 }

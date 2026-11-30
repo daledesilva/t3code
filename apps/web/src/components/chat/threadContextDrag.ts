@@ -44,26 +44,50 @@ export interface ThreadContextDragGhost {
 }
 
 let ghost: ThreadContextDragGhost | null = null;
+let overTarget: HTMLElement | null = null;
 const listeners = new Set<() => void>();
+
+function notifyListeners() {
+  for (const listener of listeners) listener();
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
 
 function setGhost(next: ThreadContextDragGhost | null) {
   if (ghost === next) return;
   ghost = next;
-  for (const listener of listeners) listener();
+  notifyListeners();
+}
+
+export function getThreadContextDragGhost(): ThreadContextDragGhost | null {
+  return ghost;
 }
 
 export function useThreadContextDragGhost(): ThreadContextDragGhost | null {
   return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
+    subscribe,
     () => ghost,
     () => null,
   );
 }
 
-let overTarget: HTMLElement | null = null;
+export function useThreadContextDropAreaSnapshot<T>(
+  targetRef: RefObject<HTMLElement | null>,
+  readWhenOver: (ghost: ThreadContextDragGhost) => T,
+  fallback: T,
+): T {
+  return useSyncExternalStore(
+    subscribe,
+    () =>
+      targetRef.current !== null && overTarget === targetRef.current && ghost !== null
+        ? readWhenOver(ghost)
+        : fallback,
+    () => fallback,
+  );
+}
 
 function findDropTarget(point: { x: number; y: number }): HTMLElement | null {
   return (
@@ -82,12 +106,14 @@ export function moveThreadContextDrag(
   },
 ) {
   const target = findDropTarget(point);
-  if (target !== overTarget) {
+  const targetChanged = target !== overTarget;
+  if (targetChanged) {
     overTarget?.removeAttribute(DROP_OVER_ATTRIBUTE);
     target?.setAttribute(DROP_OVER_ATTRIBUTE, "true");
     overTarget = target;
   }
-  setGhost({ x: point.x, y: point.y, ...label });
+  ghost = { x: point.x, y: point.y, ...label };
+  notifyListeners();
 }
 
 export function endThreadContextDrag() {

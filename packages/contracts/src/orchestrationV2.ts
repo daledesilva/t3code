@@ -3508,6 +3508,7 @@ export const OrchestrationV2Command = Schema.Union([
     type: Schema.Literal("thread.start-after.clear"),
     commandId: CommandId,
     threadId: ThreadId,
+    pauseQueue: Schema.optional(Schema.Boolean),
   }),
   Schema.Struct({
     type: Schema.Literal("thread.auto-settle.set"),

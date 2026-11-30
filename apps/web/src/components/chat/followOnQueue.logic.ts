@@ -341,3 +341,25 @@ export function planSidebarDropIntoFollowOnQueue(input: {
     serverUpdates: computeServerChainUpdates([...allItems, droppedThread], nextServerChain),
   };
 }
+
+/**
+ * Resolves the insertion index (`0..itemMidpoints.length`) for a pointer over the
+ * enlarged follow-on thread drop area, or `null` when below the waiting divider.
+ */
+export function resolveFollowOnDropSlotIndex(input: {
+  readonly pointerY: number;
+  readonly itemMidpoints: ReadonlyArray<number>;
+  readonly waitingDividerBottom: number | null;
+}): number | null {
+  const { pointerY, itemMidpoints, waitingDividerBottom } = input;
+  if (itemMidpoints.length === 0) return 0;
+  if (waitingDividerBottom !== null && pointerY > waitingDividerBottom + 12) {
+    return null;
+  }
+  for (let index = 0; index < itemMidpoints.length; index += 1) {
+    if (pointerY < itemMidpoints[index]!) {
+      return index;
+    }
+  }
+  return itemMidpoints.length;
+}

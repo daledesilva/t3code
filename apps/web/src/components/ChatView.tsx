@@ -319,9 +319,16 @@ import {
   planFollowOnQueueRemove,
   planFollowOnQueueReorder,
   planSidebarDropIntoFollowOnQueue,
+  resolveFollowOnDropSlotIndex,
   toFollowOnQueueItem,
 } from "./chat/followOnQueue.logic";
-import { useThreadContextDragGhost } from "./chat/threadContextDrag";
+import {
+  getThreadContextDragGhost,
+  threadContextDropTargetProps,
+  useThreadContextDragGhost,
+  useThreadContextDrop,
+  useThreadContextDropAreaSnapshot,
+} from "./chat/threadContextDrag";
 import { ExpandedImageDialogHost, openExpandedImagePreview } from "./chat/ExpandedImageDialog";
 import {
   BranchRestoreConfirmHost,
@@ -3569,6 +3576,47 @@ export default function ChatView(props: ChatViewProps) {
   const handleDropSidebarThreadIntoQueueStable = useStableCallback(
     handleDropSidebarThreadIntoQueue,
   );
+  const followOnDropAreaRef = useRef<HTMLDivElement | null>(null);
+  const followOnListRef = useRef<HTMLOListElement | null>(null);
+  const followOnWaitingDividerRef = useRef<HTMLDivElement | null>(null);
+  const resolveCurrentFollowOnDropSlot = (pointerY: number): number | null => {
+    const itemElements =
+      followOnListRef.current?.querySelectorAll<HTMLElement>(
+        '[data-follow-on-queue-item="true"]',
+      ) ?? [];
+    const itemMidpoints = Array.from(itemElements, (el) => {
+      const rect = el.getBoundingClientRect();
+      return (rect.top + rect.bottom) / 2;
+    });
+    const waitingDividerBottom =
+      followOnWaitingDividerRef.current?.getBoundingClientRect().bottom ?? null;
+    return resolveFollowOnDropSlotIndex({
+      pointerY,
+      itemMidpoints,
+      waitingDividerBottom,
+    });
+  };
+  const activeFollowOnDropSlotIndex = useThreadContextDropAreaSnapshot<number | null>(
+    followOnDropAreaRef,
+    (ghost) => (isDraggingWorkingSidebarThread ? resolveCurrentFollowOnDropSlot(ghost.y) : null),
+    null,
+  );
+  useThreadContextDrop(
+    followOnDropAreaRef,
+    environmentId,
+    `${displayedTimelineKey}:follow-on-area:${isDraggingWorkingSidebarThread ? "1" : "0"}`,
+    (refs) => {
+      const ghost = getThreadContextDragGhost();
+      const slotIndex =
+        ghost !== null
+          ? resolveCurrentFollowOnDropSlot(ghost.y)
+          : followOnBeforeQueue.length === 0
+            ? 0
+            : null;
+      if (slotIndex === null) return;
+      handleDropSidebarThreadIntoQueueStable(refs, slotIndex);
+    },
+  );
   // Queued prompts sit under the wait-for list when that list is pinned above the composer.
   const showQueuedTurnsInTimeline = hasQueuedTurns && !showDockedFollowOnQueue;
   // The end of the timeline holds the thread's present and next turns: what it is doing now,
@@ -3995,6 +4043,15 @@ export default function ChatView(props: ChatViewProps) {
               )}
             </div>
 
+            {isDraggingWorkingSidebarThread ? (
+              <div
+                ref={followOnDropAreaRef}
+                {...threadContextDropTargetProps()}
+                data-testid="follow-on-queue-thread-drop-area"
+                className="pointer-events-auto absolute inset-0 z-15"
+              />
+            ) : null}
+
             <div
               {...workspaceAreaProps(
                 "composer",
@@ -4016,7 +4073,10 @@ export default function ChatView(props: ChatViewProps) {
               <div ref={draftHeroTransitionGroupRef} className="chat-composer-lane w-full">
                 <div
                   data-chat-composer-stack="true"
-                  className="group/composer-stack pointer-events-auto relative z-10 mx-auto w-full max-w-(--chat-content-max-width)"
+                  className={cn(
+                    "group/composer-stack relative z-10 mx-auto w-full max-w-(--chat-content-max-width)",
+                    isDraggingWorkingSidebarThread ? "pointer-events-none" : "pointer-events-auto",
+                  )}
                 >
                   {showDockedFollowOnQueue ? (
                     <div className="mt-5 mb-4">
@@ -4026,6 +4086,8 @@ export default function ChatView(props: ChatViewProps) {
                         beforeQueue={followOnBeforeQueue}
                         afterQueue={followOnAfterQueue}
                         isSidebarDragging={isDraggingWorkingSidebarThread}
+                        activeDropSlotIndex={activeFollowOnDropSlotIndex}
+                        listRef={followOnListRef}
                         canOperate={canOperateThread}
                         hasQueuedTurns={hasQueuedTurns}
                         onRemoveItem={handleRemoveFollowOnQueueItemStable}
@@ -4039,7 +4101,7 @@ export default function ChatView(props: ChatViewProps) {
                     </div>
                   ) : null}
                   {showDockedFollowOnQueue && followOnBeforeQueue.length > 0 ? (
-                    <FollowOnWaitingDivider />
+                    <FollowOnWaitingDivider dividerRef={followOnWaitingDividerRef} />
                   ) : null}
                   {showDockedFollowOnQueue && hasQueuedTurns ? queuedRunsControl : null}
                   {isDraftHeroState ? (
@@ -4061,6 +4123,8 @@ export default function ChatView(props: ChatViewProps) {
                               beforeQueue={followOnBeforeQueue}
                               afterQueue={followOnAfterQueue}
                               isSidebarDragging={isDraggingWorkingSidebarThread}
+                              activeDropSlotIndex={activeFollowOnDropSlotIndex}
+                              listRef={followOnListRef}
                               canOperate={canOperateThread}
                               onRemoveItem={handleRemoveFollowOnQueueItemStable}
                               onReorderQueue={handleReorderFollowOnQueueStable}
@@ -4068,7 +4132,7 @@ export default function ChatView(props: ChatViewProps) {
                             />
                             {followOnBeforeQueue.length > 0 ? (
                               <div className="mt-4">
-                                <FollowOnWaitingDivider />
+                                <FollowOnWaitingDivider dividerRef={followOnWaitingDividerRef} />
                               </div>
                             ) : null}
                           </div>
@@ -4083,7 +4147,7 @@ export default function ChatView(props: ChatViewProps) {
                   ) : null}
                   <div
                     ref={draftHeroComposerAnchorRef}
-                    className="relative z-10"
+                    className="pointer-events-auto relative z-10"
                     style={
                       forceExpandedMobileComposer
                         ? { viewTransitionName: MOBILE_COMPOSER_VIEW_TRANSITION_NAME }

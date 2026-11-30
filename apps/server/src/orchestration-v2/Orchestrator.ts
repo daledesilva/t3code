@@ -1083,7 +1083,9 @@ function threadQueueReleasedBy(command: OrchestrationV2ServerCommand): ThreadId 
   switch (command.type) {
     case "thread.start-after.set":
     case "thread.start-after.reorder":
+      return command.threadId;
     case "thread.start-after.clear":
+      return command.pauseQueue ? null : command.threadId;
     case "queue.resume":
     case "queued-run.start":
       return command.threadId;
@@ -13756,7 +13758,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       });
       for (const run of projection.runs) {
         if (run.status !== "queued") continue;
-        const updatedRun = removeRunHoldReasons(run, ["start_after"]);
+        const withoutStartAfter = removeRunHoldReasons(run, ["start_after"]);
+        const updatedRun = command.pauseQueue
+          ? addRunHoldReason(withoutStartAfter, "stop")
+          : withoutStartAfter;
         if (runHoldStateEquals(updatedRun, run)) continue;
         yield* emitEvent({
           type: "run.updated",

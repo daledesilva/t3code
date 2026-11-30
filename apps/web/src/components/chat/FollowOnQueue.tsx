@@ -20,7 +20,7 @@ import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contract
 import { Link } from "@tanstack/react-router";
 import { CircleDashedIcon, CircleDotDashedIcon, GripVerticalIcon } from "lucide-react";
 import { T, useGT } from "gt-react";
-import { useRef } from "react";
+import { type RefObject, useRef } from "react";
 
 import { cn } from "~/lib/utils";
 import { buildThreadRouteParams } from "../../threadRoutes";
@@ -35,25 +35,33 @@ function QueueDropSlot({
   slotKey,
   label,
   empty = false,
+  controlledActive,
   onDropThreads,
 }: {
   readonly environmentId: EnvironmentId;
   readonly slotKey: string;
   readonly label?: string | undefined;
   readonly empty?: boolean | undefined;
+  /** When set, the parent thread-area drop overlay owns hit testing and drives active highlight. */
+  readonly controlledActive?: boolean | undefined;
   readonly onDropThreads: (refs: ReadonlyArray<ScopedThreadRef>) => void;
 }) {
   const gt = useGT();
   const ref = useRef<HTMLDivElement | null>(null);
+  const isControlled = controlledActive !== undefined;
   useThreadContextDrop(ref, environmentId, slotKey, (refs) => {
+    if (isControlled) return;
     onDropThreads(refs);
   });
+  const dropProps = isControlled
+    ? { "data-thread-context-over": controlledActive ? "true" : undefined }
+    : threadContextDropTargetProps();
 
   if (empty) {
     return (
       <div
         ref={ref}
-        {...threadContextDropTargetProps()}
+        {...dropProps}
         data-testid="follow-on-queue-empty-dropzone"
         className="flex items-center justify-center rounded-lg border border-dashed border-border/80 bg-card/50 px-3 py-2.5 text-xs text-muted-foreground transition-colors data-[thread-context-over=true]:border-primary data-[thread-context-over=true]:bg-primary/8 data-[thread-context-over=true]:text-foreground"
       >
@@ -65,7 +73,7 @@ function QueueDropSlot({
   return (
     <div
       ref={ref}
-      {...threadContextDropTargetProps()}
+      {...dropProps}
       data-testid={`follow-on-queue-drop-slot-${slotKey}`}
       className="group/drop-slot relative flex h-3 items-center justify-center transition-all data-[thread-context-over=true]:h-6"
     >
@@ -94,6 +102,7 @@ function SortableQueueItemRow({
     <li
       ref={setNodeRef}
       style={{ transform: CSS.Translate.toString(transform), transition }}
+      data-follow-on-queue-item="true"
       data-testid={`follow-on-queue-item-${item.id}`}
       data-running={item.isRunning ? "true" : "false"}
       className={cn(
@@ -154,10 +163,14 @@ function SortableQueueItemRow({
   );
 }
 
-export function FollowOnWaitingDivider() {
+export function FollowOnWaitingDivider({
+  dividerRef,
+}: {
+  readonly dividerRef?: RefObject<HTMLDivElement | null> | undefined;
+}) {
   const gt = useGT();
   return (
-    <div className="mb-3" data-testid="follow-on-waiting-divider">
+    <div ref={dividerRef} className="mb-3" data-testid="follow-on-waiting-divider">
       <TimelineSystemDivider label={gt("Waiting")} icon={CircleDotDashedIcon} />
     </div>
   );
@@ -169,6 +182,8 @@ export function FollowOnQueueSection({
   beforeQueue,
   afterQueue,
   isSidebarDragging = false,
+  activeDropSlotIndex,
+  listRef,
   canOperate = true,
   newThread = false,
   hasQueuedTurns = false,
@@ -181,6 +196,9 @@ export function FollowOnQueueSection({
   readonly beforeQueue: ReadonlyArray<FollowOnQueueItem>;
   readonly afterQueue: ReadonlyArray<FollowOnQueueItem>;
   readonly isSidebarDragging?: boolean | undefined;
+  /** Controlled by ChatView's full-thread drop overlay when dragging a sidebar thread. */
+  readonly activeDropSlotIndex?: number | null | undefined;
+  readonly listRef?: RefObject<HTMLOListElement | null> | undefined;
   readonly canOperate?: boolean | undefined;
   /** The viewed thread is an unsent draft, which changes how the queue tooltips read. */
   readonly newThread?: boolean | undefined;
@@ -224,6 +242,7 @@ export function FollowOnQueueSection({
   const itemIds = items.map((item) => item.id);
   const movableItemCount = items.filter((item) => !item.isRunning).length;
   const canReorder = canOperate && movableItemCount > 1;
+  const usesControlledOverlay = activeDropSlotIndex !== undefined;
 
   const handleDragEnd = (event: DragEndEvent) => {
     if (event.over === null || event.active.id === event.over.id) return;
@@ -249,7 +268,10 @@ export function FollowOnQueueSection({
   return (
     <div
       data-testid={`follow-on-queue-${section}`}
-      className="pointer-events-auto mx-auto w-full max-w-md"
+      className={cn(
+        "mx-auto w-full max-w-4xl",
+        isSidebarDragging && usesControlledOverlay ? "pointer-events-none" : "pointer-events-auto",
+      )}
     >
       <div className="mb-1.5 flex items-center gap-2 px-0.5">
         <Tooltip>
@@ -268,6 +290,7 @@ export function FollowOnQueueSection({
           slotKey="empty-0"
           label={gt("Drop here to complete prior")}
           empty
+          controlledActive={usesControlledOverlay ? activeDropSlotIndex === 0 : undefined}
           onDropThreads={(refs) => onDropSidebarThread?.(refs, 0)}
         />
       ) : (
@@ -282,10 +305,11 @@ export function FollowOnQueueSection({
               <QueueDropSlot
                 environmentId={environmentId}
                 slotKey="before-0"
+                controlledActive={usesControlledOverlay ? activeDropSlotIndex === 0 : undefined}
                 onDropThreads={(refs) => onDropSidebarThread(refs, 0)}
               />
             ) : null}
-            <ol aria-label={title} className="flex flex-col gap-1">
+            <ol ref={listRef} aria-label={title} className="flex flex-col gap-1">
               {items.map((item, index) => (
                 <div key={item.id} className="flex flex-col gap-1">
                   <SortableQueueItemRow item={item} canReorder={canReorder} onRemove={removeItem} />
@@ -293,6 +317,9 @@ export function FollowOnQueueSection({
                     <QueueDropSlot
                       environmentId={environmentId}
                       slotKey={`before-${index + 1}`}
+                      controlledActive={
+                        usesControlledOverlay ? activeDropSlotIndex === index + 1 : undefined
+                      }
                       onDropThreads={(refs) => onDropSidebarThread(refs, index + 1)}
                     />
                   ) : null}

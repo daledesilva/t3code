@@ -7,6 +7,7 @@ import {
   type ProviderRuntimeModeLimit,
   type ServerProvider,
 } from "@t3tools/contracts";
+import * as DateTime from "effect/DateTime";
 import { describe, expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
 
@@ -355,7 +356,7 @@ describe("ThreadDetailsModelCard", () => {
           {
             id: RunId.make("run-1"),
             status: "completed",
-            startedAt: "2026-11-28T11:00:00.000Z",
+            startedAt: DateTime.makeUnsafe("2026-11-28T11:00:00.000Z"),
             providerInstanceId: claude.instanceId,
             modelSelection: { instanceId: claude.instanceId, model: "claude-sonnet-5-5" },
           },
@@ -388,7 +389,7 @@ describe("ThreadDetailsModelCard", () => {
           {
             id: RunId.make("run-1"),
             status: "completed",
-            startedAt: "2026-11-28T11:00:00.000Z",
+            startedAt: DateTime.makeUnsafe("2026-11-28T11:00:00.000Z"),
             providerInstanceId: claude.instanceId,
             modelSelection: { instanceId: claude.instanceId, model: "claude-sonnet-5-5" },
           },

@@ -371,6 +371,7 @@ export function QueuedRunInlineComposer(props: {
               activeThreadId={activeThread?.id ?? routeThreadRef.threadId}
               activeThread={activeThread}
               activeThreadRuns={activeThreadRuns}
+              onSteerNextQueuedMessage={() => false}
               promptHistoryEntries={promptHistoryEntries}
               forceExpandedOnMobile
               projectSelectionRequired={false}

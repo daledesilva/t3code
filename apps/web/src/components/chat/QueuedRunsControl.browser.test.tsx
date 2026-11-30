@@ -27,6 +27,7 @@ const state = vi.hoisted(() => ({
   workflow: null as unknown,
   commandResult: undefined as unknown,
   commands: vi.fn<(value: unknown) => Promise<unknown>>(async () => undefined),
+  commandCalls: 0,
 }));
 
 vi.mock(import("@t3tools/client-runtime/state/thread-workflows"), async (importOriginal) => ({
@@ -92,7 +93,11 @@ vi.mock(import("../../state/threads"), async (importOriginal) => {
 
 vi.mock(import("../../state/use-atom-command"), async (importOriginal) => ({
   ...(await importOriginal()),
-  useAtomCommand: (() => state.commands) as never,
+  useAtomCommand: (() => async (value: unknown) => {
+    state.commandCalls += 1;
+    const result = await state.commands(value);
+    return state.commandResult !== undefined ? state.commandResult : result;
+  }) as never,
 }));
 
 vi.mock(import("../../assets/assetUrls"), async (importOriginal) => ({
@@ -107,7 +112,7 @@ import { EMPTY_ENVIRONMENT_THREAD_STATE } from "@t3tools/client-runtime/state/th
 import { act, render as renderUi } from "../../../test/render";
 import { makeStreamingTimelineFixture, makeThreadProjectionFixture } from "../../test-fixtures";
 import { ToastProvider } from "../ui/toast";
-import { QueuedRunsControl } from "./QueuedRunsControl";
+import { QueuedRunsControl, type QueuedRunsControlHandle } from "./QueuedRunsControl";
 import { ExpandedImageDialog } from "./ExpandedImageDialog";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 
@@ -116,6 +121,7 @@ function setup() {
   state.commands.mockReset();
   state.commands.mockImplementation(async () => state.commandResult);
   state.commandResult = undefined;
+  state.commandCalls = 0;
 }
 
 const baseProps = {
@@ -199,12 +205,12 @@ it.each([false, true])(
   },
 );
 
-it("previews assistant quotes as readable text and preserves the citation when editing", async () => {
+it("links queued assistant quotes to their source and preserves the citation when editing", async () => {
   setup();
   const quotedText = "Cache the parsed config per worktree.";
-  const quote = serializeAssistantCitation({
+  const citation = {
     version: 1,
-    environmentId: EnvironmentId.make("environment:test"),
+    environmentId: EnvironmentId.make("environment:linked"),
     threadId: ThreadId.make("thread:test"),
     messageId: MessageId.make("message:assistant"),
     text: quotedText,
@@ -212,8 +218,11 @@ it("previews assistant quotes as readable text and preserves the citation when e
     end: quotedText.length,
     prefix: "",
     suffix: "",
-  });
-  const quoteAndText = `${quote}\n\nWhy per worktree?`;
+  } as const;
+  const quote = serializeAssistantCitation(citation);
+  const comment = "What happens when a worktree is removed?";
+  const commentedQuote = serializeAssistantCitation({ ...citation, comment });
+  const quoteAndText = `About this decision:\n\n${commentedQuote}\n\nWhy per worktree?`;
   const inlineImage = formatComposerContextReference({
     kind: "image",
     contextId: toComposerContextId("header"),
@@ -223,11 +232,6 @@ it("previews assistant quotes as readable text and preserves the citation when e
     activeRun: { id: "run:active" },
     canPromoteToSteer: true,
     queuedRuns: [
-      {
-        run: { id: "run:quote-only", userMessageId: "message:quote-only" },
-        text: quote,
-        attachments: [],
-      },
       {
         run: { id: "run:quote-and-text", userMessageId: "message:quote-and-text" },
         text: quoteAndText,
@@ -241,11 +245,20 @@ it("previews assistant quotes as readable text and preserves the citation when e
     ],
   };
   const onEditQueuedRun = vi.fn();
-  await using _screen = await renderQueue({ onEditQueuedRun });
+  await using _screen = await renderQueue({
+    onEditQueuedRun,
+    optimisticMessages: [
+      { id: MessageId.make("message:pending"), inputIntent: "queued_turn", text: quote },
+    ],
+  });
 
-  await expect.element(page.getByText(quotedText, { exact: true })).toBeVisible();
+  const commentedChip = page.getByRole("link", { name: `View cited assistant text: ${comment}` });
+  await expect.element(commentedChip).toBeVisible();
+  expect(commentedChip.element().getAttribute("href")).toMatch(
+    /^\/environment%3Alinked\/thread%3Atest#assistant-citation=/,
+  );
   await expect
-    .element(page.getByText(`${quotedText} Why per worktree?`, { exact: true }))
+    .element(page.getByRole("link", { name: `View cited assistant text: ${quotedText}` }))
     .toBeVisible();
   await expect
     .element(
@@ -253,7 +266,9 @@ it("previews assistant quotes as readable text and preserves the citation when e
     )
     .toBeVisible();
 
-  await page.getByRole("button", { name: "Edit queued message", exact: true }).nth(1).click();
+  await page
+    .getByText("About this decision:", { exact: false })
+    .click({ position: { x: 4, y: 4 } });
   expect(onEditQueuedRun).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ text: quoteAndText }),
   );
@@ -273,8 +288,8 @@ it("previews assistant quotes as readable text and preserves the citation when e
     environmentId: "environment:test",
     input: {
       threadId: "thread:test",
-      targetRunId: "run:quote-only",
-      sourceRunId: "run:quote-and-text",
+      targetRunId: "run:quote-and-text",
+      sourceRunId: "run:inline-image",
     },
   });
 });
@@ -835,4 +850,25 @@ it("keeps queue item positions, height, and scroll offset stable on hover", asyn
   await page.getByText("First queued prompt", { exact: true }).hover();
   const afterSwitchHover = snapshot();
   expect(afterSwitchHover).toEqual(before);
+});
+
+it("keeps the send shortcut from the composer while Stop blocks the queued message", async () => {
+  setup();
+  state.workflow = {
+    activeRun: { id: "run:active" },
+    canPromoteToSteer: true,
+    queuedRuns: [
+      {
+        run: { id: "run:queued", userMessageId: "message:queued" },
+        text: "Follow up",
+        attachments: [],
+        stopBlocksPromotion: true,
+      },
+    ],
+  };
+  const handleRef = { current: null as QueuedRunsControlHandle | null };
+  await using _screen = await renderUi(<QueuedRunsControl {...baseProps} ref={handleRef} />);
+  expect(page.getByRole("button", { name: "Send now" }).query()).toBeNull();
+  expect(handleRef.current?.steerNext(false)).toBe(true);
+  expect(state.commandCalls).toBe(0);
 });

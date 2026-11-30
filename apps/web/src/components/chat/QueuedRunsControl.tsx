@@ -26,7 +26,10 @@ import {
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
 import { deriveThreadQueueWorkflowState } from "@t3tools/client-runtime/state/thread-workflows";
-import { assistantCitationsToPlainText } from "@t3tools/shared/assistantCitations";
+import {
+  assistantCitationsToPlainText,
+  collectAssistantCitations,
+} from "@t3tools/shared/assistantCitations";
 import { isSlashCommand } from "@t3tools/shared/composerTrigger";
 import {
   isAttachmentOnlyBootstrapPrompt,
@@ -85,10 +88,11 @@ import { cn } from "~/lib/utils";
 import { Button, InlineButton } from "../ui/button";
 import { toastManager } from "../ui/toast";
 import { m } from "../../i18n/messages";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
+import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { ContextImplicationInfo, resolveSelectionDisplay } from "./ContextImplicationInfo";
+import { AssistantCitationChip } from "./AssistantCitationChip";
 import { GuestMessageName } from "./guestMessageStyle";
 import { MessageCopyButton } from "./MessageCopyButton";
 import { promptLinkFor } from "../promptLinks/copyPromptLink";
@@ -211,9 +215,10 @@ export function QueuedRunsControl({
   const selectionDiffs = resolveQueuedRunSelectionDiffs(projection, queued, providers, messages);
   const activeRun = workflow?.activeRun ?? null;
   // A fresh message starts its own turn: it may skip compaction, but not steer into a turn.
-  const canSendRun = (freshContext: boolean) =>
+  const canSendRun = (freshContext: boolean, stopBlocksPromotion = false) =>
     workflow?.canSendNow === true ||
     (workflow?.canPromoteToSteer === true &&
+      !stopBlocksPromotion &&
       (!freshContext || workflow.promoteSkipsCompaction === true));
   const queuedImageUrlById = new Map(
     queuedImageAttachmentUrls.flatMap((url, index) => {
@@ -237,6 +242,7 @@ export function QueuedRunsControl({
           ? activeOptimisticQueue.stopBeforeRunIds.has(run.id)
           : run.queueHoldReasons?.includes("stop_before") === true,
       freshContext: run.freshContext === true,
+      stopBlocksPromotion: queued[serverIndex]!.stopBlocksPromotion,
       serverIndex,
       text,
       // A guest's message keeps the guest's words; the owner can cancel it, not rewrite it.
@@ -261,6 +267,7 @@ export function QueuedRunsControl({
       selectionDiff: null,
       stopsBefore: false,
       freshContext: false,
+      stopBlocksPromotion: false,
       serverIndex: null,
       text: message.text,
       editable: true,
@@ -307,6 +314,8 @@ export function QueuedRunsControl({
     steerNext(repeat) {
       const next = queued[0];
       if (!next || !canSendRun(next.run.freshContext === true)) return false;
+      // Keep the chord while Stop settles, or the composer takes it as a line break.
+      if (!canSendRun(next.run.freshContext === true, next.stopBlocksPromotion)) return true;
       if (!repeat && busyRunId === null) void sendQueuedMessage(next.run.id);
       return true;
     },
@@ -492,10 +501,8 @@ export function QueuedRunsControl({
               const position = items.indexOf(item);
               const previewText = isAttachmentOnlyBootstrapPrompt(item.text)
                 ? ""
-                : assistantCitationsToPlainText(
-                    composerFileLinksToPlainText(
-                      replaceComposerContextReferences(item.text, (reference) => reference.label),
-                    ),
+                : composerFileLinksToPlainText(
+                    replaceComposerContextReferences(item.text, (reference) => reference.label),
                   ).trim();
               const isEditing = item.runId !== null && item.runId === props.editingRunId;
               // The server decides on the agent's text, and a goal command can stop the turn.
@@ -513,7 +520,7 @@ export function QueuedRunsControl({
                 item.editable &&
                 nextItem.editable;
               const sendNowControl =
-                canSendRun(item.freshContext) && !isEditing ? (
+                canSendRun(item.freshContext, item.stopBlocksPromotion) && !isEditing ? (
                   <SharedTooltipTrigger
                     render={<span className="flex shrink-0" />}
                     label={
@@ -911,6 +918,31 @@ function SortableQueuedMessageItem(props: {
 
 type QueuedRunMessage = NonNullable<ThreadQueueProjection["messages"][number]>;
 
+function QueuedMessageText({
+  text,
+  children,
+}: {
+  readonly text: string;
+  readonly children?: ReactNode;
+}) {
+  const parts: ReactNode[] = [];
+  let cursor = 0;
+  for (const { citation, start, end } of collectAssistantCitations(text)) {
+    parts.push(
+      text.slice(cursor, start),
+      <AssistantCitationChip key={start} citation={citation} />,
+    );
+    cursor = end;
+  }
+  parts.push(text.slice(cursor));
+  return (
+    <p className="whitespace-pre-wrap wrap-anywhere">
+      {parts}
+      {children}
+    </p>
+  );
+}
+
 /** A queued turn wears its sent form's attribution; only the dashed edge and controls differ. */
 function QueuedMessage(props: {
   readonly environmentId: EnvironmentId;
@@ -951,13 +983,17 @@ function QueuedMessage(props: {
     props.message?.linkedSender?.environmentId ?? null,
   );
   const senderTitle = senderShell?.title.trim() || props.message?.linkedSender?.title.trim();
+  const summaryText =
+    attribution === "automation" || attribution === "agent"
+      ? assistantCitationsToPlainText(props.previewText).trim()
+      : "";
   const fold =
     attribution === "automation"
       ? {
           icon: CalendarClockIcon,
           label: gt("Automation"),
           fitLabel: true,
-          summary: taskTitle ?? props.previewText.split(/\r?\n/, 1)[0] ?? "",
+          summary: taskTitle ?? summaryText.split(/\r?\n/, 1)[0] ?? "",
         }
       : attribution === "agent"
         ? {
@@ -966,7 +1002,7 @@ function QueuedMessage(props: {
               senderTitle ||
               gt("Agent", { $context: "fallback name of the agent that sent a message" }),
             fitLabel: !senderTitle,
-            summary: props.previewText.split(/\r?\n/).find((line) => line.trim()) ?? "",
+            summary: summaryText.split(/\r?\n/).find((line) => line.trim()) ?? "",
           }
         : null;
   const bodyVisible = fold === null || expanded;
@@ -1052,8 +1088,7 @@ function QueuedMessage(props: {
               >
                 {/* In full, like a sent turn: a queued message is read before it is sent. */}
                 {props.previewText || props.onEdit ? (
-                  <p className="whitespace-pre-wrap wrap-anywhere">
-                    {props.previewText}
+                  <QueuedMessageText text={props.previewText}>
                     {props.onEdit ? (
                       <Tooltip>
                         <TooltipTrigger
@@ -1072,7 +1107,7 @@ function QueuedMessage(props: {
                         <TooltipPopup>{props.editLabel}</TooltipPopup>
                       </Tooltip>
                     ) : null}
-                  </p>
+                  </QueuedMessageText>
                 ) : null}
                 {props.thumbnails.length > 0 ? (
                   <span className="flex flex-wrap items-center gap-1">

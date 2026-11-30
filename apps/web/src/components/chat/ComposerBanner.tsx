@@ -16,6 +16,7 @@ const surfaceColors = cn(
 );
 
 const neutralOutline = cn(
+  "[--chat-composer-attached-tint:transparent]",
   "[--chat-composer-attached-outline:var(--chat-composer-outline,color-mix(in_srgb,var(--contrast-foreground)_8%,transparent))]",
   "dark:[--chat-composer-attached-outline:var(--chat-composer-outline,color-mix(in_srgb,var(--color-white)_5%,transparent))]",
   "[html[data-theme-id]_&]:[--chat-composer-attached-outline:var(--chat-composer-outline,var(--app-theme-toolbar-border))]",
@@ -60,7 +61,7 @@ function Surface({
       data-tinted={tinted ? "true" : undefined}
       className={cn(
         surfaceColors,
-        "relative isolate border-0 bg-transparent shadow-none [--chat-composer-attached-tint:transparent]",
+        "relative isolate border-0 bg-transparent shadow-none",
         variant === "info" && tinted ? infoTintedColors : variantColors[variant],
         detached
           ? "[--chat-composer-attachment-overlap:0px] before:rounded-2xl"

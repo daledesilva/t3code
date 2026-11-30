@@ -424,4 +424,78 @@ describe("ThreadDetailsModelCard", () => {
     expect(cards()[0]?.querySelector('[data-testid="model-card-context-buildup"]')).not.toBeNull();
     await twoPools.unmount();
   });
+
+  it("shows Unknown with an explanatory tooltip when a provider does not expose usage limits, MCP servers, or skills/commands", async () => {
+    const antigravity = makeProvider({
+      instanceId: ProviderInstanceId.make("antigravity"),
+      driver: ProviderDriverKind.make("antigravity"),
+      displayName: "Antigravity",
+      usageLimits: undefined,
+      models: [
+        { slug: "gemini-4-neon", name: "Gemini 4 Neon", isCustom: false, capabilities: null },
+      ],
+    });
+
+    await using agScreen = await render(
+      <ThreadDetailsModelCard
+        environmentId={ENVIRONMENT_ID}
+        providerEntry={makeEntry(antigravity)}
+        selectedModel="gemini-4-neon"
+        providers={[antigravity]}
+        sources={[]}
+        threadRuns={[]}
+        isServerThread={true}
+        isEditingQueuedRun={false}
+        mcpServers={[]}
+        runtimeModeLimits={[]}
+        cwd="/repo"
+      />,
+    );
+
+    const unknownUsage = page.getByTestId("model-card-usage-unknown");
+    await expect.element(unknownUsage).toBeVisible();
+    await expect.element(unknownUsage.getByText("Unknown")).toBeVisible();
+    await unknownUsage.getByText("Unknown").hover();
+    await expect.element(page.getByText("Antigravity doesn't expose usage limits.")).toBeVisible();
+    await agScreen.unmount();
+
+    const grok = makeProvider({
+      instanceId: ProviderInstanceId.make("grok"),
+      driver: ProviderDriverKind.make("grok"),
+      displayName: "Grok",
+      usageLimits: undefined,
+      skills: [],
+      slashCommands: [],
+      models: [{ slug: "grok-4.7", name: "Grok 4.7", isCustom: false, capabilities: null }],
+    });
+
+    await using grokScreen = await render(
+      <ThreadDetailsModelCard
+        environmentId={ENVIRONMENT_ID}
+        providerEntry={makeEntry(grok)}
+        selectedModel="grok-4.7"
+        providers={[grok]}
+        sources={[]}
+        threadRuns={[]}
+        isServerThread={true}
+        isEditingQueuedRun={false}
+        mcpServers={[]}
+        runtimeModeLimits={[]}
+        cwd="/repo"
+      />,
+    );
+
+    const unknownMcp = page.getByTestId("thread-details-provider-mcp-unknown");
+    await expect.element(unknownMcp).toBeVisible();
+    await unknownMcp.getByText("Unknown").hover();
+    await expect
+      .element(page.getByText("Grok doesn't expose its configured MCP servers."))
+      .toBeVisible();
+
+    const unknownSkills = page.getByTestId("thread-details-skills-commands-unknown");
+    await expect.element(unknownSkills).toBeVisible();
+    await unknownSkills.getByText("Unknown").hover();
+    await expect.element(page.getByText("Grok doesn't expose skills or commands.")).toBeVisible();
+    await grokScreen.unmount();
+  });
 });

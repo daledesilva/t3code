@@ -100,6 +100,26 @@ export interface ThreadDetailsModelCardProps {
 
 const WINDOW_RESET_TOLERANCE_MS = 60_000;
 
+const MCP_DISCOVERY_SUPPORTED_DRIVERS = new Set<string>([
+  "claudeAgent",
+  "codex",
+  "antigravity",
+  "cursor",
+  "opencode",
+  "kiro",
+]);
+
+const SKILLS_OR_COMMANDS_SUPPORTED_DRIVERS = new Set<string>([
+  "claudeAgent",
+  "codex",
+  "antigravity",
+  "cursor",
+  "opencode",
+  "kiro",
+  "pi",
+  "acpRegistry",
+]);
+
 function sumThreadUsedPercentForWindow(input: {
   readonly provider: Pick<ServerProvider, "instanceId" | "driver">;
   readonly window: ServerProviderUsageWindow;
@@ -176,6 +196,41 @@ function ModelCardChip({ children }: { readonly children: string }) {
     <span className="shrink-0 rounded-md bg-black/[0.06] px-1.5 py-0.5 text-4xs font-medium text-foreground/80 dark:bg-white/[0.1]">
       {children}
     </span>
+  );
+}
+
+function UnknownCapabilitySection({
+  headingId,
+  title,
+  reason,
+  testId,
+}: {
+  readonly headingId: string;
+  readonly title: string;
+  readonly reason: string;
+  readonly testId: string;
+}) {
+  const gt = useGT();
+  return (
+    <ThreadDetailsSection headingId={headingId} title={title} showHeading={false}>
+      <div
+        className="flex h-8 items-center justify-between gap-2 px-2.5 text-xs font-medium"
+        data-testid={testId}
+      >
+        <span className="truncate text-foreground/85">{title}</span>
+        <SharedTooltipTrigger
+          render={
+            <span
+              tabIndex={0}
+              className="shrink-0 cursor-default rounded-sm font-normal text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            />
+          }
+          label={reason}
+        >
+          {gt("Unknown")}
+        </SharedTooltipTrigger>
+      </div>
+    </ThreadDetailsSection>
   );
 }
 
@@ -758,11 +813,16 @@ export function ThreadDetailsModelCard({
     return out;
   })();
   const displayWindows = filterDisplayWindowsForPool(provider, selectedModel, rawDisplayWindows);
+  const isSignedOut = auth.status === "unauthenticated";
 
-  const limitNoticeText =
-    resolvedLimits?.kind === "instance" && displayWindows.length === 0
-      ? limitsNotice(resolvedLimits.limits, m)
-      : null;
+  const usageUnavailableReason = (() => {
+    if (displayWindows.length > 0 || isSignedOut) return null;
+    if (resolvedLimits?.kind === "instance") {
+      const notice = limitsNotice(resolvedLimits.limits, m);
+      if (notice !== null) return notice;
+    }
+    return gt("{provider} doesn't expose usage limits.", { provider: providerEntry.displayName });
+  })();
 
   const resetCredits = provider.usageLimits?.resetCredits;
   const externalUsage = provider.usageLimits?.externalUsage;
@@ -770,19 +830,33 @@ export function ThreadDetailsModelCard({
   const hasUsageSection =
     displayWindows.length > 0 ||
     hasContextBar ||
-    limitNoticeText !== null ||
+    usageUnavailableReason !== null ||
     Boolean(resetCredits && resetCredits.availableCount > 0) ||
     Boolean(externalUsage);
 
   const usageHeaderSummary = (() => {
+    if (displayWindows.length === 0) {
+      return usageUnavailableReason !== null ? gt("Unknown") : "";
+    }
     const parts: string[] = [];
     for (const window of displayWindows.slice(0, 2)) {
       parts.push(`${shortWindowTag(window)} ${remainingPercent(window)}%`);
     }
     return parts.join(" · ");
   })();
+  const usageSectionAccessory =
+    displayWindows.length > 0 || !usageExpanded ? usageHeaderSummary : "";
 
   const providerMcpServers = mcpServers.filter((server) => server.scope === "provider");
+  const mcpUnavailableReason =
+    isSelected &&
+    !isSignedOut &&
+    providerMcpServers.length === 0 &&
+    !MCP_DISCOVERY_SUPPORTED_DRIVERS.has(provider.driver)
+      ? gt("{provider} doesn't expose its configured MCP servers.", {
+          provider: providerEntry.displayName,
+        })
+      : null;
   const providerModeLimits = runtimeModeLimits.filter(
     (limit) => limit.reason !== "project-settings",
   );
@@ -804,6 +878,16 @@ export function ThreadDetailsModelCard({
       ...(workspaceSnapshot?.slashCommands.map((command) => command.name) ?? []),
     ]),
   ];
+  const skillsCommandsUnavailableReason =
+    isSelected &&
+    !isSignedOut &&
+    skillNames.length === 0 &&
+    commandNames.length === 0 &&
+    !SKILLS_OR_COMMANDS_SUPPORTED_DRIVERS.has(provider.driver)
+      ? gt("{provider} doesn't expose skills or commands.", {
+          provider: providerEntry.displayName,
+        })
+      : null;
 
   const statusChips: string[] = [];
   if (inThreadHistory) {
@@ -1031,9 +1115,9 @@ export function ThreadDetailsModelCard({
                   expanded={usageExpanded}
                   onClick={() => setUsageExpanded((current) => !current)}
                   accessory={
-                    usageHeaderSummary ? (
+                    usageSectionAccessory ? (
                       <span className="shrink-0 font-normal text-muted-foreground tabular-nums">
-                        {usageHeaderSummary}
+                        {usageSectionAccessory}
                       </span>
                     ) : undefined
                   }
@@ -1060,17 +1144,28 @@ export function ThreadDetailsModelCard({
                       );
                     })}
 
-                    {hasContextBar && contextCoverage !== null ? (
-                      <PoolContextBuildUpBar coverage={contextCoverage} color={accentColor} />
+                    {displayWindows.length === 0 && usageUnavailableReason !== null ? (
+                      <div
+                        className="flex items-center justify-between gap-2 px-2.5 text-2xs leading-none"
+                        data-testid="model-card-usage-unknown"
+                      >
+                        <span className="truncate text-muted-foreground">{gt("Usage limits")}</span>
+                        <SharedTooltipTrigger
+                          render={
+                            <span
+                              tabIndex={0}
+                              className="shrink-0 cursor-default rounded-sm font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                            />
+                          }
+                          label={usageUnavailableReason}
+                        >
+                          {gt("Unknown")}
+                        </SharedTooltipTrigger>
+                      </div>
                     ) : null}
 
-                    {limitNoticeText ? (
-                      <Link
-                        to="/usage"
-                        className="flex min-h-6 items-center px-2.5 text-xs text-muted-foreground hover:text-foreground"
-                      >
-                        {limitNoticeText}
-                      </Link>
+                    {hasContextBar && contextCoverage !== null ? (
+                      <PoolContextBuildUpBar coverage={contextCoverage} color={accentColor} />
                     ) : null}
 
                     {resetCredits && resetCredits.availableCount > 0 ? (
@@ -1107,13 +1202,31 @@ export function ThreadDetailsModelCard({
 
           {isSelected ? (
             <>
-              <ThreadDetailsMcpSection
-                headingId="thread-details-provider-mcp-heading"
-                title={gt("MCP servers")}
-                servers={providerMcpServers}
-              />
+              {mcpUnavailableReason !== null ? (
+                <UnknownCapabilitySection
+                  headingId="thread-details-provider-mcp-heading"
+                  title={gt("MCP servers")}
+                  reason={mcpUnavailableReason}
+                  testId="thread-details-provider-mcp-unknown"
+                />
+              ) : (
+                <ThreadDetailsMcpSection
+                  headingId="thread-details-provider-mcp-heading"
+                  title={gt("MCP servers")}
+                  servers={providerMcpServers}
+                />
+              )}
 
-              <CollapsibleSkillsAndCommandsSection skills={skillNames} commands={commandNames} />
+              {skillsCommandsUnavailableReason !== null ? (
+                <UnknownCapabilitySection
+                  headingId="thread-details-skills-commands-heading"
+                  title={gt("Skills · Commands")}
+                  reason={skillsCommandsUnavailableReason}
+                  testId="thread-details-skills-commands-unknown"
+                />
+              ) : (
+                <CollapsibleSkillsAndCommandsSection skills={skillNames} commands={commandNames} />
+              )}
             </>
           ) : null}
 

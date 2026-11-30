@@ -13096,5 +13096,8 @@
   "1d7a6e6ca99716b5": "Thread-Verlauf",
   "eba00638c6719508": "Ausgewählt",
   "6bd108194ee19b6f": "Details zu {pool} anzeigen",
-  "b76095a1db4e36fa": "Pool-Details: {pool}"
+  "b76095a1db4e36fa": "Pool-Details: {pool}",
+  "2813b987af62f192": "{provider} doesn't expose usage limits.",
+  "eea73c41a292ee6c": "{provider} doesn't expose its configured MCP servers.",
+  "5a50d5e036e9bbd1": "{provider} doesn't expose skills or commands."
 }

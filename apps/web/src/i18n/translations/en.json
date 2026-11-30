@@ -13104,5 +13104,8 @@
   "1d7a6e6ca99716b5": "Thread history",
   "eba00638c6719508": "Selected",
   "6bd108194ee19b6f": "Show {pool} details",
-  "b76095a1db4e36fa": "Pool details: {pool}"
+  "b76095a1db4e36fa": "Pool details: {pool}",
+  "2813b987af62f192": "{provider} doesn't expose usage limits.",
+  "eea73c41a292ee6c": "{provider} doesn't expose its configured MCP servers.",
+  "5a50d5e036e9bbd1": "{provider} doesn't expose skills or commands."
 }

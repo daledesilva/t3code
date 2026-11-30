@@ -13032,5 +13032,8 @@
   "1d7a6e6ca99716b5": "スレッド履歴",
   "eba00638c6719508": "選択中",
   "6bd108194ee19b6f": "{pool} の詳細を表示",
-  "b76095a1db4e36fa": "プールの詳細: {pool}"
+  "b76095a1db4e36fa": "プールの詳細: {pool}",
+  "2813b987af62f192": "{provider} doesn't expose usage limits.",
+  "eea73c41a292ee6c": "{provider} doesn't expose its configured MCP servers.",
+  "5a50d5e036e9bbd1": "{provider} doesn't expose skills or commands."
 }

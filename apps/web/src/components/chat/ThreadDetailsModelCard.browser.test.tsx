@@ -512,7 +512,13 @@ describe("ThreadDetailsModelCard", () => {
     await combinedPools.unmount();
   });
 
-  it("shows Unknown with an explanatory tooltip when a provider does not expose usage limits, MCP servers, or skills/commands", async () => {
+  it("shows a See <provider> app button when a provider with a desktop app does not expose usage limits, and Unknown for CLI-only providers", async () => {
+    const openExternal = vi.fn(async () => true);
+    const originalDesktopBridge = window.desktopBridge;
+    window.desktopBridge = Object.assign({}, originalDesktopBridge, {
+      openExternal,
+    }) as NonNullable<typeof window.desktopBridge>;
+
     const antigravity = makeProvider({
       instanceId: ProviderInstanceId.make("antigravity"),
       driver: ProviderDriverKind.make("antigravity"),
@@ -523,28 +529,42 @@ describe("ThreadDetailsModelCard", () => {
       ],
     });
 
-    await using agScreen = await render(
-      <ThreadDetailsModelCard
-        environmentId={ENVIRONMENT_ID}
-        providerEntry={makeEntry(antigravity)}
-        selectedModel="gemini-4-neon"
-        providers={[antigravity]}
-        sources={[]}
-        threadRuns={[]}
-        isServerThread={true}
-        isEditingQueuedRun={false}
-        mcpServers={[]}
-        runtimeModeLimits={[]}
-        cwd="/repo"
-      />,
-    );
+    try {
+      await using agScreen = await render(
+        <ThreadDetailsModelCard
+          environmentId={ENVIRONMENT_ID}
+          providerEntry={makeEntry(antigravity)}
+          selectedModel="gemini-4-neon"
+          providers={[antigravity]}
+          sources={[]}
+          threadRuns={[]}
+          isServerThread={true}
+          isEditingQueuedRun={false}
+          mcpServers={[]}
+          runtimeModeLimits={[]}
+          cwd="/repo"
+        />,
+      );
 
-    const unknownUsage = page.getByTestId("model-card-usage-unknown");
-    await expect.element(unknownUsage).toBeVisible();
-    await expect.element(unknownUsage.getByText("Unknown")).toBeVisible();
-    await unknownUsage.getByText("Unknown").hover();
-    await expect.element(page.getByText("Antigravity doesn't expose usage limits.")).toBeVisible();
-    await agScreen.unmount();
+      const openAppRow = page.getByTestId("model-card-usage-open-app");
+      await expect.element(openAppRow).toBeVisible();
+      await expect.element(page.getByTestId("model-card-usage-unknown")).not.toBeInTheDocument();
+      const seeButton = openAppRow.getByRole("button", { name: "See Antigravity" });
+      await expect.element(seeButton).toBeVisible();
+      await seeButton.hover();
+      await expect
+        .element(page.getByText("Antigravity doesn't expose usage limits."))
+        .toBeVisible();
+      await seeButton.click();
+      expect(openExternal).toHaveBeenCalledWith("antigravity://");
+      await agScreen.unmount();
+    } finally {
+      if (originalDesktopBridge === undefined) {
+        delete window.desktopBridge;
+      } else {
+        window.desktopBridge = originalDesktopBridge;
+      }
+    }
 
     const grok = makeProvider({
       instanceId: ProviderInstanceId.make("grok"),
@@ -571,6 +591,12 @@ describe("ThreadDetailsModelCard", () => {
         cwd="/repo"
       />,
     );
+
+    const unknownUsage = page.getByTestId("model-card-usage-unknown");
+    await expect.element(unknownUsage).toBeVisible();
+    await expect.element(unknownUsage.getByText("Unknown")).toBeVisible();
+    await unknownUsage.getByText("Unknown").hover();
+    await expect.element(page.getByText("Grok doesn't expose usage limits.")).toBeVisible();
 
     const unknownMcp = page.getByTestId("thread-details-provider-mcp-unknown");
     await expect.element(unknownMcp).toBeVisible();

@@ -13105,5 +13105,6 @@
   "c7d1e9c9bd97d52d": "Monthly",
   "35e774ebc26268c1": "Other token pools ({count})",
   "8d6f46809838d589": "Show other token pools ({count})",
-  "1e35ea478aae0f3f": "Hide other token pools ({count})"
+  "1e35ea478aae0f3f": "Hide other token pools ({count})",
+  "61aa60a1212825b9": "See {provider}"
 }

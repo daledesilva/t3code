@@ -35,6 +35,7 @@ import { useState } from "react";
 import { cn } from "~/lib/utils";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { usePrimarySettings } from "../../hooks/useSettings";
+import { readLocalApi } from "../../localApi";
 import type { ProviderInstanceEntry } from "../../providerInstances";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { RedactedSensitiveText } from "../settings/RedactedSensitiveText";
@@ -112,6 +113,31 @@ const SKILLS_OR_COMMANDS_SUPPORTED_DRIVERS = new Set<string>([
   "pi",
   "acpRegistry",
 ]);
+
+const PROVIDER_APP_LAUNCH_URLS: Readonly<Record<string, string>> = {
+  antigravity: "antigravity://",
+  cursor: "cursor://",
+  kiro: "kiro://",
+  claudeAgent: "claude://",
+  codex: "codex://",
+};
+
+function resolveProviderUsageAppUrl(
+  driver: ServerProvider["driver"],
+  externalUsageUrl: string | undefined,
+): string | null {
+  return externalUsageUrl ?? PROVIDER_APP_LAUNCH_URLS[driver] ?? null;
+}
+
+function openProviderUsageApp(url: string): void {
+  if (/^https?:/i.test(url) || window.desktopBridge !== undefined) {
+    void readLocalApi()
+      ?.shell.openExternal(url)
+      .catch(() => undefined);
+    return;
+  }
+  window.location.assign(url);
+}
 
 function sumThreadUsedPercentForWindow(input: {
   readonly provider: Pick<ServerProvider, "instanceId" | "driver">;
@@ -584,6 +610,60 @@ function UsageLimitBarRow({
   );
 }
 
+function UsageUnavailableRow({
+  providerDisplayName,
+  reason,
+  appUrl,
+}: {
+  readonly providerDisplayName: string;
+  readonly reason: string;
+  readonly appUrl: string | null;
+}) {
+  const gt = useGT();
+  if (appUrl !== null) {
+    return (
+      <div
+        className="flex items-center justify-between gap-2 px-2.5 text-2xs leading-none"
+        data-testid="model-card-usage-open-app"
+      >
+        <span className="truncate text-muted-foreground">{gt("Usage limits")}</span>
+        <SharedTooltipTrigger
+          render={
+            <ThreadDetailsControl
+              part="meta"
+              onClick={() => openProviderUsageApp(appUrl)}
+              className="shrink-0"
+            />
+          }
+          label={reason}
+        >
+          <span>{gt("See {provider}", { provider: providerDisplayName })}</span>
+          <ExternalLinkIcon className="size-3 shrink-0" aria-hidden />
+        </SharedTooltipTrigger>
+      </div>
+    );
+  }
+  return (
+    <div
+      className="flex items-center justify-between gap-2 px-2.5 text-2xs leading-none"
+      data-testid="model-card-usage-unknown"
+    >
+      <span className="truncate text-muted-foreground">{gt("Usage limits")}</span>
+      <SharedTooltipTrigger
+        render={
+          <span
+            tabIndex={0}
+            className="shrink-0 cursor-default rounded-sm font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+          />
+        }
+        label={reason}
+      >
+        {gt("Unknown")}
+      </SharedTooltipTrigger>
+    </div>
+  );
+}
+
 function OtherPoolUsageSection({
   environmentId,
   pool,
@@ -620,6 +700,7 @@ function OtherPoolUsageSection({
       sources,
       now,
     });
+  const usageAppUrl = resolveProviderUsageAppUrl(provider.driver, externalUsage?.url);
   const sectionTitle = gt("{pool} Usage", { pool: pool.poolTitle });
 
   return (
@@ -662,23 +743,11 @@ function OtherPoolUsageSection({
           })}
 
           {displayWindows.length === 0 && usageUnavailableReason !== null ? (
-            <div
-              className="flex items-center justify-between gap-2 px-2.5 text-2xs leading-none"
-              data-testid="model-card-usage-unknown"
-            >
-              <span className="truncate text-muted-foreground">{gt("Usage limits")}</span>
-              <SharedTooltipTrigger
-                render={
-                  <span
-                    tabIndex={0}
-                    className="shrink-0 cursor-default rounded-sm font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                  />
-                }
-                label={usageUnavailableReason}
-              >
-                {gt("Unknown")}
-              </SharedTooltipTrigger>
-            </div>
+            <UsageUnavailableRow
+              providerDisplayName={pool.providerEntry.displayName}
+              reason={usageUnavailableReason}
+              appUrl={usageAppUrl}
+            />
           ) : null}
 
           {resetCredits && resetCredits.availableCount > 0 ? (
@@ -695,7 +764,7 @@ function OtherPoolUsageSection({
             </Link>
           ) : null}
 
-          {externalUsage ? (
+          {externalUsage && !(displayWindows.length === 0 && usageUnavailableReason !== null) ? (
             <a
               href={externalUsage.url}
               target="_blank"
@@ -1094,9 +1163,10 @@ export function ThreadDetailsModelCard({
     Boolean(resetCredits && resetCredits.availableCount > 0) ||
     Boolean(externalUsage);
 
+  const usageAppUrl = resolveProviderUsageAppUrl(provider.driver, externalUsage?.url);
   const usageHeaderSummary = (() => {
     if (displayWindows.length === 0) {
-      return usageUnavailableReason !== null ? gt("Unknown") : "";
+      return usageUnavailableReason !== null && usageAppUrl === null ? gt("Unknown") : "";
     }
     const parts: string[] = [];
     for (const window of displayWindows.slice(0, 2)) {
@@ -1406,23 +1476,11 @@ export function ThreadDetailsModelCard({
                     })}
 
                     {displayWindows.length === 0 && usageUnavailableReason !== null ? (
-                      <div
-                        className="flex items-center justify-between gap-2 px-2.5 text-2xs leading-none"
-                        data-testid="model-card-usage-unknown"
-                      >
-                        <span className="truncate text-muted-foreground">{gt("Usage limits")}</span>
-                        <SharedTooltipTrigger
-                          render={
-                            <span
-                              tabIndex={0}
-                              className="shrink-0 cursor-default rounded-sm font-medium text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-                            />
-                          }
-                          label={usageUnavailableReason}
-                        >
-                          {gt("Unknown")}
-                        </SharedTooltipTrigger>
-                      </div>
+                      <UsageUnavailableRow
+                        providerDisplayName={providerEntry.displayName}
+                        reason={usageUnavailableReason}
+                        appUrl={usageAppUrl}
+                      />
                     ) : null}
 
                     {resetCredits && resetCredits.availableCount > 0 ? (
@@ -1440,7 +1498,8 @@ export function ThreadDetailsModelCard({
                       </Link>
                     ) : null}
 
-                    {externalUsage ? (
+                    {externalUsage &&
+                    !(displayWindows.length === 0 && usageUnavailableReason !== null) ? (
                       <a
                         href={externalUsage.url}
                         target="_blank"

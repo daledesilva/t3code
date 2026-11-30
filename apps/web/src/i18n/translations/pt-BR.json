@@ -13097,5 +13097,6 @@
   "c7d1e9c9bd97d52d": "Mensal",
   "35e774ebc26268c1": "Outros pools de tokens ({count})",
   "8d6f46809838d589": "Mostrar outros pools de tokens ({count})",
-  "1e35ea478aae0f3f": "Ocultar outros pools de tokens ({count})"
+  "1e35ea478aae0f3f": "Ocultar outros pools de tokens ({count})",
+  "61aa60a1212825b9": "Ver {provider}"
 }

@@ -13092,5 +13092,6 @@
   "c7d1e9c9bd97d52d": "Mensual",
   "35e774ebc26268c1": "Otros grupos de tokens ({count})",
   "8d6f46809838d589": "Mostrar otros grupos de tokens ({count})",
-  "1e35ea478aae0f3f": "Ocultar otros grupos de tokens ({count})"
+  "1e35ea478aae0f3f": "Ocultar otros grupos de tokens ({count})",
+  "61aa60a1212825b9": "Ver {provider}"
 }

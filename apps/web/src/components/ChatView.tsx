@@ -4066,6 +4066,11 @@ export default function ChatView(props: ChatViewProps) {
                               onReorderQueue={handleReorderFollowOnQueueStable}
                               onDropSidebarThread={handleDropSidebarThreadIntoQueueStable}
                             />
+                            {followOnBeforeQueue.length > 0 ? (
+                              <div className="mt-4">
+                                <FollowOnWaitingDivider />
+                              </div>
+                            ) : null}
                           </div>
                         ) : null}
                         <DraftHeroHeadline

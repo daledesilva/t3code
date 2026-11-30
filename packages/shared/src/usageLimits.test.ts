@@ -2250,5 +2250,25 @@ describe("resolveRunUsageLimitWindows", () => {
     expect(formatRunUsageUsedPercent(0.096)).toBe("0.1");
     expect(formatRunUsageUsedPercent(0.0042)).toBe("0.004");
     expect(formatRunUsageUsedPercent(0.000012)).toBe("0.00001");
+    expect(formatRunUsageUsedPercent(0.00000042)).toBe("0.0000004");
+    expect(formatRunUsageUsedPercent(0.0000000034)).toBe("0.000000003");
+  });
+
+  it("keeps generic antigravity windows for gemini models when no model-prefixed windows exist", () => {
+    const genericGemini = resolveRunUsageLimitWindows({
+      driver: ProviderDriverKind.make("antigravity"),
+      model: "gemini-4-neon",
+      before: {
+        checkedAt: checkedBefore,
+        windows: [{ id: "session", kind: "session", label: "Session", usedPercent: 10 }],
+      },
+      after: {
+        checkedAt: checkedAfter,
+        windows: [{ id: "session", kind: "session", label: "Session", usedPercent: 12.5 }],
+      },
+    });
+    expect(genericGemini.map((w) => [w.id, w.remainingAfter, w.usedDelta])).toEqual([
+      ["session", 88, 2.5],
+    ]);
   });
 });

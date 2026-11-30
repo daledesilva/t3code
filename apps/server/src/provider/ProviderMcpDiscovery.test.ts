@@ -119,4 +119,111 @@ url = "http://127.0.0.1:9999/mcp"
       ]);
     }).pipe(Effect.provide(NodeServices.layer)),
   );
+
+  it.effect("discovers Antigravity MCP servers from the isolated profile home", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-mcp-antigravity-profile-" });
+      const home = path.join(root, "home");
+      const profile = path.join(root, "profile");
+      yield* fs.makeDirectory(path.join(home, ".gemini", "config"), { recursive: true });
+      yield* fs.makeDirectory(path.join(profile, "config"), { recursive: true });
+
+      yield* fs.writeFileString(
+        path.join(home, ".gemini", "config", "mcp_config.json"),
+        JSON.stringify({
+          mcpServers: {
+            "global-only": { command: "npx", args: ["-y", "global-only"] },
+          },
+        }),
+      );
+      yield* fs.writeFileString(
+        path.join(profile, "config", "mcp_config.json"),
+        JSON.stringify({
+          mcpServers: {
+            clickup: { url: "https://mcp.clickup.com/mcp" },
+            "home-assistant": { command: "uvx", args: ["ha-mcp"] },
+            "t3-code": { url: "http://127.0.0.1/mcp" },
+          },
+        }),
+      );
+
+      const envLayer = Layer.mergeAll(
+        NodeServices.layer,
+        Layer.succeed(HostProcess.HomeDirectory, home),
+        Layer.succeed(HostProcess.Platform, "darwin"),
+      );
+
+      const servers = yield* discoverProviderMcpServers({
+        provider: {
+          driver: ProviderDriverKind.make("antigravity"),
+          runtimePaths: { homePath: profile, shadowHomePath: null },
+        },
+      }).pipe(Effect.provide(envLayer));
+
+      expect(servers).toEqual([
+        {
+          name: "clickup",
+          scope: "provider",
+          status: "configured",
+          source: "mcp_config.json",
+          transport: "http",
+          enabled: true,
+        },
+        {
+          name: "home-assistant",
+          scope: "provider",
+          status: "configured",
+          source: "mcp_config.json",
+          transport: "stdio",
+          enabled: true,
+        },
+      ]);
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+
+  it.effect(
+    "falls back to ~/.gemini/config/mcp_config.json for Antigravity without runtimePaths",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3-mcp-antigravity-global-" });
+        const home = path.join(root, "home");
+        yield* fs.makeDirectory(path.join(home, ".gemini", "config"), { recursive: true });
+
+        yield* fs.writeFileString(
+          path.join(home, ".gemini", "config", "mcp_config.json"),
+          JSON.stringify({
+            mcpServers: {
+              vercel: { command: "npx", args: ["-y", "vercel-mcp"] },
+            },
+          }),
+        );
+
+        const envLayer = Layer.mergeAll(
+          NodeServices.layer,
+          Layer.succeed(HostProcess.HomeDirectory, home),
+          Layer.succeed(HostProcess.Platform, "darwin"),
+        );
+
+        const servers = yield* discoverProviderMcpServers({
+          provider: {
+            driver: ProviderDriverKind.make("antigravity"),
+          },
+        }).pipe(Effect.provide(envLayer));
+
+        expect(servers).toEqual([
+          {
+            name: "vercel",
+            scope: "provider",
+            status: "configured",
+            source: "~/.gemini/config/mcp_config.json",
+            transport: "stdio",
+            enabled: true,
+          },
+        ]);
+      }).pipe(Effect.provide(NodeServices.layer)),
+  );
 });

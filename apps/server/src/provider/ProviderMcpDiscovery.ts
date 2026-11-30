@@ -223,23 +223,27 @@ export const discoverProviderMcpServers = Effect.fn("ProviderMcpDiscovery.discov
         }
 
         case "antigravity": {
-          const candidates: Array<{ filePath: string; source: string }> = [];
-          if (providerHome) {
-            candidates.push({
-              filePath: path.join(providerHome, "config", "mcp_config.json"),
-              source: "mcp_config.json",
-            });
-          }
-          candidates.push(
-            {
-              filePath: path.join(home, ".gemini", "antigravity", "mcp_config.json"),
-              source: "~/.gemini/antigravity/mcp_config.json",
-            },
-            {
-              filePath: path.join(home, ".gemini", "settings.json"),
-              source: "~/.gemini/settings.json",
-            },
-          );
+          const candidates: Array<{ filePath: string; source: string }> = providerHome
+            ? [
+                {
+                  filePath: path.join(providerHome, "config", "mcp_config.json"),
+                  source: "mcp_config.json",
+                },
+              ]
+            : [
+                {
+                  filePath: path.join(home, ".gemini", "config", "mcp_config.json"),
+                  source: "~/.gemini/config/mcp_config.json",
+                },
+                {
+                  filePath: path.join(home, ".gemini", "antigravity", "mcp_config.json"),
+                  source: "~/.gemini/antigravity/mcp_config.json",
+                },
+                {
+                  filePath: path.join(home, ".gemini", "settings.json"),
+                  source: "~/.gemini/settings.json",
+                },
+              ];
           for (const candidate of candidates) {
             const json = yield* readJsonFile(candidate.filePath);
             if (json) {

@@ -310,7 +310,7 @@ import {
 import { useEnvironmentShellHasSnapshot } from "../state/shell";
 import { ChatComposer, type ChatComposerHandle } from "./chat/ChatComposer";
 import { DraftHeroHeadline } from "./chat/DraftHeroHeadline";
-import { FollowOnQueueSection } from "./chat/FollowOnQueue";
+import { FollowOnQueueSection, FollowOnWaitingDivider } from "./chat/FollowOnQueue";
 import {
   buildFollowOnQueueLists,
   existingThreadCanQueueBehindPredecessor,
@@ -4019,7 +4019,7 @@ export default function ChatView(props: ChatViewProps) {
                   className="group/composer-stack pointer-events-auto relative z-10 mx-auto w-full max-w-(--chat-content-max-width)"
                 >
                   {showDockedFollowOnQueue ? (
-                    <div className="mt-5 mb-6">
+                    <div className="mt-5 mb-4">
                       <FollowOnQueueSection
                         section="before"
                         environmentId={environmentId}
@@ -4037,6 +4037,9 @@ export default function ChatView(props: ChatViewProps) {
                         }
                       />
                     </div>
+                  ) : null}
+                  {showDockedFollowOnQueue && followOnBeforeQueue.length > 0 ? (
+                    <FollowOnWaitingDivider />
                   ) : null}
                   {showDockedFollowOnQueue && hasQueuedTurns ? queuedRunsControl : null}
                   {isDraftHeroState ? (

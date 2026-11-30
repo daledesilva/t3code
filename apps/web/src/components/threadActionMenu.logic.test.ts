@@ -93,6 +93,20 @@ describe("buildThreadActionMenuItems", () => {
     expect(items[pinIndex]?.separatorBefore).toBe(true);
   });
 
+  it("offers Follow on thread without a branch for No project threads", () => {
+    const items = buildThreadActionMenuItems({
+      ...baseState,
+      branch: null,
+      canFollowOnBranch: true,
+    });
+    const followIndex = items.findIndex((item) => item.id === "follow-on-thread-on-branch");
+    const pinIndex = items.findIndex((item) => item.id === "pin");
+    expect(followIndex).toBe(0);
+    expect(items[followIndex]?.label).toBe("Follow on thread");
+    expect(items.find((item) => item.id === "new-thread-on-branch")).toBeUndefined();
+    expect(items[pinIndex]?.separatorBefore).toBe(true);
+  });
+
   it.each([
     ["while the thread is running", { isRunning: true }],
     ["before any run has completed", { hasCompletedRun: false }],

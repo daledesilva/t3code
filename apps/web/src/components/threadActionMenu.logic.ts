@@ -172,16 +172,18 @@ export function buildThreadActionMenuItems(
   state: ThreadActionMenuState,
   resolve: MessageResolver = m,
 ): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
-  const separatorAfterBranchActions = Boolean(state.branch && state.canFollowOnBranch);
+  const separatorAfterBranchActions = Boolean(state.canFollowOnBranch);
   const items: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
     ...(state.canFind
       ? [{ id: "find" as const, label: resolve(msg("Find in thread")), icon: "text-search" }]
       : []),
-    ...(state.branch && state.canFollowOnBranch
+    ...(state.canFollowOnBranch
       ? [
           {
             id: "follow-on-thread-on-branch" as const,
-            label: resolve(msg("Follow on thread on {branch}", { branch: state.branch })),
+            label: state.branch
+              ? resolve(msg("Follow on thread on {branch}", { branch: state.branch }))
+              : resolve(msg("Follow on thread")),
             icon: "list-plus",
           },
         ]

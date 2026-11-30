@@ -28,6 +28,7 @@ import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { type FollowOnQueueItem, planFollowOnQueueReorder } from "./followOnQueue.logic";
 import { threadContextDropTargetProps, useThreadContextDrop } from "./threadContextDrag";
+import { TimelineSystemDivider } from "./TimelineSystemDivider";
 
 function QueueDropSlot({
   environmentId,
@@ -150,6 +151,15 @@ function SortableQueueItemRow({
         </Button>
       ) : null}
     </li>
+  );
+}
+
+export function FollowOnWaitingDivider() {
+  const gt = useGT();
+  return (
+    <div className="mb-3" data-testid="follow-on-waiting-divider">
+      <TimelineSystemDivider label={gt("Waiting")} icon={CircleDotDashedIcon} />
+    </div>
   );
 }
 

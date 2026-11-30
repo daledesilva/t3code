@@ -82,7 +82,6 @@ import {
   type EnvironmentId,
   type MessageId,
   type ModelSelection,
-  orchestrationV2RunPausesQueue,
   type PreviewAnnotationPayload,
   ProviderInstanceId,
   type ServerProvider,
@@ -120,6 +119,7 @@ import {
 import {
   resolveComposerContextImplication,
   resolvePendingHandoff,
+  resolvePrecedingRunModelSelection,
 } from "@t3tools/client-runtime/handoff";
 import {
   codexFeedbackMessage,
@@ -908,17 +908,27 @@ export default function ChatView(props: ChatViewProps) {
   const activeLatestRun = isServerThread ? serverLatestRun : (activeThread?.latestRun ?? null);
   const activeActivityRun = isServerThread ? serverActivityRun : (activeThread?.latestRun ?? null);
   const activeRuntime = isServerThread ? serverRuntime : (activeThread?.runtime ?? null);
-  const hasHeldQueuedRuns =
-    isServerThread &&
-    serverProjection?.runs.some(
-      (run) => run.status === "queued" && orchestrationV2RunPausesQueue(run),
-    ) === true;
+  const queuedWorkflow =
+    isServerThread && serverProjection !== null
+      ? deriveThreadQueueWorkflowState(serverProjection)
+      : null;
+  const headQueuedRun = queuedWorkflow?.queuedRuns[0]?.run ?? null;
+  const isPausedOnEditingQueuedMessage =
+    queuedRunEdit.editingRunId !== null &&
+    queuedWorkflow?.activeRun === null &&
+    headQueuedRun?.id === queuedRunEdit.editingRunId;
+  const queueStoppedAtDivider =
+    queuedWorkflow?.activeRun === null &&
+    !isPausedOnEditingQueuedMessage &&
+    headQueuedRun?.queueHoldReasons?.includes("stop_before") === true;
+  const hasHeldQueuedRuns = queuedWorkflow?.isHeld === true;
   const resumableRunId =
     !isServerThread || serverProjection === null
       ? null
       : deriveResumableRunId(serverProjection, serverRuntime);
   const canResume =
     serverProjection !== null &&
+    !isPausedOnEditingQueuedMessage &&
     canResumeThread(serverProjection, resumableRunId, hasHeldQueuedRuns);
   const parentSubagentThreadId =
     activeThread?.lineage.relationshipToParent === "subagent"
@@ -2708,6 +2718,9 @@ export default function ChatView(props: ChatViewProps) {
       freshSessionPending,
     },
   );
+  const composerPrecedingModelSelection = resolvePrecedingRunModelSelection(serverProjection, {
+    editingRunId: queuedRunEdit.editingRunId,
+  });
   // The context window is the current conversation's, so neither a handoff destination nor
   // the fresh session armed by /clear inherits it.
   const resumeCompactionTokens =
@@ -3323,6 +3336,9 @@ export default function ChatView(props: ChatViewProps) {
           timestampFormat={timestampFormat}
           onOpenThread={onOpenRelatedThreadStable}
           onImageExpand={onExpandTimelineImageStable}
+          canResume={canResume}
+          isResuming={isResuming}
+          onResume={onComposerResumeStable}
         />
       </>
     ) : null;
@@ -3887,6 +3903,7 @@ export default function ChatView(props: ChatViewProps) {
                                 canOperateThread={canOperateThread}
                                 reportedModelSelection={reportedModelSelection}
                                 contextImplication={composerContextImplication}
+                                precedingModelSelection={composerPrecedingModelSelection}
                                 multipleModelSelections={multipleModelSelections}
                                 supportsMultipleModels={
                                   serverConfig?.environment.capabilities
@@ -3923,7 +3940,7 @@ export default function ChatView(props: ChatViewProps) {
                                   queuedRunEdit.isSaving ||
                                   isResuming
                                 }
-                                canResume={canResume}
+                                canResume={canResume && !queueStoppedAtDivider}
                                 isRevertingCheckpoint={isRevertingCheckpoint}
                                 sendDisabledReason={
                                   !canOperateThread
@@ -4036,13 +4053,7 @@ export default function ChatView(props: ChatViewProps) {
                                 onFileOpen={openFileAttachmentStable}
                                 editingQueuedAttachments={queuedRunEdit.editingAttachments}
                                 onCancelQueuedEdit={queuedRunEdit.cancelEdit}
-                                isPausedOnEditingQueuedMessage={
-                                  queuedRunEdit.editingRunId !== null &&
-                                  phase !== "running" &&
-                                  serverProjection !== null &&
-                                  deriveThreadQueueWorkflowState(serverProjection).queuedRuns[0]
-                                    ?.run.id === queuedRunEdit.editingRunId
-                                }
+                                isPausedOnEditingQueuedMessage={isPausedOnEditingQueuedMessage}
                                 removedEditingQueuedAttachments={
                                   queuedRunEdit.removedEditingAttachments
                                 }

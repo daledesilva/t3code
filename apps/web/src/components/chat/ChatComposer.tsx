@@ -451,6 +451,7 @@ export interface ChatComposerProps {
   activeThreadModelSelection: ModelSelection | null | undefined;
   reportedModelSelection?: ModelSelection | null;
   contextImplication?: QueuedRunContextImplication | null | undefined;
+  precedingModelSelection?: ModelSelection | null | undefined;
   activeProjectId: ProjectId | null;
   projectName?: string | undefined;
 
@@ -631,6 +632,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     editingQueuedAttachments,
     isPausedOnEditingQueuedMessage = false,
     contextImplication = null,
+    precedingModelSelection = null,
     onCancelQueuedEdit,
     removedEditingQueuedAttachments,
     onRemoveEditingQueuedAttachment,
@@ -2728,6 +2730,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         composerDraftTarget={composerDraftTarget}
         isEditingQueuedMessage={isEditingQueuedMessage}
         contextImplication={contextImplication}
+        precedingModelSelection={precedingModelSelection}
         selectedProvider={selectedProvider}
         selectedInstanceId={selectedInstanceId}
         selectedModel={selectedModel}
@@ -2831,9 +2834,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           {
             id: "queued-edit-pause",
             variant: "info",
+            tinted: isPausedOnEditingQueuedMessage,
             icon: (
               <PauseIcon
-                className={isPausedOnEditingQueuedMessage ? "text-success-foreground" : undefined}
+                className={isPausedOnEditingQueuedMessage ? "text-info-foreground" : undefined}
               />
             ),
             title: (

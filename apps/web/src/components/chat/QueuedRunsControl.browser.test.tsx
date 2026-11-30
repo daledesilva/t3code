@@ -752,13 +752,85 @@ it("adds and cancels a Stops here divider between queued items", async () => {
       },
     ],
   };
+  const onResume = vi.fn();
   await screen.rerender(
     <RegistryContext.Provider value={registry}>
-      <QueuedRunsControl {...baseProps} />
+      <QueuedRunsControl {...baseProps} canResume onResume={onResume} />
     </RegistryContext.Provider>,
   );
 
   await expect.element(page.getByText("Queue interrupted", { exact: true })).toBeVisible();
   await expect.element(page.getByText(/Stopped by user/)).toBeVisible();
   await expect.element(page.getByText("Stops here", { exact: true })).not.toBeInTheDocument();
+
+  const resumeButton = screen.container.querySelector<HTMLButtonElement>(
+    '[data-slot="queue-resume-button"]',
+  );
+  expect(resumeButton).not.toBeNull();
+  expect(resumeButton?.className).toContain("bg-info/90");
+  const divider = screen.container.querySelector('[data-slot="queue-stop-divider"]');
+  expect(divider?.contains(resumeButton)).toBe(true);
+  await page.getByRole("button", { name: "Resume", exact: true }).click();
+  expect(onResume).toHaveBeenCalledOnce();
+});
+
+it("keeps queue item positions, height, and scroll offset stable on hover", async () => {
+  setup();
+  state.workflow = {
+    activeRun: { id: "run:active" },
+    canPromoteToSteer: true,
+    queuedRuns: [
+      {
+        run: { id: "run:first", userMessageId: "message:first" },
+        text: "First queued prompt",
+        attachments: [],
+      },
+      {
+        run: { id: "run:second", userMessageId: "message:second" },
+        text: "Second queued prompt",
+        attachments: [],
+      },
+      {
+        run: { id: "run:third", userMessageId: "message:third" },
+        text: "Third queued prompt",
+        attachments: [],
+      },
+    ],
+  };
+  await using screen = await renderUi(
+    <div data-testid="scroller" style={{ height: 320, overflowY: "auto" }}>
+      <div data-testid="above" style={{ height: 220 }}>
+        Above queue
+      </div>
+      <QueuedRunsControl {...baseProps} />
+      <div data-testid="below" style={{ height: 120 }}>
+        Below queue
+      </div>
+    </div>,
+  );
+
+  const scroller = screen.getByTestId("scroller").element();
+  scroller.scrollTop = 40;
+
+  const queueSection = screen.container.querySelector('[data-thread-queue="true"]')!;
+  const items = Array.from(screen.container.querySelectorAll("li"));
+  const above = screen.getByTestId("above").element();
+  const below = screen.getByTestId("below").element();
+
+  const snapshot = () => ({
+    scrollTop: scroller.scrollTop,
+    queueHeight: queueSection.getBoundingClientRect().height,
+    aboveTop: above.getBoundingClientRect().top,
+    belowTop: below.getBoundingClientRect().top,
+    itemTops: items.map((item) => item.getBoundingClientRect().top),
+  });
+
+  const before = snapshot();
+  await page.getByText("Second queued prompt", { exact: true }).hover();
+  const afterHover = snapshot();
+  expect(afterHover).toEqual(before);
+
+  await page.getByText("First queued prompt", { exact: true }).hover();
+  const afterSwitchHover = snapshot();
+  expect(afterSwitchHover).toEqual(before);
 });

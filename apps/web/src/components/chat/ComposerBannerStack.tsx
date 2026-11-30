@@ -16,6 +16,7 @@ export type ComposerBannerGroup = "environment" | "attention";
 export interface ComposerBannerStackItem {
   readonly id: string;
   readonly variant: ComposerBannerVariant;
+  readonly tinted?: boolean;
   readonly group?: ComposerBannerGroup;
   readonly icon: ReactNode;
   readonly title: ReactNode;
@@ -177,6 +178,7 @@ function NoticeCard({
     <ComposerBanner.Root
       role={item.variant === "error" || item.variant === "warning" ? "alert" : undefined}
       variant={item.variant}
+      tinted={item.tinted === true}
       detached={detached}
       density="comfortable"
       data-chat-composer-collapsed-controls="true"

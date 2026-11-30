@@ -7,10 +7,12 @@ import {
 } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 import {
+  areModelSelectionsVisiblyEqual,
   resolveComposerContextImplication,
   resolveHandoffEndpoints,
   resolveModelSwitchChange,
   resolvePendingHandoff,
+  resolvePrecedingRunModelSelection,
   resolveQueuedRunSelectionDiffs,
   type HandoffTimelineRun,
 } from "./handoff.ts";
@@ -513,6 +515,53 @@ describe("queued run selection diffs", () => {
       from: { instanceId: from, model: "gpt-5.4" },
       to: { instanceId: to, model: "claude-opus-4-6" },
     });
+
+    // Preceding model selection resolves queue tail normally, or the item immediately above an edited run.
+    expect(resolvePrecedingRunModelSelection(projection)).toEqual({
+      instanceId: from,
+      model: "gpt-5.4",
+    });
+    expect(resolvePrecedingRunModelSelection(projection, { editingRunId: q2Id })).toEqual({
+      instanceId: to,
+      model: "claude-opus-4-6",
+    });
+    expect(resolvePrecedingRunModelSelection(projection, { editingRunId: q1Id })).toEqual({
+      instanceId: from,
+      model: "gpt-5.4",
+    });
+    expect(resolvePrecedingRunModelSelection({ ...projection, visibleTurnItems: [] })).toBeNull();
+  });
+
+  it("treats omitted default model options as visibly equal to explicit defaults", () => {
+    expect(
+      areModelSelectionsVisiblyEqual(
+        { instanceId: codex, model: "gpt-5.4" },
+        {
+          instanceId: codex,
+          model: "gpt-5.4",
+          options: [{ id: "reasoningEffort", value: "medium" }],
+        },
+        providers,
+      ),
+    ).toBe(true);
+    expect(
+      areModelSelectionsVisiblyEqual(
+        { instanceId: codex, model: "gpt-5.4" },
+        {
+          instanceId: codex,
+          model: "gpt-5.4",
+          options: [{ id: "reasoningEffort", value: "high" }],
+        },
+        providers,
+      ),
+    ).toBe(false);
+    expect(
+      areModelSelectionsVisiblyEqual(
+        { instanceId: codex, model: "gpt-5.4" },
+        { instanceId: claude, model: "claude-opus-4-6" },
+        providers,
+      ),
+    ).toBe(false);
   });
 });
 

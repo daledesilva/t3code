@@ -29,11 +29,26 @@ export type TimelineMinimapRun = Pick<
 > &
   Partial<Pick<OrchestrationV2Run, "userMessageId" | "usageLimitsBefore" | "usageLimitsAfter">>;
 
+const USAGE_LIMITS_SUPPORTED_DRIVERS = new Set<string>([
+  "codex",
+  "claudeAgent",
+  "cursor",
+  "grok",
+  "opencode",
+  "muse",
+]);
+
+export interface TimelineMinimapUsageUnavailable {
+  readonly kind: "unsupported" | "probeFailed" | "notRecorded";
+  readonly message?: string | undefined;
+}
+
 export interface TimelineMinimapUsage {
   readonly driver: ServerProvider["driver"];
   readonly providerLabel: string;
   readonly accentColor?: string | undefined;
   readonly windows: ReadonlyArray<RunUsageLimitWindowDelta>;
+  readonly unavailable?: TimelineMinimapUsageUnavailable | undefined;
 }
 
 export interface TimelineMinimapItem {
@@ -69,23 +84,48 @@ export function deriveTimelineMinimapItems(
 
     const run = runByUserMessageId.get(row.message.id);
     let usage: TimelineMinimapUsage | undefined;
-    if (run?.usageLimitsAfter) {
+    if (run) {
       const provider = providerByInstanceId.get(run.providerInstanceId);
       const driver = provider?.driver ?? ProviderDriverKind.make(String(run.providerInstanceId));
-      const windows = resolveRunUsageLimitWindows({
-        driver,
-        model: run.modelSelection.model,
-        before: run.usageLimitsBefore,
-        after: run.usageLimitsAfter,
-      });
+      const providerLabel =
+        provider?.displayName?.trim() || PROVIDER_DISPLAY_NAMES[driver] || String(driver);
+      const windows = run.usageLimitsAfter
+        ? resolveRunUsageLimitWindows({
+            driver,
+            model: run.modelSelection.model,
+            before: run.usageLimitsBefore,
+            after: run.usageLimitsAfter,
+          })
+        : [];
       if (windows.length > 0) {
-        const providerLabel =
-          provider?.displayName?.trim() || PROVIDER_DISPLAY_NAMES[driver] || String(driver);
         usage = {
           driver,
           providerLabel,
           accentColor: provider?.accentColor,
           windows,
+        };
+      } else {
+        const providerUnavailable = provider?.usageLimits?.unavailable;
+        const unavailable: TimelineMinimapUsageUnavailable =
+          providerUnavailable?.reason === "unsupported"
+            ? {
+                kind: "unsupported",
+                ...(providerUnavailable.message ? { message: providerUnavailable.message } : {}),
+              }
+            : providerUnavailable?.reason === "probeFailed"
+              ? {
+                  kind: "probeFailed",
+                  ...(providerUnavailable.message ? { message: providerUnavailable.message } : {}),
+                }
+              : provider?.usageLimits === undefined && !USAGE_LIMITS_SUPPORTED_DRIVERS.has(driver)
+                ? { kind: "unsupported" }
+                : { kind: "notRecorded" };
+        usage = {
+          driver,
+          providerLabel,
+          accentColor: provider?.accentColor,
+          windows: [],
+          unavailable,
         };
       }
     }

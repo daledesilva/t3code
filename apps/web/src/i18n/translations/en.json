@@ -13057,5 +13057,8 @@
   "5807c08e225c6b3d": "Download",
   "0d50b5bfe7151ece": "Could not download file",
   "eb1fd384ad5919dd": "Internal note",
-  "b45f0b467e9406d0": "Reply to customer"
+  "b45f0b467e9406d0": "Reply to customer",
+  "2813b987af62f192": "{provider} doesn't expose usage limits.",
+  "68860b50a0fd5466": "{provider} didn't return usage limits for this turn.",
+  "6744762e35ffe33a": "Usage limits weren't recorded for this turn."
 }

@@ -13063,5 +13063,8 @@
   "5807c08e225c6b3d": "下载",
   "0d50b5bfe7151ece": "无法下载文件",
   "eb1fd384ad5919dd": "内部备注",
-  "b45f0b467e9406d0": "回复客户"
+  "b45f0b467e9406d0": "回复客户",
+  "2813b987af62f192": "{provider} doesn't expose usage limits.",
+  "68860b50a0fd5466": "{provider} didn't return usage limits for this turn.",
+  "6744762e35ffe33a": "Usage limits weren't recorded for this turn."
 }

@@ -288,7 +288,9 @@ export function TimelineMinimap({
                       {activeItem.assistantText}
                     </span>
                   ) : null}
-                  {activeItem.usage && activeItem.usage.windows.length > 0 ? (
+                  {activeItem.usage &&
+                  (activeItem.usage.windows.length > 0 ||
+                    activeItem.usage.unavailable !== undefined) ? (
                     <TimelineMinimapUsageBars usage={activeItem.usage} />
                   ) : null}
                 </span>
@@ -310,7 +312,42 @@ export function TimelineMinimap({
 }
 
 function TimelineMinimapUsageBars({ usage }: { readonly usage: TimelineMinimapUsage }) {
+  const gt = useGT();
   const color = normalizeProviderAccentColor(usage.accentColor) ?? barColor(usage.driver);
+  if (usage.windows.length === 0 && usage.unavailable) {
+    const reason =
+      usage.unavailable.kind === "unsupported"
+        ? (usage.unavailable.message ??
+          gt("{provider} doesn't expose usage limits.", { provider: usage.providerLabel }))
+        : usage.unavailable.kind === "probeFailed"
+          ? (usage.unavailable.message ??
+            gt("{provider} didn't return usage limits for this turn.", {
+              provider: usage.providerLabel,
+            }))
+          : gt("Usage limits weren't recorded for this turn.");
+    return (
+      <span
+        className="mt-2.5 flex flex-col gap-1 border-t border-border/60 pt-2.5"
+        data-testid="timeline-minimap-usage"
+      >
+        <span className="flex items-center justify-between gap-2 text-2xs font-medium text-muted-foreground">
+          <span className="flex min-w-0 items-center gap-1.5">
+            <ProviderInstanceIcon
+              driverKind={usage.driver}
+              displayName={usage.providerLabel}
+              accentColor={usage.accentColor}
+              indicatorBackground="var(--popover)"
+              className="size-3.5"
+              iconClassName="size-3 text-foreground/80"
+            />
+            <span className="truncate">{usage.providerLabel}</span>
+          </span>
+          <span className="shrink-0 font-normal text-muted-foreground">{gt("Unknown")}</span>
+        </span>
+        <span className="text-2xs leading-snug text-muted-foreground/85">{reason}</span>
+      </span>
+    );
+  }
   return (
     <span
       className="mt-2.5 flex flex-col gap-2 border-t border-border/60 pt-2.5"

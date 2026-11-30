@@ -13049,5 +13049,8 @@
   "5807c08e225c6b3d": "Herunterladen",
   "0d50b5bfe7151ece": "Datei konnte nicht heruntergeladen werden",
   "eb1fd384ad5919dd": "Interne Notiz",
-  "b45f0b467e9406d0": "Dem Kunden antworten"
+  "b45f0b467e9406d0": "Dem Kunden antworten",
+  "2813b987af62f192": "{provider} doesn't expose usage limits.",
+  "68860b50a0fd5466": "{provider} didn't return usage limits for this turn.",
+  "6744762e35ffe33a": "Usage limits weren't recorded for this turn."
 }

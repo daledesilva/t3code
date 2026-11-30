@@ -12982,5 +12982,8 @@
   "5807c08e225c6b3d": "다운로드",
   "0d50b5bfe7151ece": "파일을 다운로드할 수 없습니다",
   "eb1fd384ad5919dd": "내부 메모",
-  "b45f0b467e9406d0": "고객에게 답변"
+  "b45f0b467e9406d0": "고객에게 답변",
+  "2813b987af62f192": "{provider} doesn't expose usage limits.",
+  "68860b50a0fd5466": "{provider} didn't return usage limits for this turn.",
+  "6744762e35ffe33a": "Usage limits weren't recorded for this turn."
 }

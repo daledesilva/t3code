@@ -4138,7 +4138,6 @@
   "34b1618e09b3febb": "Editar en el cuadro de mensaje ({shortcut})",
   "4161e906b6c541c5": "Editar en el cuadro de mensaje",
   "649ba70371653c20": "Mostrar menos",
-  "c85985df96e582a2": "{count, plural, one {Mostrar {count} en cola} other {Mostrar los {count} en cola}}",
   "973e99fa86d7f531": "Mensaje en cola {position} de {total}, sin enviar",
   "fd97bb02b958b003": "Automatización",
   "fdd8b3127a343102": "Agente",
@@ -13090,5 +13089,6 @@
   "0d50b5bfe7151ece": "No se pudo descargar el archivo",
   "eb1fd384ad5919dd": "Nota interna",
   "b45f0b467e9406d0": "Responder al cliente",
-  "cf6ae2ef9e364aa3": "Volver a {model}"
+  "cf6ae2ef9e364aa3": "Volver a {model}",
+  "84d8195c50a5fac7": "Reordenar pausa de la cola"
 }

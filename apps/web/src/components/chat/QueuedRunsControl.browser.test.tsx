@@ -338,8 +338,10 @@ it("shows who sent a queued message and folds automation and agent prompts", asy
   };
   const onOpenThread = vi.fn();
   await using _screen = await renderQueue({ onOpenThread });
-  // Four rows collapse the queue.
-  await page.getByRole("button", { name: "Show all 4 queued" }).click();
+  // All queued rows remain visible without collapsing behind a show-all button.
+  await expect
+    .element(page.getByRole("button", { name: "Show all 4 queued" }))
+    .not.toBeInTheDocument();
 
   const automation = page.getByRole("button", { name: /PR dispatcher/ });
   await expect.element(automation).toHaveAttribute("aria-expanded", "false");

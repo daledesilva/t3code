@@ -1127,23 +1127,35 @@ function usageWindowAppliesToModel(
     case "antigravity": {
       const hasArgon = allWindows.some((entry) => entry.id.startsWith("gemini-argon-"));
       const hasCarbon = allWindows.some((entry) => entry.id.startsWith("gemini-carbon-"));
+      const hasOtherGemini = allWindows.some(
+        (entry) =>
+          entry.id.startsWith("gemini-") &&
+          !entry.id.startsWith("gemini-argon-") &&
+          !entry.id.startsWith("gemini-carbon-"),
+      );
+      const hasClaude = allWindows.some(
+        (entry) => entry.id.startsWith("claude-") || entry.id.startsWith("3p-"),
+      );
+      const hasGpt = allWindows.some(
+        (entry) => entry.id.startsWith("gpt-") || entry.id.startsWith("3p-"),
+      );
       if (/^gemini-.*argon/i.test(model) && hasArgon) {
         return window.id.startsWith("gemini-argon-");
       }
       if (/^gemini-.*carbon/i.test(model) && hasCarbon) {
         return window.id.startsWith("gemini-carbon-");
       }
-      if (/^gemini-/i.test(model)) {
+      if (/^gemini-/i.test(model) && hasOtherGemini) {
         return (
           window.id.startsWith("gemini-") &&
           !window.id.startsWith("gemini-argon-") &&
           !window.id.startsWith("gemini-carbon-")
         );
       }
-      if (/^claude-/i.test(model)) {
+      if (/^claude-/i.test(model) && hasClaude) {
         return window.id.startsWith("claude-") || window.id.startsWith("3p-");
       }
-      if (/^gpt-/i.test(model)) {
+      if (/^gpt-/i.test(model) && hasGpt) {
         return window.id.startsWith("gpt-") || window.id.startsWith("3p-");
       }
       return true;
@@ -1183,7 +1195,7 @@ export function formatRunUsageUsedPercent(usedDelta: number): string {
   const cleaned = Number(usedDelta.toPrecision(12));
   if (cleaned >= 1) return String(Math.round(cleaned));
   const decimals = Math.max(1, -Math.floor(Math.log10(cleaned)));
-  if (decimals > 6) return "0";
+  if (decimals > 12) return "0";
   return cleaned.toFixed(decimals).replace(/\.?0+$/, "");
 }
 

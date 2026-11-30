@@ -4145,7 +4145,6 @@
   "d2787c8bf1c437ea": "Eingereihte Nachricht bearbeiten ({shortcut})",
   "47f1726bf106d2c8": "Eingereihte Nachricht bearbeiten",
   "649ba70371653c20": "Weniger anzeigen",
-  "c85985df96e582a2": "{count, plural, one {Alle {count} eingereihten anzeigen} other {Alle {count} eingereihten anzeigen}}",
   "973e99fa86d7f531": "Eingereihte Nachricht {position} von {total}, nicht gesendet",
   "fd97bb02b958b003": "Automatisierung",
   "fdd8b3127a343102": "Agent",
@@ -13094,5 +13093,6 @@
   "0d50b5bfe7151ece": "Datei konnte nicht heruntergeladen werden",
   "eb1fd384ad5919dd": "Interne Notiz",
   "b45f0b467e9406d0": "Dem Kunden antworten",
-  "cf6ae2ef9e364aa3": "Auf {model} zurücksetzen"
+  "cf6ae2ef9e364aa3": "Auf {model} zurücksetzen",
+  "84d8195c50a5fac7": "Warteschlangen-Stopp neu anordnen"
 }

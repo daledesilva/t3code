@@ -4142,7 +4142,6 @@
   "d2787c8bf1c437ea": "Redigera köat meddelande ({shortcut})",
   "47f1726bf106d2c8": "Redigera köat meddelande",
   "649ba70371653c20": "Visa färre",
-  "c85985df96e582a2": "{count, plural, one {Visa alla {count} i kö} other {Visa alla {count} i kö}}",
   "973e99fa86d7f531": "Köat meddelande {position} av {total}, inte skickat",
   "fd97bb02b958b003": "Automatisering",
   "fdd8b3127a343102": "Agent",
@@ -13101,5 +13100,6 @@
   "0d50b5bfe7151ece": "Det gick inte att ladda ned filen",
   "eb1fd384ad5919dd": "Intern anteckning",
   "b45f0b467e9406d0": "Svara kunden",
-  "cf6ae2ef9e364aa3": "Återgå till {model}"
+  "cf6ae2ef9e364aa3": "Återgå till {model}",
+  "84d8195c50a5fac7": "Ändra ordning på köstopp"
 }

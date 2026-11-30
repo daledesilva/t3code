@@ -449,6 +449,7 @@ export interface ChatComposerProps {
   providerCatalogKnown: boolean;
   activeProjectDefaultModelSelection: ModelSelection | null | undefined;
   activeThreadModelSelection: ModelSelection | null | undefined;
+  preservedComposerProviderInstanceId?: ProviderInstanceId | undefined;
   reportedModelSelection?: ModelSelection | null;
   contextImplication?: QueuedRunContextImplication | null | undefined;
   precedingModelSelection?: ModelSelection | null | undefined;
@@ -588,6 +589,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     providerCatalogKnown,
     activeProjectDefaultModelSelection,
     activeThreadModelSelection,
+    preservedComposerProviderInstanceId,
     reportedModelSelection,
     activeProjectId,
     projectName,
@@ -1006,6 +1008,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     promptInjectionState: getComposerPromptInjectionState(prompt),
     threadStarted: threadHasStarted(activeThread),
     candidateInstanceIds: [
+      preservedComposerProviderInstanceId,
       activeThread?.runtime?.providerInstanceId,
       activeThreadModelSelection?.instanceId,
       activeProjectDefaultModelSelection?.instanceId,

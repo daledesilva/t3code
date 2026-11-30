@@ -4142,7 +4142,6 @@
   "d2787c8bf1c437ea": "Modifier le message en file d’attente ({shortcut})",
   "47f1726bf106d2c8": "Modifier le message en file d’attente",
   "649ba70371653c20": "Afficher moins",
-  "c85985df96e582a2": "{count, plural, one {Afficher le message en file d’attente} other {Afficher les {count} messages en file d’attente}}",
   "973e99fa86d7f531": "Message en file d’attente {position} sur {total}, non envoyé",
   "fd97bb02b958b003": "Automatisation",
   "fdd8b3127a343102": "Agent",
@@ -13094,5 +13093,6 @@
   "0d50b5bfe7151ece": "Impossible de télécharger le fichier",
   "eb1fd384ad5919dd": "Note interne",
   "b45f0b467e9406d0": "Répondre au client",
-  "cf6ae2ef9e364aa3": "Revenir à {model}"
+  "cf6ae2ef9e364aa3": "Revenir à {model}",
+  "84d8195c50a5fac7": "Réorganiser l'arrêt de la file"
 }

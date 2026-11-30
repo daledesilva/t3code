@@ -362,6 +362,11 @@ import {
   shouldShowThreadErrorBanner,
 } from "./chat/ThreadErrorBanner";
 import { QueuedRunsControl, type QueuedRunsControlHandle } from "./chat/QueuedRunsControl";
+import {
+  advanceComposerQueueModelGuard,
+  composerQueueModelGuardStatesEqual,
+  type ComposerQueueModelGuardState,
+} from "./chat/queuedRunsControl.logic";
 import { useThreadLinkedPullRequest } from "./pullRequest/useThreadLinkedPullRequest";
 import { useProactivePanels } from "../hooks/useProactivePanels";
 import { useIncrementalTimelineEntries } from "../hooks/useIncrementalTimelineEntries";
@@ -662,6 +667,15 @@ export default function ChatView(props: ChatViewProps) {
   );
   const composerSelectedModelSelection = useComposerDraftStore((store) => {
     const draft = store.getComposerDraft(composerDraftTarget);
+    return draft?.activeProvider
+      ? (draft.modelSelectionByProvider[draft.activeProvider] ?? null)
+      : null;
+  });
+  const threadComposerModelSelectionExplicit = useComposerDraftStore(
+    (store) => store.getComposerDraft(routeThreadRef)?.modelSelectionExplicit === true,
+  );
+  const threadComposerSelectedModelSelection = useComposerDraftStore((store) => {
+    const draft = store.getComposerDraft(routeThreadRef);
     return draft?.activeProvider
       ? (draft.modelSelectionByProvider[draft.activeProvider] ?? null)
       : null;
@@ -1378,6 +1392,45 @@ export default function ChatView(props: ChatViewProps) {
       : providersByEnvironment.get(providerEnvironmentId)) ?? EMPTY_PROVIDERS,
     gitCwd,
   );
+  const [composerQueueModelGuard, setComposerQueueModelGuard] =
+    useState<ComposerQueueModelGuardState>({
+      threadKey: routeThreadKey,
+      queuedRunIds: [],
+      lastComposerModelSelection: null,
+      preservedModelSelection: null,
+    });
+  const serverQueuedRunIds = (queuedWorkflow?.queuedRuns ?? []).map(({ run }) => run.id);
+  const currentActiveRunId = activeRuntime?.activeRunId ?? queuedWorkflow?.activeRun?.id ?? null;
+  const nextComposerQueueModelGuard = isServerThread
+    ? advanceComposerQueueModelGuard(composerQueueModelGuard, {
+        threadKey: routeThreadKey,
+        activeRunId: currentActiveRunId,
+        queuedRunIds: serverQueuedRunIds,
+        composerModelSelectionExplicit: threadComposerModelSelectionExplicit,
+        composerDraftModelSelection: threadComposerSelectedModelSelection,
+        threadModelSelection: activeThread?.modelSelection ?? null,
+      })
+    : composerQueueModelGuard;
+  if (!composerQueueModelGuardStatesEqual(composerQueueModelGuard, nextComposerQueueModelGuard)) {
+    setComposerQueueModelGuard(nextComposerQueueModelGuard);
+  }
+  const preservedQueueModelSelection =
+    isServerThread && !queuedRunEdit.isEditing
+      ? nextComposerQueueModelGuard.preservedModelSelection
+      : null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pins the composer's previous model into the draft store when a queued run takes over thread.modelSelection
+  useLayoutEffect(() => {
+    if (!isServerThread || nextComposerQueueModelGuard.preservedModelSelection === null) return;
+    useComposerDraftStore
+      .getState()
+      .setModelSelection(routeThreadRef, nextComposerQueueModelGuard.preservedModelSelection, {
+        explicit: true,
+        replaceOptions: true,
+      });
+  }, [isServerThread, nextComposerQueueModelGuard.preservedModelSelection, routeThreadRef]);
+  const effectiveComposerThreadModelSelection =
+    preservedQueueModelSelection ?? activeThread?.modelSelection;
+
   const composerModelSelectionApplies = draftModelSelectionApplies(
     { modelSelectionExplicit: composerModelSelectionExplicit },
     threadHasStarted(activeThread),
@@ -1455,11 +1508,12 @@ export default function ChatView(props: ChatViewProps) {
     settings,
     activeProject?.id ?? null,
   );
-  const activeThreadModelInstanceId = activeThread?.modelSelection.instanceId;
+  const activeThreadModelInstanceId = effectiveComposerThreadModelSelection?.instanceId;
   const { selectedProviderEntry, requestedDriverKind } = resolveComposerProviderSelection({
     entries: providerInstanceEntries,
     candidateInstanceIds: [
       selectedProviderByThreadId,
+      preservedQueueModelSelection?.instanceId,
       activeRuntime?.providerInstanceId,
       activeThreadModelInstanceId,
       activeProjectDefaultModelSelection?.instanceId,
@@ -1473,7 +1527,7 @@ export default function ChatView(props: ChatViewProps) {
   const activeUsageModel =
     [
       composerModelSelectionApplies ? composerSelectedModelSelection : null,
-      activeThread?.modelSelection,
+      effectiveComposerThreadModelSelection,
     ].find((selection) => selection?.instanceId === activeProviderInstanceId)?.model ?? null;
   const conversationProviderStatus =
     providerStatuses.find((status) => status.instanceId === activeRuntime?.providerInstanceId) ??
@@ -4020,7 +4074,10 @@ export default function ChatView(props: ChatViewProps) {
                                 activeProjectDefaultModelSelection={
                                   activeProjectDefaultModelSelection
                                 }
-                                activeThreadModelSelection={activeThread?.modelSelection}
+                                activeThreadModelSelection={effectiveComposerThreadModelSelection}
+                                preservedComposerProviderInstanceId={
+                                  preservedQueueModelSelection?.instanceId
+                                }
                                 activeProjectId={activeProject?.id ?? null}
                                 projectName={activeProject?.title}
                                 compactThreadUnavailable={compactThreadUnavailable}

@@ -89,7 +89,6 @@ import { Button, InlineButton } from "../ui/button";
 import { toastManager } from "../ui/toast";
 import { m } from "../../i18n/messages";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { ContextImplicationInfo, resolveSelectionDisplay } from "./ContextImplicationInfo";
 import { AssistantCitationChip } from "./AssistantCitationChip";
@@ -609,30 +608,32 @@ export function QueuedRunsControl({
                   </SharedTooltipTrigger>
                 );
               const mergeControl = canMergeWithNext ? (
-                <Tooltip>
-                  <TooltipTrigger render={<span className="flex shrink-0" />}>
-                    <Button
-                      size="xs"
-                      variant="ghost-muted"
-                      disabled={
-                        busyRunId !== null ||
-                        props.editingRunId === item.runId ||
-                        props.editingRunId === nextItem.runId
+                <SharedTooltipTrigger
+                  render={<span className="flex shrink-0" />}
+                  label={
+                    <>
+                      <T>Merge with next queued message</T>
+                    </>
+                  }
+                >
+                  <Button
+                    size="xs"
+                    variant="ghost-muted"
+                    disabled={
+                      busyRunId !== null ||
+                      props.editingRunId === item.runId ||
+                      props.editingRunId === nextItem.runId
+                    }
+                    onClick={() => {
+                      if (item.runId !== null && nextItem.runId !== null) {
+                        void mergeQueuedMessages(item.runId, nextItem.runId);
                       }
-                      onClick={() => {
-                        if (item.runId !== null && nextItem.runId !== null) {
-                          void mergeQueuedMessages(item.runId, nextItem.runId);
-                        }
-                      }}
-                    >
-                      <MergeQueuedMessagesIcon />
-                      <T>Merge</T>
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipPopup>
-                    <T>Merge with next queued message</T>
-                  </TooltipPopup>
-                </Tooltip>
+                    }}
+                  >
+                    <MergeQueuedMessagesIcon />
+                    <T>Merge</T>
+                  </Button>
+                </SharedTooltipTrigger>
               ) : null;
               const canStopAfter =
                 nextItem !== undefined &&
@@ -640,26 +641,28 @@ export function QueuedRunsControl({
                 nextItem.runId !== null &&
                 !nextItem.stopsBefore;
               const stopAfterControl = canStopAfter ? (
-                <Tooltip>
-                  <TooltipTrigger render={<span className="flex shrink-0" />}>
-                    <Button
-                      size="xs"
-                      variant="ghost-muted"
-                      disabled={busyRunId !== null}
-                      onClick={() => {
-                        if (nextItem.runId !== null) {
-                          void setStopBeforeQueuedRun(nextItem.runId, true);
-                        }
-                      }}
-                    >
-                      <CircleStopIcon className="text-destructive" />
-                      <T>Stop After</T>
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipPopup>
-                    <T>Stop the queue after this message</T>
-                  </TooltipPopup>
-                </Tooltip>
+                <SharedTooltipTrigger
+                  render={<span className="flex shrink-0" />}
+                  label={
+                    <>
+                      <T>Stop the queue after this message</T>
+                    </>
+                  }
+                >
+                  <Button
+                    size="xs"
+                    variant="ghost-muted"
+                    disabled={busyRunId !== null}
+                    onClick={() => {
+                      if (nextItem.runId !== null) {
+                        void setStopBeforeQueuedRun(nextItem.runId, true);
+                      }
+                    }}
+                  >
+                    <CircleStopIcon className="text-destructive" />
+                    <T>Stop After</T>
+                  </Button>
+                </SharedTooltipTrigger>
               ) : null;
               return (
                 <SortableQueuedMessageItem
@@ -844,24 +847,24 @@ function SortableQueueStopDivider(props: {
       />
       {!sortableDisabled ? (
         <div className="absolute start-full top-1/2 ms-1.5 -translate-y-1/2 pb-2.5">
-          <Tooltip>
-            <TooltipTrigger
-              render={<span className="flex size-6 cursor-grab active:cursor-grabbing" />}
+          <SharedTooltipTrigger
+            render={<span className="flex size-6 cursor-grab active:cursor-grabbing" />}
+            label={
+              <>
+                <T>Drag to reorder</T>
+              </>
+            }
+          >
+            <button
+              type="button"
+              aria-label={gt("Reorder queue stop")}
+              className="flex size-6 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground active:cursor-grabbing"
+              {...attributes}
+              {...listeners}
             >
-              <button
-                type="button"
-                aria-label={gt("Reorder queue stop")}
-                className="flex size-6 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground active:cursor-grabbing"
-                {...attributes}
-                {...listeners}
-              >
-                <QueueDragGrip />
-              </button>
-            </TooltipTrigger>
-            <TooltipPopup>
-              <T>Drag to reorder</T>
-            </TooltipPopup>
-          </Tooltip>
+              <QueueDragGrip />
+            </button>
+          </SharedTooltipTrigger>
         </div>
       ) : null}
     </li>
@@ -1090,22 +1093,20 @@ function QueuedMessage(props: {
                 {props.previewText || props.onEdit ? (
                   <QueuedMessageText text={props.previewText}>
                     {props.onEdit ? (
-                      <Tooltip>
-                        <TooltipTrigger
-                          render={
-                            <span className="ms-3 inline-block translate-y-px align-baseline leading-none text-muted-foreground" />
-                          }
-                        >
-                          <PencilIcon
-                            aria-hidden
-                            className="block size-3.5"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth={1.75}
-                          />
-                        </TooltipTrigger>
-                        <TooltipPopup>{props.editLabel}</TooltipPopup>
-                      </Tooltip>
+                      <SharedTooltipTrigger
+                        render={
+                          <span className="ms-3 inline-block translate-y-px align-baseline leading-none text-muted-foreground" />
+                        }
+                        label={props.editLabel}
+                      >
+                        <PencilIcon
+                          aria-hidden
+                          className="block size-3.5"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth={1.75}
+                        />
+                      </SharedTooltipTrigger>
                     ) : null}
                   </QueuedMessageText>
                 ) : null}
@@ -1145,24 +1146,24 @@ function QueuedMessage(props: {
           </div>
           {props.reorder ? (
             <div className="absolute start-full top-1/2 ms-1.5 -translate-y-1/2">
-              <Tooltip>
-                <TooltipTrigger
-                  render={<span className="flex size-6 cursor-grab active:cursor-grabbing" />}
+              <SharedTooltipTrigger
+                render={<span className="flex size-6 cursor-grab active:cursor-grabbing" />}
+                label={
+                  <>
+                    <T>Drag to reorder</T>
+                  </>
+                }
+              >
+                <button
+                  type="button"
+                  aria-label={gt("Reorder queued message")}
+                  className="flex size-6 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground active:cursor-grabbing"
+                  {...props.reorder.attributes}
+                  {...props.reorder.listeners}
                 >
-                  <button
-                    type="button"
-                    aria-label={gt("Reorder queued message")}
-                    className="flex size-6 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground active:cursor-grabbing"
-                    {...props.reorder.attributes}
-                    {...props.reorder.listeners}
-                  >
-                    <QueueDragGrip />
-                  </button>
-                </TooltipTrigger>
-                <TooltipPopup>
-                  <T>Drag to reorder</T>
-                </TooltipPopup>
-              </Tooltip>
+                  <QueueDragGrip />
+                </button>
+              </SharedTooltipTrigger>
             </div>
           ) : null}
         </div>
@@ -1303,36 +1304,34 @@ function QueuedSelectionDiffBadge(props: {
   return (
     <div data-slot="queued-selection-diff" className="flex max-w-full flex-wrap items-center gap-1">
       {hasSelectionBadge ? (
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <span
-                data-slot="queued-model-badge"
-                aria-label={fullTooltip}
-                className={cn(
-                  "inline-flex min-w-0 max-w-full items-center gap-1 rounded-full border border-border/70 bg-muted/50 py-0.5 text-2xs font-medium leading-none text-foreground/80",
-                  badgeText ? "px-1.5" : "px-1",
-                )}
-              />
-            }
-          >
-            {props.diff.providerChanged ? (
-              <ProviderInstanceIcon
-                driverKind={driverKind}
-                displayName={target.providerLabel}
-                accentColor={target.entry?.accentColor}
-                acpRegistryAgentId={target.entry?.acpRegistryAgentId}
-                acpRegistryIconUrl={target.entry?.acpRegistryIconUrl}
-                showBadge={target.showInstanceBadge}
-                size="compact"
-                iconClassName="size-3"
-                indicatorBackground="var(--muted)"
-              />
-            ) : null}
-            {badgeText ? <span className="truncate">{badgeText}</span> : null}
-          </TooltipTrigger>
-          <TooltipPopup>{fullTooltip}</TooltipPopup>
-        </Tooltip>
+        <SharedTooltipTrigger
+          render={
+            <span
+              data-slot="queued-model-badge"
+              aria-label={fullTooltip}
+              className={cn(
+                "inline-flex min-w-0 max-w-full items-center gap-1 rounded-full border border-border/70 bg-muted/50 py-0.5 text-2xs font-medium leading-none text-foreground/80",
+                badgeText ? "px-1.5" : "px-1",
+              )}
+            />
+          }
+          label={fullTooltip}
+        >
+          {props.diff.providerChanged ? (
+            <ProviderInstanceIcon
+              driverKind={driverKind}
+              displayName={target.providerLabel}
+              accentColor={target.entry?.accentColor}
+              acpRegistryAgentId={target.entry?.acpRegistryAgentId}
+              acpRegistryIconUrl={target.entry?.acpRegistryIconUrl}
+              showBadge={target.showInstanceBadge}
+              size="compact"
+              iconClassName="size-3"
+              indicatorBackground="var(--muted)"
+            />
+          ) : null}
+          {badgeText ? <span className="truncate">{badgeText}</span> : null}
+        </SharedTooltipTrigger>
       ) : null}
       {props.diff.contextImplication !== null ? (
         <ContextImplicationInfo

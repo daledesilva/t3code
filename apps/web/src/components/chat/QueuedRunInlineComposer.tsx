@@ -95,6 +95,8 @@ export interface QueuedRunInlineEditorContext {
   readonly onCancelEdit: () => void;
   readonly onRemoveAttachment: (attachmentId: string) => void;
   readonly onRestoreAttachment?: ((attachment: ContractChatAttachment) => void) | undefined;
+  readonly canMoveEditToStash?: boolean | undefined;
+  readonly onMoveEditToStash?: (() => void) | undefined;
   readonly onSaveEdit: (
     content: QueuedRunEditContent,
     setThreadError: (threadId: ThreadId, error: string | null) => void,
@@ -156,6 +158,8 @@ export function QueuedRunInlineComposer(props: {
     onCancelEdit,
     onRemoveAttachment,
     onRestoreAttachment,
+    canMoveEditToStash,
+    onMoveEditToStash,
     onSaveEdit,
     routeThreadRef,
     activeThread,
@@ -441,6 +445,8 @@ export function QueuedRunInlineComposer(props: {
               onCancelQueuedEdit={onCancelEdit}
               onRemoveEditingQueuedAttachment={onRemoveAttachment}
               onRestoreEditingQueuedAttachment={onRestoreAttachment}
+              canMoveEditingQueuedMessageToStash={canMoveEditToStash}
+              onMoveEditingQueuedMessageToStash={onMoveEditToStash}
             />
           </div>
         </ComposerSurface.Host>

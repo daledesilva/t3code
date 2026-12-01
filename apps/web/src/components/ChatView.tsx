@@ -3403,6 +3403,8 @@ export default function ChatView(props: ChatViewProps) {
             onCancelEdit: queuedRunEdit.cancelEdit,
             onRemoveAttachment: queuedRunEdit.removeEditingAttachment,
             onRestoreAttachment: queuedRunEdit.restoreEditingAttachment,
+            canMoveEditToStash: queuedRunEdit.canMoveEditToStash,
+            onMoveEditToStash: queuedRunEdit.removeEditedRun,
             onSaveEdit: queuedRunEdit.saveEdit,
             routeThreadRef,
             activeThread,

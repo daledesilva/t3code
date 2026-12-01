@@ -317,7 +317,12 @@ export function QueuedRunsControl({
   useImperativeHandle(ref, () => ({
     steerNext(repeat) {
       const next = queued[0];
-      if (!next || !canSendRun(next.run.freshContext === true)) return false;
+      if (
+        !next ||
+        next.run.id === props.editingRunId ||
+        !canSendRun(next.run.freshContext === true)
+      )
+        return false;
       // Keep the chord while Stop settles, or the composer takes it as a line break.
       if (!canSendRun(next.run.freshContext === true, next.stopBlocksPromotion)) return true;
       if (!repeat && busyRunId === null) void sendQueuedMessage(next.run.id);

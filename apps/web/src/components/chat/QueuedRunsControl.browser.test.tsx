@@ -1118,3 +1118,45 @@ it("keeps the send shortcut from the composer while Stop blocks the queued messa
   expect(handleRef.current?.steerNext(false)).toBe(true);
   expect(state.commandCalls).toBe(0);
 });
+
+it("steers the next queued message as-is without modifying its model settings, and skips if being edited inline", async () => {
+  setup();
+  const { ProviderInstanceId, RunId } = await import("@t3tools/contracts");
+  const queuedRunId = RunId.make("run:queued-custom-model");
+  state.workflow = {
+    activeRun: { id: "run:active" },
+    canPromoteToSteer: true,
+    queuedRuns: [
+      {
+        run: {
+          id: queuedRunId,
+          userMessageId: "message:queued-custom-model",
+          modelSelection: {
+            instanceId: ProviderInstanceId.make("claudeAgent"),
+            model: "claude-opus-4-6",
+          },
+        },
+        text: "Steer me as-is",
+        attachments: [],
+      },
+    ],
+  };
+  const handleRef = { current: null as QueuedRunsControlHandle | null };
+  await using screen = await renderUi(
+    <QueuedRunsControl {...baseProps} editingRunId={queuedRunId} ref={handleRef} />,
+  );
+  // While that first queued message is open in the inline editor, steerNext does not promote it.
+  expect(handleRef.current?.steerNext(false)).toBe(false);
+  expect(state.commands).not.toHaveBeenCalled();
+
+  await screen.rerender(<QueuedRunsControl {...baseProps} editingRunId={null} ref={handleRef} />);
+  expect(handleRef.current?.steerNext(false)).toBe(true);
+  expect(state.commands).toHaveBeenCalledExactlyOnceWith({
+    environmentId: "environment:test",
+    input: {
+      threadId: "thread:test",
+      queuedRunId,
+      targetRunId: "run:active",
+    },
+  });
+});

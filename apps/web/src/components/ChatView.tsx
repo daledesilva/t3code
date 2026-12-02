@@ -3430,9 +3430,10 @@ export default function ChatView(props: ChatViewProps) {
     (candidate) => candidate.environmentId === environmentId,
   );
   const activeStartAfterThreadId = activeThread?.startAfterThreadId ?? null;
-  // A thread waiting on a prior thread shows its queued message once, in the timeline footer.
-  const waitingQueuedMessageIds =
-    serverProjection !== null && activeStartAfterThreadId !== null
+  // A queued message shows once, in the queue. A follow-on thread's first message already has a
+  // turn item, which would otherwise reappear as sent once the thread is unqueued and paused.
+  const queuedRunMessageIds =
+    serverProjection !== null
       ? new Set(getUserQueuedThreadRuns(serverProjection).map((run) => run.userMessageId))
       : undefined;
   const { beforeQueue: followOnBeforeQueue, afterQueue: followOnAfterQueue } =
@@ -3995,7 +3996,7 @@ export default function ChatView(props: ChatViewProps) {
                   {...(onOpenWorktreeSetupTerminal ? { onOpenWorktreeSetupTerminal } : {})}
                   isPreparingWorktree={isPreparingWorktree}
                   footer={timelineFooter}
-                  hiddenMessageIds={waitingQueuedMessageIds}
+                  hiddenMessageIds={queuedRunMessageIds}
                   listRef={legendListRef}
                   runs={serverProjection?.runs ?? []}
                   latestRun={activeActivityRun}

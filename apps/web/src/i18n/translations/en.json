@@ -723,7 +723,6 @@
   "0e7bc29c7ba8e55d": "Select a pull request first",
   "0e7c0560ff9ac6b8": "I/O reads",
   "0e83c3bf28f8958e": "Commands",
-  "0e89843f481f0b18": "Stop the queue after this message",
   "0e8b39933f68ff59": "Remove key",
   "0e8e6c1fcc13f183": "This slide could not be drawn.",
   "0e8eab930d79d8b4": "Waiting",
@@ -11304,7 +11303,6 @@
   "d8749fb92ea75365": "Approving…",
   "d87e1ac843ebe37f": "Could not unlink the environment from cloud: {detail}",
   "d887bea446534de5": "No project in this environment can read {host}/{repository}.",
-  "d8904bba2b1b6168": "Stop After",
   "d8920974da61146d": "{count, plural, one {Searched threads {count} time} other {Searched threads {count} times}}",
   "d893bfc1ccb552be": "Failed to revoke other clients.",
   "d894f6cb29f7a3ea": "Back",
@@ -13338,5 +13336,7 @@
   "fff2176c30964955": "detected",
   "fff9316cf5e449b4": "File an issue",
   "fff9b7f838279ee3": "No reset credit left.",
-  "fffd51054a4240ab": "{status, select, inProgress {Reading a review guide} completed {Read a review guide} failed {Failed to read a review guide} declined {Declined to read a review guide} stopped {Stopped reading a review guide} other {Reading a review guide}}"
+  "fffd51054a4240ab": "{status, select, inProgress {Reading a review guide} completed {Read a review guide} failed {Failed to read a review guide} declined {Declined to read a review guide} stopped {Stopped reading a review guide} other {Reading a review guide}}",
+  "7668a232243dd4f9": "Stop the queue before this message",
+  "fd6dff86c8b42044": "Stop here"
 }

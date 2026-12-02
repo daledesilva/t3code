@@ -723,7 +723,6 @@
   "0e7bc29c7ba8e55d": "Välj en pull request först",
   "0e7c0560ff9ac6b8": "I/O-läsningar",
   "0e83c3bf28f8958e": "Kommandon",
-  "0e89843f481f0b18": "Stoppa kön efter detta meddelande",
   "0e8b39933f68ff59": "Ta bort nyckel",
   "0e8e6c1fcc13f183": "Bilden kunde inte ritas.",
   "0e8eab930d79d8b4": "Väntar",
@@ -11301,7 +11300,6 @@
   "d8749fb92ea75365": "Godkänner…",
   "d87e1ac843ebe37f": "Kunde inte ta bort miljöns länk till molnet: {detail}",
   "d887bea446534de5": "Inget projekt i den här miljön kan läsa {host}/{repository}.",
-  "d8904bba2b1b6168": "Stoppa efter",
   "d8920974da61146d": "{count, plural, one {Sökte i trådar {count} gång} other {Sökte i trådar {count} gånger}}",
   "d893bfc1ccb552be": "Det gick inte att återkalla andra klienter.",
   "d894f6cb29f7a3ea": "Tillbaka",
@@ -13335,5 +13333,7 @@
   "fff2176c30964955": "identifierad",
   "fff9316cf5e449b4": "Skapa ett ärende",
   "fff9b7f838279ee3": "Ingen återställningskredit kvar.",
-  "fffd51054a4240ab": "{status, select, inProgress {Läser en granskningsguide} completed {Läste en granskningsguide} failed {Kunde inte läsa en granskningsguide} declined {Avböjde att läsa en granskningsguide} stopped {Slutade läsa en granskningsguide} other {Läser en granskningsguide}}"
+  "fffd51054a4240ab": "{status, select, inProgress {Läser en granskningsguide} completed {Läste en granskningsguide} failed {Kunde inte läsa en granskningsguide} declined {Avböjde att läsa en granskningsguide} stopped {Slutade läsa en granskningsguide} other {Läser en granskningsguide}}",
+  "7668a232243dd4f9": "Stop the queue before this message",
+  "fd6dff86c8b42044": "Stop here"
 }

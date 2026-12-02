@@ -724,7 +724,6 @@
   "0e7bc29c7ba8e55d": "请先选择一个 pull request",
   "0e7c0560ff9ac6b8": "I/O 读取",
   "0e83c3bf28f8958e": "命令",
-  "0e89843f481f0b18": "在此消息后停止队列",
   "0e8b39933f68ff59": "移除密钥",
   "0e8e6c1fcc13f183": "无法绘制此幻灯片。",
   "0e8eab930d79d8b4": "等待中",
@@ -11306,7 +11305,6 @@
   "d8749fb92ea75365": "正在批准…",
   "d87e1ac843ebe37f": "无法取消环境与云端的关联：{detail}",
   "d887bea446534de5": "此环境中没有项目能读取 {host}/{repository}。",
-  "d8904bba2b1b6168": "在此之后停止",
   "d8920974da61146d": "{count, plural, other {已搜索会话 {count} 次}}",
   "d893bfc1ccb552be": "无法撤销其他客户端的访问权限。",
   "d894f6cb29f7a3ea": "返回",
@@ -13341,5 +13339,7 @@
   "fff2176c30964955": "已检测到",
   "fff9316cf5e449b4": "提交 issue",
   "fff9b7f838279ee3": "没有可用的重置额度。",
-  "fffd51054a4240ab": "{status, select, inProgress {正在读取审查导览} completed {已读取审查导览} failed {读取审查导览失败} declined {已拒绝读取审查导览} stopped {已停止读取审查导览} other {正在读取审查导览}}"
+  "fffd51054a4240ab": "{status, select, inProgress {正在读取审查导览} completed {已读取审查导览} failed {读取审查导览失败} declined {已拒绝读取审查导览} stopped {已停止读取审查导览} other {正在读取审查导览}}",
+  "7668a232243dd4f9": "Stop the queue before this message",
+  "fd6dff86c8b42044": "Stop here"
 }

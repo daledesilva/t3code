@@ -723,7 +723,6 @@
   "0e7bc29c7ba8e55d": "Selecione um pull request primeiro",
   "0e7c0560ff9ac6b8": "Leituras de E/S",
   "0e83c3bf28f8958e": "Comandos",
-  "0e89843f481f0b18": "Parar a fila após esta mensagem",
   "0e8b39933f68ff59": "Remover chave",
   "0e8e6c1fcc13f183": "Não foi possível desenhar este slide.",
   "0e8eab930d79d8b4": "Aguardando",
@@ -11293,7 +11292,6 @@
   "d8749fb92ea75365": "Aprovando…",
   "d87e1ac843ebe37f": "Não foi possível desvincular o ambiente da nuvem: {detail}",
   "d887bea446534de5": "Nenhum projeto neste ambiente consegue ler {host}/{repository}.",
-  "d8904bba2b1b6168": "Parar depois",
   "d8920974da61146d": "{count, plural, one {Pesquisou threads {count} vez} other {Pesquisou threads {count} vezes}}",
   "d893bfc1ccb552be": "Falha ao revogar os outros clientes.",
   "d894f6cb29f7a3ea": "Voltar",
@@ -13328,5 +13326,7 @@
   "fff2176c30964955": "detectado",
   "fff9316cf5e449b4": "Abrir uma issue",
   "fff9b7f838279ee3": "Nenhum crédito de redefinição restante.",
-  "fffd51054a4240ab": "{status, select, inProgress {Lendo um guia de revisão} completed {Leu um guia de revisão} failed {Falha ao ler um guia de revisão} declined {Recusou-se a ler um guia de revisão} stopped {Parou de ler um guia de revisão} other {Lendo um guia de revisão}}"
+  "fffd51054a4240ab": "{status, select, inProgress {Lendo um guia de revisão} completed {Leu um guia de revisão} failed {Falha ao ler um guia de revisão} declined {Recusou-se a ler um guia de revisão} stopped {Parou de ler um guia de revisão} other {Lendo um guia de revisão}}",
+  "7668a232243dd4f9": "Stop the queue before this message",
+  "fd6dff86c8b42044": "Stop here"
 }

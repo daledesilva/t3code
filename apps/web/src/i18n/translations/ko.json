@@ -720,7 +720,6 @@
   "0e7bc29c7ba8e55d": "먼저 풀 리퀘스트를 선택하세요",
   "0e7c0560ff9ac6b8": "I/O 읽기",
   "0e83c3bf28f8958e": "명령",
-  "0e89843f481f0b18": "이 메시지 이후에 대기열 중지",
   "0e8b39933f68ff59": "키 제거",
   "0e8e6c1fcc13f183": "이 슬라이드를 표시할 수 없습니다.",
   "0e8eab930d79d8b4": "대기 중",
@@ -11236,7 +11235,6 @@
   "d8749fb92ea75365": "승인하는 중…",
   "d87e1ac843ebe37f": "환경과 클라우드의 연결을 해제할 수 없습니다: {detail}",
   "d887bea446534de5": "이 환경에는 {host}/{repository}을(를) 읽을 수 있는 프로젝트가 없습니다.",
-  "d8904bba2b1b6168": "이후 중지",
   "d8920974da61146d": "{count, plural, other {스레드 {count}회 검색함}}",
   "d893bfc1ccb552be": "다른 클라이언트를 취소하지 못했습니다.",
   "d894f6cb29f7a3ea": "뒤로",
@@ -13259,5 +13257,7 @@
   "fff2176c30964955": "감지됨",
   "fff9316cf5e449b4": "이슈 작성",
   "fff9b7f838279ee3": "남은 초기화 크레딧이 없습니다.",
-  "fffd51054a4240ab": "{status, select, inProgress {검토 가이드 읽기 중} completed {검토 가이드 읽기 완료} failed {검토 가이드 읽기 실패} declined {검토 가이드 읽기 거부됨} stopped {검토 가이드 읽기 중지됨} other {검토 가이드 읽기 중}}"
+  "fffd51054a4240ab": "{status, select, inProgress {검토 가이드 읽기 중} completed {검토 가이드 읽기 완료} failed {검토 가이드 읽기 실패} declined {검토 가이드 읽기 거부됨} stopped {검토 가이드 읽기 중지됨} other {검토 가이드 읽기 중}}",
+  "7668a232243dd4f9": "Stop the queue before this message",
+  "fd6dff86c8b42044": "Stop here"
 }

@@ -65,7 +65,7 @@ function QueueDropSlot({
         data-testid="follow-on-queue-empty-dropzone"
         className="flex items-center justify-center rounded-lg border border-dashed border-border/80 bg-card/50 px-3 py-2.5 text-xs text-muted-foreground transition-colors data-[thread-context-over=true]:border-primary data-[thread-context-over=true]:bg-primary/8 data-[thread-context-over=true]:text-foreground"
       >
-        {label ?? gt("Drop here to complete prior")}
+        {label ?? gt`Drop here to complete prior`}
       </div>
     );
   }
@@ -114,7 +114,7 @@ function SortableQueueItemRow({
       {canReorder ? (
         <button
           type="button"
-          aria-label={gt("Reorder {title}", { title: item.title })}
+          aria-label={gt`Reorder ${{ title: item.title }}`}
           disabled={disabled}
           className={cn(
             "inline-flex shrink-0 items-center text-muted-foreground/60 outline-none",
@@ -153,7 +153,7 @@ function SortableQueueItemRow({
         <Button
           size="micro"
           variant="ghost-muted"
-          aria-label={gt("Remove {title} from the queue", { title: item.title })}
+          aria-label={gt`Remove ${{ title: item.title }} from the queue`}
           onClick={() => onRemove(item.id)}
         >
           <T>Remove</T>
@@ -167,7 +167,7 @@ export function FollowOnWaitingDivider() {
   const gt = useGT();
   return (
     <div className="mb-3" data-testid="follow-on-waiting-divider">
-      <TimelineSystemDivider label={gt("Waiting")} icon={CircleDotDashedIcon} />
+      <TimelineSystemDivider label={gt`Waiting`} icon={CircleDotDashedIcon} />
     </div>
   );
 }
@@ -224,15 +224,15 @@ export function FollowOnQueueSection({
     return null;
   }
 
-  const title = section === "before" ? gt("Wait for...") : gt("Then run...");
+  const title = section === "before" ? gt`Wait for...` : gt`Then run...`;
   const hint =
     section === "before"
       ? newThread
-        ? gt("Your new thread waits until these threads finish.")
-        : gt("This thread waits until these threads finish.")
+        ? gt`Your new thread waits until these threads finish.`
+        : gt`This thread waits until these threads finish.`
       : newThread
-        ? gt("These threads run after your new thread finishes.")
-        : gt("These threads run after this thread finishes.");
+        ? gt`These threads run after your new thread finishes.`
+        : gt`These threads run after this thread finishes.`;
   const hideSingleRemoveForSendNow = section === "before" && hasQueuedTurns && items.length === 1;
   const removeItem = canOperate && !hideSingleRemoveForSendNow ? onRemoveItem : undefined;
   const itemIds = items.map((item) => item.id);
@@ -284,7 +284,7 @@ export function FollowOnQueueSection({
         <QueueDropSlot
           environmentId={environmentId}
           slotKey="empty-0"
-          label={gt("Drop here to complete prior")}
+          label={gt`Drop here to complete prior`}
           empty
           controlledActive={usesControlledOverlay ? activeDropSlotIndex === 0 : undefined}
           onDropThreads={(refs) => onDropSidebarThread?.(refs, 0)}

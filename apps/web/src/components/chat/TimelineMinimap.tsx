@@ -186,9 +186,7 @@ export function TimelineMinimap({
             }}
           />
           <button
-            aria-label={gt("Jump to message: {text}", {
-              text: activeItem?.userText ?? gt("User message"),
-            })}
+            aria-label={gt`Jump to message: ${{ text: activeItem?.userText ?? gt`User message` }}`}
             className="absolute inset-y-0 left-0 w-full cursor-pointer bg-transparent before:absolute before:inset-x-0 before:-inset-y-1 before:content-[''] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
             onBlur={() => setActiveIndex(null)}
             onClick={(event) => {
@@ -200,6 +198,14 @@ export function TimelineMinimap({
               event.currentTarget.blur();
             }}
             onFocus={() => setActiveIndex((current) => current ?? resolvedCurrentIndex ?? 0)}
+            // Capture so Escape dismisses the preview before embedded side-chat bubble listeners.
+            onKeyDownCapture={(event) => {
+              if (event.key !== "Escape" || activeItem === null || event.defaultPrevented) return;
+              if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+              event.preventDefault();
+              event.stopPropagation();
+              setActiveIndex(null);
+            }}
             onKeyDown={(event) => {
               if (event.key === "ArrowDown") {
                 event.preventDefault();
@@ -318,13 +324,11 @@ function TimelineMinimapUsageBars({ usage }: { readonly usage: TimelineMinimapUs
     const reason =
       usage.unavailable.kind === "unsupported"
         ? (usage.unavailable.message ??
-          gt("{provider} doesn't expose usage limits.", { provider: usage.providerLabel }))
+          gt`${{ provider: usage.providerLabel }} doesn't expose usage limits.`)
         : usage.unavailable.kind === "probeFailed"
           ? (usage.unavailable.message ??
-            gt("{provider} didn't return usage limits for this turn.", {
-              provider: usage.providerLabel,
-            }))
-          : gt("Usage limits weren't recorded for this turn.");
+            gt`${{ provider: usage.providerLabel }} didn't return usage limits for this turn.`)
+          : gt`Usage limits weren't recorded for this turn.`;
     return (
       <span
         className="mt-2.5 flex flex-col gap-1 border-t border-border/60 pt-2.5"
@@ -342,7 +346,7 @@ function TimelineMinimapUsageBars({ usage }: { readonly usage: TimelineMinimapUs
             />
             <span className="truncate">{usage.providerLabel}</span>
           </span>
-          <span className="shrink-0 font-normal text-muted-foreground">{gt("Unknown")}</span>
+          <span className="shrink-0 font-normal text-muted-foreground">{gt`Unknown`}</span>
         </span>
         <span className="text-2xs leading-snug text-muted-foreground/85">{reason}</span>
       </span>
@@ -394,7 +398,7 @@ function TimelineMinimapUsageBarRow({
       <span className="flex items-center justify-between gap-2 text-2xs leading-none">
         <span className="truncate text-muted-foreground">{window.label}</span>
         <span className="shrink-0 font-medium text-foreground tabular-nums">
-          {gt("{used}% used", { used: formatRunUsageUsedPercent(window.usedDelta) })}
+          {gt`${{ used: formatRunUsageUsedPercent(window.usedDelta) }}% used`}
         </span>
       </span>
       <span className="relative block h-4 w-full rounded-md bg-muted">
@@ -455,7 +459,7 @@ function TimelineMinimapNavigationButton({
 }) {
   const gt = useGT();
   const previous = direction === "previous";
-  const label = previous ? gt("Previous turn") : gt("Next turn");
+  const label = previous ? gt`Previous turn` : gt`Next turn`;
   const Icon = previous ? ChevronUpIcon : ChevronDownIcon;
 
   return (

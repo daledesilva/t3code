@@ -645,17 +645,18 @@ export function QueuedRunsControl({
                   </Button>
                 </SharedTooltipTrigger>
               ) : null;
-              const canStopAfter =
-                nextItem !== undefined &&
+              const previousItem = items[position - 1];
+              const canStopHere =
+                previousItem !== undefined &&
+                previousItem.runId !== null &&
                 item.runId !== null &&
-                nextItem.runId !== null &&
-                !nextItem.stopsBefore;
-              const stopAfterControl = canStopAfter ? (
+                !item.stopsBefore;
+              const stopHereControl = canStopHere ? (
                 <SharedTooltipTrigger
                   render={<span className="flex shrink-0" />}
                   label={
                     <>
-                      <T>Stop the queue after this message</T>
+                      <T>Stop the queue before this message</T>
                     </>
                   }
                 >
@@ -664,13 +665,13 @@ export function QueuedRunsControl({
                     variant="ghost-muted"
                     disabled={busyRunId !== null}
                     onClick={() => {
-                      if (nextItem.runId !== null) {
-                        void setStopBeforeQueuedRun(nextItem.runId, true);
+                      if (item.runId !== null) {
+                        void setStopBeforeQueuedRun(item.runId, true);
                       }
                     }}
                   >
                     <CircleStopIcon className="text-destructive" />
-                    <T>Stop After</T>
+                    <T>Stop here</T>
                   </Button>
                 </SharedTooltipTrigger>
               ) : null;
@@ -683,6 +684,7 @@ export function QueuedRunsControl({
                   isEditing={isEditing}
                   canReorder={canReorder}
                   disabled={item.runId === null || busyRunId !== null || isEditing}
+                  stopHereControl={isEditing ? null : stopHereControl}
                 >
                   {({ reorder }) =>
                     isEditing &&
@@ -725,7 +727,6 @@ export function QueuedRunsControl({
                         leadingControl={sendNowControl}
                         reorder={reorder}
                         footerLeading={mergeControl}
-                        stopAfterControl={stopAfterControl}
                         removeControl={removeControl}
                       >
                         {item.pending ? (
@@ -901,6 +902,8 @@ function SortableQueuedMessageItem(props: {
   readonly isEditing: boolean;
   readonly canReorder: boolean;
   readonly disabled: boolean;
+  /** Sits above the message; stopping here puts the queue divider before it. */
+  readonly stopHereControl: ReactNode;
   readonly children: (input: {
     readonly reorder: {
       readonly attributes: ReturnType<typeof useSortable>["attributes"];
@@ -935,6 +938,15 @@ function SortableQueuedMessageItem(props: {
         isDragging && "relative z-10 opacity-90",
       )}
     >
+      {props.stopHereControl ? (
+        // Reserved height keeps hovering from shifting neighbours, as the message footer does.
+        <div
+          data-slot="queued-message-stop-here"
+          className="pointer-events-none mb-0.5 flex h-6 w-full items-center justify-end opacity-0 transition-opacity duration-150 focus-within:pointer-events-auto focus-within:opacity-100 group-hover/queued:pointer-events-auto group-hover/queued:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100 motion-reduce:transition-none"
+        >
+          {props.stopHereControl}
+        </div>
+      ) : null}
       {props.children({
         reorder: sortableDisabled ? null : { attributes, listeners },
       })}
@@ -988,7 +1000,6 @@ function QueuedMessage(props: {
     readonly listeners: ReturnType<typeof useSortable>["listeners"];
   } | null;
   readonly footerLeading?: ReactNode;
-  readonly stopAfterControl?: ReactNode;
   readonly removeControl?: ReactNode;
   readonly children: ReactNode;
   readonly onImageExpand: (preview: ExpandedImagePreview) => void;
@@ -1191,7 +1202,6 @@ function QueuedMessage(props: {
           ) : null}
         </div>
         {props.footerLeading ||
-        props.stopAfterControl ||
         props.message ||
         props.previewText ||
         props.removeControl ||
@@ -1207,11 +1217,7 @@ function QueuedMessage(props: {
             )}
           >
             <div className="flex min-w-0 items-center justify-end">
-              {props.footerLeading ||
-              props.stopAfterControl ||
-              props.message ||
-              props.previewText ||
-              props.removeControl ? (
+              {props.footerLeading || props.message || props.previewText || props.removeControl ? (
                 <span
                   className={cn(
                     "flex items-center",
@@ -1273,12 +1279,6 @@ function QueuedMessage(props: {
                     <>
                       <MetaDot />
                       {props.footerLeading}
-                    </>
-                  ) : null}
-                  {props.stopAfterControl ? (
-                    <>
-                      <MetaDot />
-                      {props.stopAfterControl}
                     </>
                   ) : null}
                   {props.removeControl ? (

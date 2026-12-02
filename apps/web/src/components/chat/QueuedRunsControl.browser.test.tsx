@@ -691,14 +691,14 @@ it("adds and cancels a Stops here divider between queued items", async () => {
   );
   stack.use(screen);
 
-  // First item shows Stop After (between Merge and Remove); last item does not.
+  // Stop here sits above every item but the first, which has nothing before it to stop after.
   const stopAfterButtons = screen.container.querySelectorAll("button");
   const stopAfter = Array.from(stopAfterButtons).filter(
-    (button) => button.textContent?.trim() === "Stop After",
+    (button) => button.textContent?.trim() === "Stop here",
   );
   expect(stopAfter).toHaveLength(1);
-  await page.getByText("First queued prompt", { exact: true }).hover();
-  await page.getByRole("button", { name: "Stop After", exact: true }).click();
+  await page.getByText("Second queued prompt", { exact: true }).hover();
+  await page.getByRole("button", { name: "Stop here", exact: true }).click();
   expect(state.commands).toHaveBeenCalledWith({
     environmentId: baseProps.environmentId,
     input: {
@@ -741,7 +741,7 @@ it("adds and cancels a Stops here divider between queued items", async () => {
   await expect.element(page.getByText("Stops here", { exact: true })).toBeVisible();
   expect(
     Array.from(screen.container.querySelectorAll("button")).filter(
-      (button) => button.textContent?.trim() === "Stop After",
+      (button) => button.textContent?.trim() === "Stop here",
     ),
   ).toHaveLength(0);
 
@@ -820,7 +820,7 @@ it("keeps queue item positions, height, and scroll offset stable on hover", asyn
     ],
   };
   await using screen = await renderUi(
-    <div data-testid="scroller" style={{ height: 320, overflowY: "auto" }}>
+    <div data-testid="scroller" style={{ height: 420, overflowY: "auto" }}>
       <div data-testid="above" style={{ height: 220 }}>
         Above queue
       </div>
@@ -852,7 +852,7 @@ it("keeps queue item positions, height, and scroll offset stable on hover", asyn
   const afterHover = snapshot();
   expect(afterHover).toEqual(before);
 
-  await page.getByText("First queued prompt", { exact: true }).hover();
+  await page.getByText("Second queued prompt", { exact: true }).hover();
   const afterSwitchHover = snapshot();
   expect(afterSwitchHover).toEqual(before);
 });

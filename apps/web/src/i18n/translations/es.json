@@ -723,7 +723,6 @@
   "0e7bc29c7ba8e55d": "Selecciona primero una pull request",
   "0e7c0560ff9ac6b8": "Lecturas de E/S",
   "0e83c3bf28f8958e": "Comandos",
-  "0e89843f481f0b18": "Detener la cola después de este mensaje",
   "0e8b39933f68ff59": "Quitar clave",
   "0e8e6c1fcc13f183": "No se pudo dibujar esta diapositiva.",
   "0e8eab930d79d8b4": "Esperando",
@@ -11290,7 +11289,6 @@
   "d8749fb92ea75365": "Aprobando…",
   "d87e1ac843ebe37f": "No se pudo desvincular el entorno de la nube: {detail}",
   "d887bea446534de5": "Ningún proyecto de este entorno puede leer {host}/{repository}.",
-  "d8904bba2b1b6168": "Detener después",
   "d8920974da61146d": "{count, plural, one {Buscó hilos {count} vez} other {Buscó hilos {count} veces}}",
   "d893bfc1ccb552be": "No se pudieron revocar los demás clientes.",
   "d894f6cb29f7a3ea": "Atrás",
@@ -13325,5 +13323,7 @@
   "fff2176c30964955": "detectado",
   "fff9316cf5e449b4": "Abrir una issue",
   "fff9b7f838279ee3": "No quedan créditos de restablecimiento.",
-  "fffd51054a4240ab": "{status, select, inProgress {Leyendo una guía de revisión} completed {Leyó una guía de revisión} failed {No se pudo leer una guía de revisión} declined {Se rechazó leer una guía de revisión} stopped {Se dejó de leer una guía de revisión} other {Leyendo una guía de revisión}}"
+  "fffd51054a4240ab": "{status, select, inProgress {Leyendo una guía de revisión} completed {Leyó una guía de revisión} failed {No se pudo leer una guía de revisión} declined {Se rechazó leer una guía de revisión} stopped {Se dejó de leer una guía de revisión} other {Leyendo una guía de revisión}}",
+  "7668a232243dd4f9": "Stop the queue before this message",
+  "fd6dff86c8b42044": "Stop here"
 }

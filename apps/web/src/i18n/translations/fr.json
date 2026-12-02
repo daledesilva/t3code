@@ -723,7 +723,6 @@
   "0e7bc29c7ba8e55d": "Sélectionnez d’abord une pull request",
   "0e7c0560ff9ac6b8": "Lectures E/S",
   "0e83c3bf28f8958e": "Commandes",
-  "0e89843f481f0b18": "Arrêter la file après ce message",
   "0e8b39933f68ff59": "Supprimer la clé",
   "0e8e6c1fcc13f183": "Cette diapositive n’a pas pu être affichée.",
   "0e8eab930d79d8b4": "En attente",
@@ -11295,7 +11294,6 @@
   "d8749fb92ea75365": "Approbation…",
   "d87e1ac843ebe37f": "Impossible de dissocier l’environnement du cloud : {detail}",
   "d887bea446534de5": "Aucun projet de cet environnement ne peut lire {host}/{repository}.",
-  "d8904bba2b1b6168": "Arrêter après",
   "d8920974da61146d": "{count, plural, one {Fils recherchés {count} fois} other {Fils recherchés {count} fois}}",
   "d893bfc1ccb552be": "Échec de la révocation des autres clients.",
   "d894f6cb29f7a3ea": "Retour",
@@ -13330,5 +13328,7 @@
   "fff2176c30964955": "détecté",
   "fff9316cf5e449b4": "Ouvrir un ticket",
   "fff9b7f838279ee3": "Plus aucun crédit de réinitialisation.",
-  "fffd51054a4240ab": "{status, select, inProgress {Lecture d’un guide de revue} completed {Guide de revue lu} failed {Impossible de lire un guide de revue} declined {Refus de lire un guide de revue} stopped {Arrêt de la lecture d’un guide de revue} other {Lecture d’un guide de revue}}"
+  "fffd51054a4240ab": "{status, select, inProgress {Lecture d’un guide de revue} completed {Guide de revue lu} failed {Impossible de lire un guide de revue} declined {Refus de lire un guide de revue} stopped {Arrêt de la lecture d’un guide de revue} other {Lecture d’un guide de revue}}",
+  "7668a232243dd4f9": "Stop the queue before this message",
+  "fd6dff86c8b42044": "Stop here"
 }

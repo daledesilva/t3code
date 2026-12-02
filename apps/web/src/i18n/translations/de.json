@@ -723,7 +723,6 @@
   "0e7bc29c7ba8e55d": "Wähle zuerst einen Pull Request",
   "0e7c0560ff9ac6b8": "I/O-Lesevorgänge",
   "0e83c3bf28f8958e": "Befehle",
-  "0e89843f481f0b18": "Warteschlange nach dieser Nachricht stoppen",
   "0e8b39933f68ff59": "Schlüssel entfernen",
   "0e8e6c1fcc13f183": "Diese Folie konnte nicht dargestellt werden.",
   "0e8eab930d79d8b4": "Wartet",
@@ -11296,7 +11295,6 @@
   "d8749fb92ea75365": "Wird genehmigt…",
   "d87e1ac843ebe37f": "Die Cloud-Verknüpfung der Umgebung konnte nicht aufgehoben werden: {detail}",
   "d887bea446534de5": "Kein Projekt in dieser Umgebung kann {host}/{repository} lesen.",
-  "d8904bba2b1b6168": "Danach stoppen",
   "d8920974da61146d": "{count, plural, one {Threads {count}-mal durchsucht} other {Threads {count}-mal durchsucht}}",
   "d893bfc1ccb552be": "Andere Clients konnten nicht widerrufen werden.",
   "d894f6cb29f7a3ea": "Zurück",
@@ -13330,5 +13328,7 @@
   "fff2176c30964955": "erkannt",
   "fff9316cf5e449b4": "Ein Issue erstellen",
   "fff9b7f838279ee3": "Kein Reset-Guthaben mehr.",
-  "fffd51054a4240ab": "{status, select, inProgress {Review-Leitfaden wird gelesen} completed {Review-Leitfaden gelesen} failed {Review-Leitfaden konnte nicht gelesen werden} declined {Lesen eines Review-Leitfadens abgelehnt} stopped {Lesen eines Review-Leitfadens abgebrochen} other {Review-Leitfaden wird gelesen}}"
+  "fffd51054a4240ab": "{status, select, inProgress {Review-Leitfaden wird gelesen} completed {Review-Leitfaden gelesen} failed {Review-Leitfaden konnte nicht gelesen werden} declined {Lesen eines Review-Leitfadens abgelehnt} stopped {Lesen eines Review-Leitfadens abgebrochen} other {Review-Leitfaden wird gelesen}}",
+  "7668a232243dd4f9": "Stop the queue before this message",
+  "fd6dff86c8b42044": "Stop here"
 }

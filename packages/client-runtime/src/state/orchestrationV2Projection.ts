@@ -355,8 +355,8 @@ export function applyOrchestrationV2ProjectionEvent(
     case "run.created":
     case "run.updated": {
       // Lifecycle updates carry the run as it was when the turn started. What the run returned
-      // and post-turn usage limits are written by their own events, and an update without them
-      // must not take them away.
+      // and post-turn usage limits and shares are written by their own events, and an update
+      // without them must not take them away.
       const known = base.runs.find((run) => run.id === event.payload.id);
       const run: OrchestrationV2Run =
         known === undefined
@@ -373,6 +373,9 @@ export function applyOrchestrationV2ProjectionEvent(
               ...(event.payload.usageLimitsAfter === undefined &&
               known.usageLimitsAfter !== undefined
                 ? { usageLimitsAfter: known.usageLimitsAfter }
+                : {}),
+              ...(event.payload.usageShare === undefined && known.usageShare !== undefined
+                ? { usageShare: known.usageShare }
                 : {}),
             };
       const next = { ...base, runs: upsertEntity(base.runs, run) };
@@ -404,6 +407,13 @@ export function applyOrchestrationV2ProjectionEvent(
                 usageLimitsAfter: event.payload.usageLimitsAfter,
               }
             : run,
+        ),
+      };
+    case "run.usage-share-updated":
+      return {
+        ...base,
+        runs: base.runs.map((run) =>
+          run.id === event.payload.runId ? { ...run, usageShare: event.payload.usageShare } : run,
         ),
       };
     case "run.output-submitted":

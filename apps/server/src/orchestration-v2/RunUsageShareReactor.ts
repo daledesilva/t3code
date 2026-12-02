@@ -126,6 +126,7 @@ export function addToUsageShare(
   input: {
     readonly providerInstanceId: ProviderInstanceId;
     readonly windowId: string;
+    readonly model: string;
     readonly resetsAt: string | undefined;
     readonly usedPercent: number;
     readonly childThreadsUsedPercent: number;
@@ -149,6 +150,7 @@ export function addToUsageShare(
   const updated = {
     providerInstanceId: input.providerInstanceId,
     id: input.windowId,
+    model: input.model,
     ...(input.resetsAt === undefined ? {} : { resetsAt: input.resetsAt }),
     usedPercent: roundPercent((samePeriod ? existing.usedPercent : 0) + input.usedPercent),
     childThreadsUsedPercent: roundPercent(
@@ -302,6 +304,7 @@ const make = Effect.gen(function* () {
               addToUsageShare(current, {
                 providerInstanceId,
                 windowId: increment.windowId,
+                model: run.model,
                 resetsAt: increment.resetsAt,
                 usedPercent: childThreads ? 0 : increment.usedPercent,
                 childThreadsUsedPercent: childThreads ? increment.usedPercent : 0,

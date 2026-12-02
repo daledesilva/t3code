@@ -123,6 +123,7 @@ describe("addToUsageShare", () => {
       addToUsageShare(share, {
         providerInstanceId: instanceId,
         windowId: "five_hour",
+        model: "claude-sonnet-5-5",
         resetsAt,
         usedPercent,
         childThreadsUsedPercent,
@@ -132,6 +133,7 @@ describe("addToUsageShare", () => {
     assert.deepStrictEqual(second.windows[0], {
       providerInstanceId: instanceId,
       id: "five_hour",
+      model: "claude-sonnet-5-5",
       resetsAt: "2026-12-01T05:00:20.000Z",
       usedPercent: 3.5,
       childThreadsUsedPercent: 3,
@@ -291,6 +293,7 @@ describe("RunUsageShareReactor", () => {
           {
             providerInstanceId: instanceId,
             id: "five_hour",
+            model: "claude-sonnet-5-5",
             usedPercent: 3,
             childThreadsUsedPercent: 3,
           },

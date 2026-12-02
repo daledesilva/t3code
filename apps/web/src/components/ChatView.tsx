@@ -321,7 +321,10 @@ import {
 } from "../state/entities";
 import { useEnvironmentShellHasSnapshot } from "../state/shell";
 import { ChatComposer, type ChatComposerHandle } from "./chat/ChatComposer";
-import { lastInteractedComposerTargetAtom } from "./chat/activeComposerTarget";
+import {
+  lastInteractedComposerTargetAtom,
+  useTrackQueuedEditTarget,
+} from "./chat/activeComposerTarget";
 import { DraftHeroHeadline } from "./chat/DraftHeroHeadline";
 import { ExpandedImageDialogHost, openExpandedImagePreview } from "./chat/ExpandedImageDialog";
 import {
@@ -680,6 +683,7 @@ export default function ChatView(props: ChatViewProps) {
   const composerRuntimeMode = useComposerDraftStore(
     (store) => store.getComposerDraft(composerDraftTarget)?.runtimeMode ?? null,
   );
+  useTrackQueuedEditTarget(queuedRunEdit.isEditing, queuedRunEdit.draftTarget);
   const lastInteractedComposerTargetKey = useAtomValue(lastInteractedComposerTargetAtom);
   const mainComposerTargetKey = composerTargetKey(composerDraftTarget);
   const queuedEditTargetKey = composerTargetKey(queuedRunEdit.draftTarget);

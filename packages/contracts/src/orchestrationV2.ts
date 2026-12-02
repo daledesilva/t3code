@@ -879,6 +879,8 @@ const UsagePercent = Schema.Number.check(Schema.isGreaterThanOrEqualTo(0));
 export const OrchestrationV2RunUsageShareWindow = Schema.Struct({
   providerInstanceId: ProviderInstanceId,
   id: TrimmedNonEmptyString,
+  /** The model that last spent it, so a client can find the pool a sub-agent thread used. */
+  model: Schema.optional(TrimmedNonEmptyString),
   /** The window period the share belongs to; a later period starts the share again. */
   resetsAt: Schema.optional(IsoDateTime),
   /** Spent while this run was active, including its provider-native sub-agents. */

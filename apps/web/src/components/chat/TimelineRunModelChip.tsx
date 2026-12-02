@@ -86,7 +86,7 @@ export function resolveModelTriggerLabel(input: {
       : input.model || resolve(msg("Choose model"));
   const triggerLabel = effectiveModel
     ? effectiveModel.isUnavailable
-      ? resolve(msg("{model} (Unavailable)", { model: getDisplayModelName(effectiveModel) }))
+      ? resolve(msg`${{ model: getDisplayModelName(effectiveModel) }} (Unavailable)`)
       : getDisplayModelName(effectiveModel)
     : triggerTitle;
   return {

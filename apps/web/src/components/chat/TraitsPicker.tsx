@@ -22,7 +22,7 @@ import {
   isClaudeUltrathinkPrompt,
   resolveSelectableModel,
 } from "@t3tools/shared/model";
-import { msg, T, useMessages } from "gt-react";
+import { msg, T, useMessages, type Msg } from "gt-react";
 import { memo } from "react";
 import { GaugeIcon } from "lucide-react";
 import {
@@ -56,22 +56,22 @@ export function readPromptUltrathink(prompt: string): PromptUltrathink {
   return isClaudeUltrathinkPrompt(prompt.replace(/^Ultrathink:\s*/i, "")) ? "body" : "prefix";
 }
 
-const SAVED_OPTION_LABELS: Readonly<Record<string, string>> = {
-  agent: msg("Agent", { $context: "model option name" }),
-  effort: msg("Effort", { $context: "model option name" }),
+const SAVED_OPTION_LABELS: Readonly<Record<string, string | Msg>> = {
+  agent: msg({ context: "model option name" })`Agent`,
+  effort: msg({ context: "model option name" })`Effort`,
   reasoningEffort: msg("Reasoning effort"),
-  variant: msg("Reasoning", { $context: "model option name" }),
+  variant: msg({ context: "model option name" })`Reasoning`,
 };
 
-const SAVED_OPTION_VALUE_LABELS: Readonly<Record<string, string>> = {
-  minimal: msg("Minimal", { $context: "reasoning level" }),
-  low: msg("Low", { $context: "reasoning level" }),
-  medium: msg("Medium", { $context: "reasoning level" }),
-  high: msg("High", { $context: "reasoning level" }),
-  xhigh: msg("Extra High", { $context: "reasoning level" }),
-  max: msg("Max", { $context: "reasoning level" }),
-  off: msg("Off", { $context: "reasoning level" }),
-  none: msg("None", { $context: "reasoning level" }),
+const SAVED_OPTION_VALUE_LABELS: Readonly<Record<string, string | Msg>> = {
+  minimal: msg({ context: "reasoning level" })`Minimal`,
+  low: msg({ context: "reasoning level" })`Low`,
+  medium: msg({ context: "reasoning level" })`Medium`,
+  high: msg({ context: "reasoning level" })`High`,
+  xhigh: msg({ context: "reasoning level" })`Extra High`,
+  max: msg({ context: "reasoning level" })`Max`,
+  off: msg({ context: "reasoning level" })`Off`,
+  none: msg({ context: "reasoning level" })`None`,
 };
 
 function savedOptionLabel(id: string, resolve: MessageResolver): string {

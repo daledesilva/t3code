@@ -1,18 +1,14 @@
 import type { ChatComposerProps } from "./ChatComposer";
-import { useComposerDraftStore, type ComposerThreadTarget } from "../../composerDraftStore";
+import type { ComposerThreadTarget } from "../../composerDraftStore";
 import type { PromptUltrathink } from "./TraitsPicker";
 import type { ProviderInstanceEntry } from "../../providerInstances";
 import { type AppModelOption } from "../../modelSelection";
 import { useGT, useMessages } from "gt-react";
-import { CircleAlertIcon, RotateCcwIcon } from "lucide-react";
+import { CircleAlertIcon } from "lucide-react";
 import { CompactComposerControlsMenu } from "./CompactComposerControlsMenu";
 import { ComposerControl } from "./ComposerControl";
-import { ContextImplicationInfo, resolveSelectionDisplay } from "./ContextImplicationInfo";
-import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
-import {
-  areModelSelectionsVisiblyEqual,
-  type QueuedRunContextImplication,
-} from "@t3tools/client-runtime/handoff";
+import { ComposerQueueModelControls } from "./ContextImplicationInfo";
+import type { QueuedRunContextImplication } from "@t3tools/client-runtime/handoff";
 import {
   ComposerFooterModeControls,
   ComposerModelPicker,
@@ -266,65 +262,6 @@ export function ComposerControlsBar(props: {
       onOpenProviderSetup={onOpenProviderSetup}
     />
   );
-  const precedingEntry =
-    precedingModelSelection !== null
-      ? providerInstanceEntries.find(
-          (entry) => entry.instanceId === precedingModelSelection.instanceId,
-        )
-      : undefined;
-  const precedingProviderLocked =
-    precedingEntry !== undefined &&
-    lockedProvider !== null &&
-    (precedingEntry.driverKind !== lockedProvider ||
-      (lockedContinuationGroupKey !== null &&
-        precedingEntry.continuationGroupKey !== lockedContinuationGroupKey));
-  const showRevertModelButton =
-    precedingModelSelection !== null &&
-    (!multipleModelsEnabled || multipleModelSelections === null) &&
-    precedingEntry !== undefined &&
-    precedingEntry.enabled &&
-    precedingEntry.isAvailable &&
-    !precedingProviderLocked &&
-    getModelDisabledReason(precedingModelSelection.instanceId, precedingModelSelection.model) ===
-      null &&
-    !areModelSelectionsVisiblyEqual(
-      precedingModelSelection,
-      selectedModelSelection,
-      providerInstanceEntries.map((entry) => ({
-        instanceId: entry.instanceId,
-        models: entry.models,
-      })),
-    );
-  const precedingDisplay =
-    showRevertModelButton && precedingModelSelection !== null
-      ? resolveSelectionDisplay(precedingModelSelection, providerInstanceEntries)
-      : null;
-  const revertLabel =
-    precedingDisplay !== null ? gt`Revert to ${{ model: precedingDisplay.modelLabel }}` : null;
-  const handleRevertModelSelection = () => {
-    if (!precedingModelSelection) return;
-    const nextModelSelection: ModelSelection =
-      precedingModelSelection.options && precedingModelSelection.options.length > 0
-        ? {
-            instanceId: precedingModelSelection.instanceId,
-            model: precedingModelSelection.model,
-            options: [...precedingModelSelection.options],
-          }
-        : {
-            instanceId: precedingModelSelection.instanceId,
-            model: precedingModelSelection.model,
-          };
-    const store = useComposerDraftStore.getState();
-    store.setModelSelection(composerDraftTarget, nextModelSelection, {
-      explicit: true,
-      replaceOptions: true,
-    });
-    if (!isEditingQueuedMessage) {
-      store.setStickyModelSelection(nextModelSelection);
-      if (routeKind === "server") applyThreadModelPick(composerDraftTarget);
-    }
-  };
-
   return showProviderUnavailable ? (
     <ComposerControl
       type="button"
@@ -342,38 +279,23 @@ export function ComposerControlsBar(props: {
     </ComposerControl>
   ) : (
     <>
-      {showRevertModelButton && revertLabel !== null ? (
-        <Tooltip>
-          <TooltipTrigger
-            delay={150}
-            render={
-              <button
-                type="button"
-                data-slot="composer-revert-model"
-                aria-label={revertLabel}
-                disabled={providerCatalogPending || isSendBusy}
-                onPointerDown={(event) => event.preventDefault()}
-                onClick={handleRevertModelSelection}
-                className="inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-full border border-border/70 bg-muted/50 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
-              />
-            }
-          >
-            <RotateCcwIcon aria-hidden="true" className="size-3 shrink-0" />
-          </TooltipTrigger>
-          <TooltipPopup side="top" align={composerControlsCollapsed ? "start" : "end"}>
-            {revertLabel}
-          </TooltipPopup>
-        </Tooltip>
-      ) : null}
-      {contextImplication !== null ? (
-        <ContextImplicationInfo
-          implication={contextImplication}
-          entries={providerInstanceEntries}
-          align={composerControlsCollapsed ? "start" : "end"}
-          size="composer"
-          dataSlot="composer-context-info"
-        />
-      ) : null}
+      <ComposerQueueModelControls
+        routeKind={routeKind}
+        composerDraftTarget={composerDraftTarget}
+        isEditingQueuedMessage={isEditingQueuedMessage}
+        contextImplication={contextImplication}
+        precedingModelSelection={precedingModelSelection}
+        selectedModelSelection={selectedModelSelection}
+        multipleModelsEnabled={multipleModelsEnabled}
+        multipleModelSelections={multipleModelSelections}
+        lockedProvider={lockedProvider}
+        lockedContinuationGroupKey={lockedContinuationGroupKey}
+        providerInstanceEntries={providerInstanceEntries}
+        providerCatalogPending={providerCatalogPending}
+        isSendBusy={isSendBusy}
+        composerControlsCollapsed={composerControlsCollapsed}
+        getModelDisabledReason={getModelDisabledReason}
+      />
       {composerModelPicker}
 
       <>

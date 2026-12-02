@@ -91,7 +91,7 @@ function makeEntry(provider: ServerProvider): ProviderInstanceEntry {
 }
 
 describe("ThreadDetailsModelCard", () => {
-  it("collapses model details by default, expands on click, and renders Usage with real per-run deltas plus collapsible MCP, Skills, and Commands", async () => {
+  it("collapses model details by default, expands on click, and renders Usage with thread and sub-agent shares plus collapsible MCP, Skills, and Commands", async () => {
     const provider = makeProvider();
     const mcpServers: ProviderMcpServer[] = [
       {
@@ -133,99 +133,46 @@ describe("ThreadDetailsModelCard", () => {
         sources={[]}
         threadRuns={[
           {
-            // Earlier 5h session window (reset before current 5h window) -> excluded from session, counted in weekly
-            modelSelection: {
-              instanceId: provider.instanceId,
-              model: "claude-opus-5-5",
-            },
-            usageLimitsBefore: {
-              checkedAt: "2026-11-28T06:00:00.000Z",
+            // An earlier 5h period no longer counts toward the session bar, but still counts weekly.
+            modelSelection: { instanceId: provider.instanceId, model: "claude-opus-5-5" },
+            usageShare: {
               windows: [
                 {
+                  providerInstanceId: provider.instanceId,
                   id: "session",
-                  kind: "session",
-                  label: "5h session",
-                  usedPercent: 10,
                   resetsAt: "2026-11-28T09:00:00.000Z",
-                  windowDurationMins: 300,
+                  usedPercent: 5,
+                  childThreadsUsedPercent: 0,
                 },
                 {
+                  providerInstanceId: provider.instanceId,
                   id: "weekly",
-                  kind: "weekly",
-                  label: "Weekly",
-                  usedPercent: 50,
                   resetsAt: "2026-12-03T00:00:00.000Z",
-                  windowDurationMins: 10080,
-                },
-              ],
-            },
-            usageLimitsAfter: {
-              checkedAt: "2026-11-28T06:05:00.000Z",
-              windows: [
-                {
-                  id: "session",
-                  kind: "session",
-                  label: "5h session",
-                  usedPercent: 15,
-                  resetsAt: "2026-11-28T09:00:00.000Z",
-                  windowDurationMins: 300,
-                },
-                {
-                  id: "weekly",
-                  kind: "weekly",
-                  label: "Weekly",
-                  usedPercent: 52,
-                  resetsAt: "2026-12-03T00:00:00.000Z",
-                  windowDurationMins: 10080,
+                  usedPercent: 2,
+                  childThreadsUsedPercent: 0,
                 },
               ],
             },
           },
           {
-            // Current 5h session & 7d weekly window -> 10% session delta, 3% weekly delta (total weekly = 5%)
-            modelSelection: {
-              instanceId: provider.instanceId,
-              model: "claude-opus-5-5",
-            },
-            usageLimitsBefore: {
-              checkedAt: "2026-11-28T11:30:00.000Z",
+            // Half of this run's own share went to native sub-agents, plus a sub-agent thread's share.
+            modelSelection: { instanceId: provider.instanceId, model: "claude-opus-5-5" },
+            usageShare: {
+              nativeSubagentFraction: 0.5,
               windows: [
                 {
+                  providerInstanceId: provider.instanceId,
                   id: "session",
-                  kind: "session",
-                  label: "5h session",
-                  usedPercent: 25,
                   resetsAt: "2026-11-28T15:00:00.000Z",
-                  windowDurationMins: 300,
+                  usedPercent: 8,
+                  childThreadsUsedPercent: 2,
                 },
                 {
+                  providerInstanceId: provider.instanceId,
                   id: "weekly",
-                  kind: "weekly",
-                  label: "Weekly",
-                  usedPercent: 57,
                   resetsAt: "2026-12-03T00:00:00.000Z",
-                  windowDurationMins: 10080,
-                },
-              ],
-            },
-            usageLimitsAfter: {
-              checkedAt: "2026-11-28T11:35:00.000Z",
-              windows: [
-                {
-                  id: "session",
-                  kind: "session",
-                  label: "5h session",
-                  usedPercent: 35,
-                  resetsAt: "2026-11-28T15:00:00.000Z",
-                  windowDurationMins: 300,
-                },
-                {
-                  id: "weekly",
-                  kind: "weekly",
-                  label: "Weekly",
-                  usedPercent: 60,
-                  resetsAt: "2026-12-03T00:00:00.000Z",
-                  windowDurationMins: 10080,
+                  usedPercent: 3,
+                  childThreadsUsedPercent: 0,
                 },
               ],
             },
@@ -255,17 +202,25 @@ describe("ThreadDetailsModelCard", () => {
     await expect.element(page.getByText("Auto restricted")).toBeVisible();
     await expect.element(page.getByText("Full access restricted")).not.toBeInTheDocument();
 
-    // Usage section shows header summary + Session and Weekly bars with real per-run deltas (no Thread breakdown)
+    // Usage section shows header summary + Session and Weekly bars with thread and sub-agent shares (no Thread breakdown)
     await expect.element(page.getByText("5h 65% · 7d 40%")).toBeVisible();
     await expect.element(page.getByText("Thread breakdown")).not.toBeInTheDocument();
     await expect.element(page.getByTestId("model-card-usage-bar-thread")).not.toBeInTheDocument();
     await expect.element(page.getByTestId("model-card-usage-delta-session")).toHaveStyle({
       left: "65%",
-      width: "10%",
+      width: "4%",
+    });
+    await expect.element(page.getByTestId("model-card-usage-subagents-session")).toHaveStyle({
+      left: "69%",
+      width: "6%",
     });
     await expect.element(page.getByTestId("model-card-usage-delta-weekly")).toHaveStyle({
       left: "40%",
-      width: "5%",
+      width: "3.5%",
+    });
+    await expect.element(page.getByTestId("model-card-usage-subagents-weekly")).toHaveStyle({
+      left: "43.5%",
+      width: "1.5%",
     });
 
     // Expand MCP servers (shows enabled/total when some are disabled) and combined Skills · Commands section

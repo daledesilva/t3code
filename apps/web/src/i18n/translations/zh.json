@@ -9428,7 +9428,9 @@
   "655e5ff47f47156c": [["resetsAt"], " 重置"],
   "b7d2b3e87fd73e81": ["剩余 ", ["remaining"], "%"],
   "88f4479733c46292": [["remaining"], "% usage left"],
-  "005e1a0fce5035e7": [["percent"], "% used in this thread"],
+  "005e1a0fce5035e7": [["percent"], "% 已在此会话中使用"],
+  "040cfd8adbf060d7": [["percent"], "% 主代理"],
+  "0aef6585fb25f56a": [["percent"], "% 子代理"],
   "867e3d4637ba9e8a": ["See ", ["provider"]],
   "7b4d37788c7706c8": [["pool"], " Usage"],
   "26696f72b840be7a": [

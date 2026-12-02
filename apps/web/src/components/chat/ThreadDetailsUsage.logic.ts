@@ -124,6 +124,42 @@ export function poolSources(window: LimitPoolWindow) {
   return { hubs: [...new Set(hubs)], signedIn };
 }
 
+const WINDOW_RESET_TOLERANCE_MS = 60_000;
+
+/**
+ * The thread's estimated share of one window in its current period: what its own agent spent,
+ * and what its native sub-agents and T3 sub-agent threads spent.
+ */
+export function threadUsageShareForWindow(
+  providerInstanceId: ProviderInstanceId,
+  window: Pick<ServerProviderUsageWindow, "id" | "resetsAt">,
+  runs: ReadonlyArray<Pick<OrchestrationV2Run, "usageShare">>,
+): { readonly thread: number; readonly subagents: number } {
+  const currentReset = window.resetsAt ? Date.parse(window.resetsAt) : Number.NaN;
+  let thread = 0;
+  let subagents = 0;
+  for (const { usageShare } of runs) {
+    const nativeFraction = usageShare?.nativeSubagentFraction ?? 0;
+    for (const entry of usageShare?.windows ?? []) {
+      if (entry.providerInstanceId !== providerInstanceId || entry.id !== window.id) continue;
+      const entryReset = entry.resetsAt ? Date.parse(entry.resetsAt) : Number.NaN;
+      if (
+        Number.isFinite(currentReset) &&
+        Number.isFinite(entryReset) &&
+        Math.abs(currentReset - entryReset) > WINDOW_RESET_TOLERANCE_MS
+      ) {
+        continue;
+      }
+      thread += entry.usedPercent * (1 - nativeFraction);
+      subagents += entry.usedPercent * nativeFraction + entry.childThreadsUsedPercent;
+    }
+  }
+  return {
+    thread: Number(thread.toPrecision(12)),
+    subagents: Number(subagents.toPrecision(12)),
+  };
+}
+
 export interface ThreadQuotaPoolDescriptor {
   readonly key: string;
   readonly title: string;
@@ -132,13 +168,7 @@ export interface ThreadQuotaPoolDescriptor {
 
 export type ThreadPoolHistoryRun = Pick<
   OrchestrationV2Run,
-  | "id"
-  | "status"
-  | "startedAt"
-  | "providerInstanceId"
-  | "modelSelection"
-  | "usageLimitsBefore"
-  | "usageLimitsAfter"
+  "id" | "status" | "startedAt" | "providerInstanceId" | "modelSelection" | "usageShare"
 >;
 
 export interface ThreadQuotaPoolCardItem {

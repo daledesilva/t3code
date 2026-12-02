@@ -9764,7 +9764,9 @@
   "655e5ff47f47156c": [["resetsAt"], " にリセット"],
   "b7d2b3e87fd73e81": ["残り ", ["remaining"], "%"],
   "88f4479733c46292": [["remaining"], "% usage left"],
-  "005e1a0fce5035e7": [["percent"], "% used in this thread"],
+  "005e1a0fce5035e7": [["percent"], "% このスレッドで使用"],
+  "040cfd8adbf060d7": [["percent"], "% メインエージェント"],
+  "0aef6585fb25f56a": [["percent"], "% サブエージェント"],
   "867e3d4637ba9e8a": ["See ", ["provider"]],
   "7b4d37788c7706c8": [["pool"], " Usage"],
   "26696f72b840be7a": [

@@ -9647,7 +9647,9 @@
   "655e5ff47f47156c": [["resetsAt"], " 초기화"],
   "b7d2b3e87fd73e81": [["remaining"], "% 남음"],
   "88f4479733c46292": [["remaining"], "% usage left"],
-  "005e1a0fce5035e7": [["percent"], "% used in this thread"],
+  "005e1a0fce5035e7": [["percent"], "% 이 스레드에서 사용"],
+  "040cfd8adbf060d7": [["percent"], "% 메인 에이전트"],
+  "0aef6585fb25f56a": [["percent"], "% 하위 에이전트"],
   "867e3d4637ba9e8a": ["See ", ["provider"]],
   "7b4d37788c7706c8": [["pool"], " Usage"],
   "26696f72b840be7a": [

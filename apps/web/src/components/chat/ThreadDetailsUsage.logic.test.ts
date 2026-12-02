@@ -13,6 +13,7 @@ import {
   poolSources,
   resolveThreadDetailsLimits,
   resolveThreadHttpQuotas,
+  threadUsageShareForWindow,
 } from "./ThreadDetailsUsage.logic";
 
 const now = Date.parse("2026-10-30T12:00:00.000Z");
@@ -231,5 +232,32 @@ describe("filterDisplayWindowsForPool", () => {
     expect(
       filterDisplayWindowsForPool({ driver: codex }, "gpt-5.4", codexWindows).map((w) => w.id),
     ).toEqual(["primary", "secondary"]);
+  });
+});
+
+describe("threadUsageShareForWindow", () => {
+  it("counts only this instance's window in its current period", () => {
+    const window = { id: "five_hour", resetsAt: "2026-10-30T13:17:00.000Z" };
+    const entry = (providerInstanceId: ProviderInstanceId, resetsAt: string) => ({
+      providerInstanceId,
+      id: "five_hour",
+      resetsAt,
+      usedPercent: 4,
+      childThreadsUsedPercent: 1,
+    });
+    const share = threadUsageShareForWindow(instanceId, window, [
+      {
+        usageShare: {
+          nativeSubagentFraction: 0.25,
+          windows: [
+            entry(instanceId, "2026-10-30T13:17:00.400Z"),
+            entry(instanceId, "2026-10-30T08:17:00.000Z"),
+            entry(ProviderInstanceId.make("claudeWork"), "2026-10-30T13:17:00.000Z"),
+          ],
+        },
+      },
+      {},
+    ]);
+    expect(share).toEqual({ thread: 3, subagents: 2 });
   });
 });

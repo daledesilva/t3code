@@ -16,7 +16,6 @@ import {
   paceOf,
   paceRemainingPercent,
   remainingPercent,
-  resolveRunUsageLimitWindows,
 } from "@t3tools/shared/usageLimits";
 import { limitsNotice } from "@t3tools/shared/usageLimitsCopy";
 import { Link } from "@tanstack/react-router";
@@ -30,7 +29,7 @@ import {
   RotateCcwIcon,
   TerminalIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { type CSSProperties, useState } from "react";
 
 import { cn } from "~/lib/utils";
 import { useNowMinute } from "../../hooks/useNowMinute";
@@ -54,15 +53,13 @@ import {
   resolveQuotaPoolDescriptor,
   resolveThreadDetailsLimits,
   resolveThreadHttpQuotas,
+  threadUsageShareForWindow,
   type ThreadPoolHistoryRun,
   type ThreadQuotaPoolCardItem,
 } from "./ThreadDetailsUsage.logic";
 import { useLiveProviderUsageRefresh } from "./useLiveProviderUsageRefresh";
 
-export type ThreadUsageLimitRun = Pick<
-  OrchestrationV2Run,
-  "modelSelection" | "usageLimitsBefore" | "usageLimitsAfter"
-> &
+export type ThreadUsageLimitRun = Pick<OrchestrationV2Run, "modelSelection" | "usageShare"> &
   Partial<Pick<ThreadPoolHistoryRun, "id" | "status" | "startedAt" | "providerInstanceId">>;
 
 export interface ThreadDetailsModelCardProps {
@@ -88,8 +85,6 @@ export interface ThreadDetailsModelCardProps {
   /** Labels the card "Selected" when it sits beside a thread history card. */
   readonly showSelectedChip?: boolean;
 }
-
-const WINDOW_RESET_TOLERANCE_MS = 60_000;
 
 const MCP_DISCOVERY_SUPPORTED_DRIVERS = new Set<string>([
   "claudeAgent",
@@ -134,53 +129,6 @@ function openProviderUsageApp(url: string): void {
     return;
   }
   window.location.assign(url);
-}
-
-function sumThreadUsedPercentForWindow(input: {
-  readonly provider: Pick<ServerProvider, "instanceId" | "driver">;
-  readonly window: ServerProviderUsageWindow;
-  readonly runs: ReadonlyArray<ThreadUsageLimitRun>;
-}): number {
-  const currentResetMs = input.window.resetsAt ? Date.parse(input.window.resetsAt) : Number.NaN;
-  const windowStartMs =
-    Number.isFinite(currentResetMs) && input.window.windowDurationMins !== undefined
-      ? currentResetMs - input.window.windowDurationMins * 60_000
-      : Number.NaN;
-
-  let totalDelta = 0;
-  for (const run of input.runs) {
-    if (run.modelSelection.instanceId !== input.provider.instanceId) continue;
-    if (run.usageLimitsAfter === undefined) continue;
-    const deltas = resolveRunUsageLimitWindows({
-      driver: input.provider.driver,
-      model: run.modelSelection.model,
-      before: run.usageLimitsBefore,
-      after: run.usageLimitsAfter,
-    });
-    const match = deltas.find((entry) => entry.id === input.window.id);
-    if (!match || match.usedDelta <= 0) continue;
-
-    const runResetMs = match.windowAfter.resetsAt
-      ? Date.parse(match.windowAfter.resetsAt)
-      : Number.NaN;
-    if (
-      Number.isFinite(currentResetMs) &&
-      Number.isFinite(runResetMs) &&
-      currentResetMs > runResetMs + WINDOW_RESET_TOLERANCE_MS
-    ) {
-      continue;
-    }
-    if (
-      Number.isFinite(windowStartMs) &&
-      match.afterAtMs > 0 &&
-      match.afterAtMs < windowStartMs - WINDOW_RESET_TOLERANCE_MS
-    ) {
-      continue;
-    }
-    totalDelta += match.usedDelta;
-  }
-
-  return Number(Math.max(0, totalDelta).toPrecision(12));
 }
 
 function authDotClass(status: ServerProvider["auth"]["status"]): string {
@@ -462,19 +410,56 @@ function usePoolUsageSnapshot(input: {
   };
 }
 
-/** Matches PR #9's timeline tooltip usage bar: h-4 rounded-md bg-muted, opacity-35 remaining fill, outlined diagonal pinstripe thread-used segment, and clipped pace tick. */
+/** The thread's own usage is an outlined pinstripe; its sub-agents' usage is the same, darker. */
+function threadUsageSegmentStyle(color: string, part: "thread" | "subagents"): CSSProperties {
+  return part === "thread"
+    ? {
+        border: `1px solid color-mix(in oklch, ${color} 80%, transparent)`,
+        backgroundImage: `repeating-linear-gradient(135deg, color-mix(in oklch, ${color} 45%, transparent) 0 1.5px, transparent 1.5px 5px)`,
+      }
+    : {
+        border: `1px solid color-mix(in oklch, ${color} 80%, black)`,
+        backgroundColor: `color-mix(in oklch, ${color} 35%, transparent)`,
+        backgroundImage: `repeating-linear-gradient(135deg, color-mix(in oklch, ${color} 85%, black) 0 1.5px, transparent 1.5px 5px)`,
+      };
+}
+
+function ThreadUsageLegendRow({
+  color,
+  part,
+  children,
+}: {
+  readonly color: string;
+  readonly part: "thread" | "subagents";
+  readonly children: string;
+}) {
+  return (
+    <span className="flex items-center gap-1.5">
+      <span
+        aria-hidden
+        className="block size-2 shrink-0 rounded-xs box-border"
+        style={threadUsageSegmentStyle(color, part)}
+      />
+      {children}
+    </span>
+  );
+}
+
+const NO_THREAD_USAGE = { thread: 0, subagents: 0 };
+
+/** Matches PR #9's timeline tooltip usage bar: h-4 rounded-md bg-muted, opacity-35 remaining fill, outlined diagonal pinstripe thread-used segments, and clipped pace tick. */
 function UsageLimitBarRow({
   window,
   label,
   color,
   now,
-  threadUsedPercent = 0,
+  threadUsage = NO_THREAD_USAGE,
 }: {
   readonly window: ServerProviderUsageWindow;
   readonly label?: string;
   readonly color: string;
   readonly now: number;
-  readonly threadUsedPercent?: number;
+  readonly threadUsage?: { readonly thread: number; readonly subagents: number };
 }) {
   const gt = useGT();
   const m = useMessages();
@@ -482,7 +467,13 @@ function UsageLimitBarRow({
   const displayLabel = label ?? window.label;
   const remaining = remainingPercent(window);
   const spent = Math.max(0, 100 - remaining);
-  const clampedThreadUsed = Math.max(0, Math.min(spent, threadUsedPercent));
+  const clampedThreadUsed = Math.max(
+    0,
+    Math.min(spent, threadUsage.thread + threadUsage.subagents),
+  );
+  const threadPart = Math.min(clampedThreadUsed, Math.max(0, threadUsage.thread));
+  const subagentPart = clampedThreadUsed - threadPart;
+  const showsSubagents = formatRunUsageUsedPercent(subagentPart) !== "0";
   const pace = paceOf(window, now);
   const timeLeft = paceRemainingPercent(window, now);
   const paceTickLeft = timeLeft !== null ? `clamp(3px, ${timeLeft}%, calc(100% - 3px))` : null;
@@ -532,6 +523,16 @@ function UsageLimitBarRow({
                 {gt`${{ percent: formatRunUsageUsedPercent(clampedThreadUsed) }}% used in this thread`}
               </span>
             ) : null}
+            {showsSubagents ? (
+              <span className="flex flex-col gap-0.5 pl-1 text-muted-foreground">
+                <ThreadUsageLegendRow color={color} part="thread">
+                  {gt`${{ percent: formatRunUsageUsedPercent(threadPart) }}% main agent`}
+                </ThreadUsageLegendRow>
+                <ThreadUsageLegendRow color={color} part="subagents">
+                  {gt`${{ percent: formatRunUsageUsedPercent(subagentPart) }}% subagents`}
+                </ThreadUsageLegendRow>
+              </span>
+            ) : null}
             {resetsAt ? (
               <span className="text-muted-foreground">{gt`Resets ${{ resetsAt }}`}</span>
             ) : null}
@@ -553,20 +554,36 @@ function UsageLimitBarRow({
                 style={{ width: `${remaining}%`, backgroundColor: color }}
               />
             ) : null}
-            {clampedThreadUsed > 0 ? (
+            {threadPart > 0 ? (
               <span
                 aria-hidden
                 data-testid={`model-card-usage-delta-${window.id}`}
                 className={cn(
                   "absolute inset-y-0 block box-border",
-                  remaining === 0 ? "rounded-md" : "rounded-r-md",
+                  remaining === 0 && "rounded-l-md",
+                  subagentPart === 0 && "rounded-r-md",
                 )}
                 style={{
                   left: `${remaining}%`,
-                  width: `${clampedThreadUsed}%`,
+                  width: `${threadPart}%`,
                   minWidth: "4px",
-                  border: `1px solid color-mix(in oklch, ${color} 80%, transparent)`,
-                  backgroundImage: `repeating-linear-gradient(135deg, color-mix(in oklch, ${color} 45%, transparent) 0 1.5px, transparent 1.5px 5px)`,
+                  ...threadUsageSegmentStyle(color, "thread"),
+                }}
+              />
+            ) : null}
+            {subagentPart > 0 ? (
+              <span
+                aria-hidden
+                data-testid={`model-card-usage-subagents-${window.id}`}
+                className={cn(
+                  "absolute inset-y-0 block box-border rounded-r-md",
+                  remaining === 0 && threadPart === 0 && "rounded-l-md",
+                )}
+                style={{
+                  left: `${remaining + threadPart}%`,
+                  width: `${subagentPart}%`,
+                  minWidth: "4px",
+                  ...threadUsageSegmentStyle(color, "subagents"),
                 }}
               />
             ) : null}
@@ -773,11 +790,11 @@ function OtherPoolUsageSection({
         {!isCompactUnavailableUsage ? (
           <div className="mt-1 flex flex-col gap-2 pb-0.5">
             {displayWindows.map((window) => {
-              const threadUsedPercent = sumThreadUsedPercentForWindow({
-                provider,
+              const threadUsage = threadUsageShareForWindow(
+                provider.instanceId,
                 window,
-                runs: threadRuns,
-              });
+                threadRuns,
+              );
               return (
                 <UsageLimitBarRow
                   key={window.id}
@@ -785,7 +802,7 @@ function OtherPoolUsageSection({
                   label={resolveUsageWindowDisplayLabel(provider, window, gt)}
                   color={accentColor}
                   now={now}
-                  threadUsedPercent={threadUsedPercent}
+                  threadUsage={threadUsage}
                 />
               );
             })}
@@ -1451,11 +1468,11 @@ export function ThreadDetailsModelCard({
                   {usageExpanded ? (
                     <div className="mt-1.5 flex flex-col gap-2 pb-0.5">
                       {displayWindows.map((window) => {
-                        const threadUsedPercent = sumThreadUsedPercentForWindow({
-                          provider,
+                        const threadUsage = threadUsageShareForWindow(
+                          provider.instanceId,
                           window,
-                          runs: threadRuns,
-                        });
+                          threadRuns,
+                        );
                         return (
                           <UsageLimitBarRow
                             key={window.id}
@@ -1463,7 +1480,7 @@ export function ThreadDetailsModelCard({
                             label={resolveUsageWindowDisplayLabel(provider, window, gt)}
                             color={accentColor}
                             now={now}
-                            threadUsedPercent={threadUsedPercent}
+                            threadUsage={threadUsage}
                           />
                         );
                       })}

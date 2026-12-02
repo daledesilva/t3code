@@ -11167,7 +11167,9 @@
   "655e5ff47f47156c": ["Сброс ", ["resetsAt"]],
   "b7d2b3e87fd73e81": ["Осталось ", ["remaining"], "%"],
   "88f4479733c46292": [["remaining"], "% usage left"],
-  "005e1a0fce5035e7": [["percent"], "% used in this thread"],
+  "005e1a0fce5035e7": [["percent"], "% использовано в этом треде"],
+  "040cfd8adbf060d7": [["percent"], "% основной агент"],
+  "0aef6585fb25f56a": [["percent"], "% субагенты"],
   "867e3d4637ba9e8a": ["See ", ["provider"]],
   "7b4d37788c7706c8": [["pool"], " Usage"],
   "26696f72b840be7a": [

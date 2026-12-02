@@ -1055,14 +1055,6 @@ export function ThreadDetailsPoolCardList(props: ThreadDetailsModelCardProps) {
 
   return (
     <div className="flex min-h-0 min-w-0 flex-col gap-2.5" data-thread-details-model-cards>
-      <ThreadDetailsModelCard
-        {...props}
-        providerEntry={selectedPool.providerEntry}
-        selectedModel={selectedPool.selectedModel}
-        poolTitle={selectedPool.poolTitle}
-        isSelected={true}
-        showSelectedChip
-      />
       <OtherTokenPoolsCard
         environmentId={props.environmentId}
         pools={otherPools}
@@ -1076,6 +1068,14 @@ export function ThreadDetailsPoolCardList(props: ThreadDetailsModelCardProps) {
             expanded: !otherPoolsExpanded,
           })
         }
+      />
+      <ThreadDetailsModelCard
+        {...props}
+        providerEntry={selectedPool.providerEntry}
+        selectedModel={selectedPool.selectedModel}
+        poolTitle={selectedPool.poolTitle}
+        isSelected={true}
+        showSelectedChip
       />
     </div>
   );

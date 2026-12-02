@@ -414,12 +414,12 @@ describe("ThreadDetailsModelCard", () => {
     const samePoolCards = () => [...document.querySelectorAll("[data-thread-details-model-card]")];
     // A pool that is both selected and in the history appears in both cards, tagged in neither as both.
     await expect.poll(() => samePoolCards().length).toBe(2);
-    expect(samePoolCards()[0]?.textContent).toContain("Claude");
-    expect(samePoolCards()[0]?.textContent).toContain("Selected");
-    expect(samePoolCards()[0]?.textContent).not.toContain("Thread history");
-    expect(samePoolCards()[1]?.textContent).toContain("Other token pools (1)");
-    expect(samePoolCards()[1]?.textContent).toContain("Thread history");
-    expect(samePoolCards()[1]?.textContent).not.toContain("Selected");
+    expect(samePoolCards()[0]?.textContent).toContain("Other token pools (1)");
+    expect(samePoolCards()[0]?.textContent).toContain("Thread history");
+    expect(samePoolCards()[0]?.textContent).not.toContain("Selected");
+    expect(samePoolCards()[1]?.textContent).toContain("Claude");
+    expect(samePoolCards()[1]?.textContent).toContain("Selected");
+    expect(samePoolCards()[1]?.textContent).not.toContain("Thread history");
     await expect.element(page.getByTestId("model-card-context-buildup")).not.toBeInTheDocument();
     await samePool.unmount();
 
@@ -465,7 +465,7 @@ describe("ThreadDetailsModelCard", () => {
 
     const cards = () => [...document.querySelectorAll("[data-thread-details-model-card]")];
     await expect.poll(() => cards().length).toBe(2);
-    const [selectedCard, otherPoolsCard] = cards();
+    const [otherPoolsCard, selectedCard] = cards();
     expect(selectedCard?.textContent).toContain("Codex");
     expect(selectedCard?.textContent).toContain("Selected");
     expect(selectedCard?.getAttribute("data-collapsed")).toBeNull();
@@ -481,9 +481,9 @@ describe("ThreadDetailsModelCard", () => {
     // Expand the combined card -> leaves the Selected card open, renders non-collapsible "<Pool> Usage" sections without account info or summary
     await page.getByRole("button", { name: "Show other token pools (3)" }).click();
 
-    await expect.poll(() => cards()[1]?.getAttribute("data-collapsed") ?? null).toBeNull();
-    expect(cards()[0]?.getAttribute("data-collapsed")).toBeNull();
-    const expandedOther = cards()[1]!;
+    await expect.poll(() => cards()[0]?.getAttribute("data-collapsed") ?? null).toBeNull();
+    expect(cards()[1]?.getAttribute("data-collapsed")).toBeNull();
+    const expandedOther = cards()[0]!;
     expect(expandedOther.textContent).toContain("Cursor · Cursor Models Usage");
     expect(expandedOther.textContent).toContain("Cursor · Other Models Usage");
     expect(expandedOther.textContent).toContain("Claude Usage");
@@ -511,8 +511,8 @@ describe("ThreadDetailsModelCard", () => {
 
     // Clicking the card header collapses it back without touching the Selected card
     await page.getByRole("button", { name: "Hide other token pools (3)" }).click();
-    await expect.poll(() => cards()[1]?.getAttribute("data-collapsed")).toBe("true");
-    expect(cards()[0]?.getAttribute("data-collapsed")).toBeNull();
+    await expect.poll(() => cards()[0]?.getAttribute("data-collapsed")).toBe("true");
+    expect(cards()[1]?.getAttribute("data-collapsed")).toBeNull();
     await combinedPools.unmount();
   });
 

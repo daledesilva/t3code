@@ -532,6 +532,150 @@ describe("queued run selection diffs", () => {
     expect(resolvePrecedingRunModelSelection({ ...projection, visibleTurnItems: [] })).toBeNull();
   });
 
+  it("omits handoff on the first queued run when no prior conversation has executed", () => {
+    const q1Id = RunId.make("q1");
+    const q2Id = RunId.make("q2");
+    const unstartedProjection = {
+      thread: { modelSelection: { instanceId: claude, model: "claude-opus-4-6" } },
+      providerThreads: [],
+      // Follow-on threads retain a local user_message row for the unstarted first queued run.
+      visibleTurnItems: [
+        {
+          visibility: "local",
+          item: { type: "user_message", runId: q1Id },
+        },
+      ],
+      runs: [
+        {
+          id: q1Id,
+          ordinal: 1,
+          queuePosition: 1,
+          status: "queued",
+          startedAt: null,
+          contextHandoffId: null,
+          providerInstanceId: codex,
+          modelSelection: { instanceId: codex, model: "gpt-5.4" },
+          userMessageId: "m-q1",
+        },
+        {
+          id: q2Id,
+          ordinal: 2,
+          queuePosition: 2,
+          status: "queued",
+          startedAt: null,
+          contextHandoffId: null,
+          providerInstanceId: claude,
+          modelSelection: { instanceId: claude, model: "claude-opus-4-6" },
+          userMessageId: "m-q2",
+        },
+      ],
+      messages: [],
+    } as unknown as OrchestrationV2ThreadProjection;
+
+    const diffs = resolveQueuedRunSelectionDiffs(
+      unstartedProjection,
+      [
+        { run: { modelSelection: { instanceId: codex, model: "gpt-5.4" } } },
+        { run: { modelSelection: { instanceId: claude, model: "claude-opus-4-6" } } },
+        { run: { modelSelection: { instanceId: codex, model: "gpt-5.4" } } },
+      ],
+      providers,
+    );
+
+    // First queued run keeps its provider/model diff badge against the thread default, but has no handoff.
+    expect(diffs[0]).toMatchObject({
+      providerChanged: true,
+      modelChanged: true,
+      contextImplication: null,
+    });
+    // Second queued run hands off from q1 (codex) to claude (never executed before -> full_handoff).
+    expect(diffs[1]).toMatchObject({
+      providerChanged: true,
+      modelChanged: true,
+      contextImplication: {
+        kind: "full_handoff",
+        from: { instanceId: codex, model: "gpt-5.4" },
+        to: { instanceId: claude, model: "claude-opus-4-6" },
+      },
+    });
+    // Returning to codex after q1+q2 is a delta handoff.
+    expect(diffs[2]).toMatchObject({
+      providerChanged: true,
+      modelChanged: true,
+      contextImplication: { kind: "delta_handoff" },
+    });
+
+    // Editing q1 has no preceding conversation and no handoff.
+    expect(
+      resolveComposerContextImplication(
+        unstartedProjection,
+        { instanceId: codex, model: "gpt-5.4" },
+        providers,
+        { editingRunId: q1Id },
+      ),
+    ).toBeNull();
+    expect(
+      resolvePrecedingRunModelSelection(unstartedProjection, { editingRunId: q1Id }),
+    ).toBeNull();
+
+    // Editing q2 compares against q1 (codex), so claude is a full handoff.
+    expect(
+      resolveComposerContextImplication(
+        unstartedProjection,
+        { instanceId: claude, model: "claude-opus-4-6" },
+        providers,
+        { editingRunId: q2Id },
+      ),
+    ).toEqual({
+      kind: "full_handoff",
+      from: { instanceId: codex, model: "gpt-5.4" },
+      to: { instanceId: claude, model: "claude-opus-4-6" },
+    });
+  });
+
+  it("keeps handoff on the first queued run of a forked thread with inherited history", () => {
+    const q1Id = RunId.make("q1");
+    const forkedProjection = {
+      thread: { modelSelection: { instanceId: claude, model: "claude-opus-4-6" } },
+      providerThreads: [],
+      visibleTurnItems: [
+        {
+          visibility: "inherited",
+          item: { type: "user_message", runId: RunId.make("parent-run-1") },
+        },
+      ],
+      runs: [
+        {
+          id: q1Id,
+          ordinal: 1,
+          queuePosition: 1,
+          status: "queued",
+          startedAt: null,
+          contextHandoffId: null,
+          providerInstanceId: codex,
+          modelSelection: { instanceId: codex, model: "gpt-5.4" },
+          userMessageId: "m-q1",
+        },
+      ],
+      messages: [],
+    } as unknown as OrchestrationV2ThreadProjection;
+
+    const diffs = resolveQueuedRunSelectionDiffs(
+      forkedProjection,
+      [{ run: { modelSelection: { instanceId: codex, model: "gpt-5.4" } } }],
+      providers,
+    );
+
+    expect(diffs[0]).toMatchObject({
+      providerChanged: true,
+      contextImplication: {
+        kind: "full_handoff",
+        from: { instanceId: claude, model: "claude-opus-4-6" },
+        to: { instanceId: codex, model: "gpt-5.4" },
+      },
+    });
+  });
+
   it("treats omitted default model options as visibly equal to explicit defaults", () => {
     expect(
       areModelSelectionsVisiblyEqual(

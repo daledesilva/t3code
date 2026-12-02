@@ -83,13 +83,10 @@ export interface ThreadDetailsModelCardProps {
   readonly onOpenProviderSetup?: (instanceId: ProviderInstanceId) => void;
   /** Optional quota pool display title; defaults to the resolved pool title. */
   readonly poolTitle?: string;
-  /** Whether this quota pool has executed runs in the thread's history. */
-  readonly inThreadHistory?: boolean;
   /** Whether this quota pool matches the currently selected composer/edit model. */
   readonly isSelected?: boolean;
-  /** Shows only the header row; pressing it calls `onExpand`. */
-  readonly collapsed?: boolean;
-  readonly onExpand?: () => void;
+  /** Labels the card "Selected" when it sits beside a thread history card. */
+  readonly showSelectedChip?: boolean;
 }
 
 const WINDOW_RESET_TOLERANCE_MS = 60_000;
@@ -1008,7 +1005,8 @@ export function ThreadDetailsPoolCardList(props: ThreadDetailsModelCardProps) {
     threadRuns: historyRuns,
   });
   const selectedPool = pools.find((pool) => pool.isSelected) ?? null;
-  const otherPools = pools.filter((pool) => !pool.isSelected);
+  // A pool that is both selected and in the history appears in both cards.
+  const otherPools = pools.filter((pool) => pool.inThreadHistory);
   const selectionScopeKey = selectedPool
     ? `${selectedPool.poolKey}:${props.isEditingQueuedRun ? "queued" : "main"}`
     : null;
@@ -1026,7 +1024,6 @@ export function ThreadDetailsPoolCardList(props: ThreadDetailsModelCardProps) {
         providerEntry={selectedPool.providerEntry}
         selectedModel={selectedPool.selectedModel}
         poolTitle={selectedPool.poolTitle}
-        inThreadHistory={selectedPool.inThreadHistory}
         isSelected={true}
       />
     );
@@ -1063,15 +1060,8 @@ export function ThreadDetailsPoolCardList(props: ThreadDetailsModelCardProps) {
         providerEntry={selectedPool.providerEntry}
         selectedModel={selectedPool.selectedModel}
         poolTitle={selectedPool.poolTitle}
-        inThreadHistory={selectedPool.inThreadHistory}
         isSelected={true}
-        collapsed={otherPoolsExpanded}
-        onExpand={() =>
-          setOtherPoolsToggle({
-            forSelectionKey: selectionScopeKey,
-            expanded: false,
-          })
-        }
+        showSelectedChip
       />
       <OtherTokenPoolsCard
         environmentId={props.environmentId}
@@ -1107,10 +1097,8 @@ export function ThreadDetailsModelCard({
   cwd,
   onOpenProviderSetup,
   poolTitle: poolTitleProp,
-  inThreadHistory = false,
   isSelected = true,
-  collapsed = false,
-  onExpand,
+  showSelectedChip = false,
 }: ThreadDetailsModelCardProps) {
   const gt = useGT();
   const nowMinute = useNowMinute();
@@ -1299,17 +1287,13 @@ export function ThreadDetailsModelCard({
       : null;
 
   const statusChips: string[] = [];
-  if (inThreadHistory) {
-    statusChips.push(gt("Thread history"));
-  }
   if (isSelected) {
     if (isEditingQueuedRun) {
       statusChips.push(gt("Queued edit"));
-    } else if (inThreadHistory || onExpand !== undefined) {
+    } else if (showSelectedChip) {
       statusChips.push(gt("Selected"));
     }
   }
-  const hasMultipleStatusChips = statusChips.length > 1;
   const providerIcon = (
     <ProviderInstanceIcon
       driverKind={providerEntry.driverKind}
@@ -1321,60 +1305,6 @@ export function ThreadDetailsModelCard({
       iconClassName="size-4"
     />
   );
-
-  if (collapsed) {
-    return (
-      <div
-        className="dropdown-glass isolate min-w-0 shrink-0 overflow-hidden rounded-2xl p-1.5"
-        data-thread-details-model-card
-        data-collapsed="true"
-      >
-        <button
-          type="button"
-          aria-label={gt("Show {pool} details", { pool: poolTitle })}
-          aria-expanded={false}
-          onClick={onExpand}
-          className="flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-md py-1 ps-2 pe-2.5 text-left text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
-        >
-          {providerIcon}
-          <span className="flex min-w-0 flex-1 flex-col items-start gap-1">
-            <span className="w-full truncate text-left text-xs font-medium text-muted-foreground">
-              {poolTitle}
-            </span>
-            {hasMultipleStatusChips ? (
-              <>
-                <span className="flex w-full min-w-0 flex-wrap items-center gap-1">
-                  {statusChips.map((chip) => (
-                    <ModelCardChip key={chip}>{chip}</ModelCardChip>
-                  ))}
-                </span>
-                {usageHeaderSummary ? (
-                  <span className="w-full truncate text-2xs text-muted-foreground tabular-nums">
-                    {usageHeaderSummary}
-                  </span>
-                ) : null}
-              </>
-            ) : (
-              <span className="flex w-full min-w-0 items-center gap-1.5">
-                {statusChips.map((chip) => (
-                  <ModelCardChip key={chip}>{chip}</ModelCardChip>
-                ))}
-                {usageHeaderSummary ? (
-                  <span className="truncate text-2xs text-muted-foreground tabular-nums">
-                    {usageHeaderSummary}
-                  </span>
-                ) : null}
-              </span>
-            )}
-          </span>
-          <ChevronDownIcon
-            aria-hidden
-            className="size-3 shrink-0 -rotate-90 text-muted-foreground"
-          />
-        </button>
-      </div>
-    );
-  }
 
   return (
     <div

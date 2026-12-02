@@ -412,10 +412,14 @@ describe("ThreadDetailsModelCard", () => {
       />,
     );
     const samePoolCards = () => [...document.querySelectorAll("[data-thread-details-model-card]")];
-    await expect.poll(() => samePoolCards().length).toBe(1);
+    // A pool that is both selected and in the history appears in both cards, tagged in neither as both.
+    await expect.poll(() => samePoolCards().length).toBe(2);
     expect(samePoolCards()[0]?.textContent).toContain("Claude");
-    expect(samePoolCards()[0]?.textContent).toContain("Thread history");
     expect(samePoolCards()[0]?.textContent).toContain("Selected");
+    expect(samePoolCards()[0]?.textContent).not.toContain("Thread history");
+    expect(samePoolCards()[1]?.textContent).toContain("Other token pools (1)");
+    expect(samePoolCards()[1]?.textContent).toContain("Thread history");
+    expect(samePoolCards()[1]?.textContent).not.toContain("Selected");
     await expect.element(page.getByTestId("model-card-context-buildup")).not.toBeInTheDocument();
     await samePool.unmount();
 
@@ -474,11 +478,11 @@ describe("ThreadDetailsModelCard", () => {
       otherPoolsCard?.querySelectorAll('[data-testid="other-pools-provider-icons"] > *').length,
     ).toBe(2);
 
-    // Expand the combined card -> collapses Selected card, renders non-collapsible "<Pool> Usage" sections without account info or summary
+    // Expand the combined card -> leaves the Selected card open, renders non-collapsible "<Pool> Usage" sections without account info or summary
     await page.getByRole("button", { name: "Show other token pools (3)" }).click();
 
     await expect.poll(() => cards()[1]?.getAttribute("data-collapsed") ?? null).toBeNull();
-    expect(cards()[0]?.getAttribute("data-collapsed")).toBe("true");
+    expect(cards()[0]?.getAttribute("data-collapsed")).toBeNull();
     const expandedOther = cards()[1]!;
     expect(expandedOther.textContent).toContain("Cursor · Cursor Models Usage");
     expect(expandedOther.textContent).toContain("Cursor · Other Models Usage");
@@ -505,7 +509,7 @@ describe("ThreadDetailsModelCard", () => {
     // Sub-sections are not individually collapsible buttons
     expect(cursorApiSection?.querySelector("button")).toBeNull();
 
-    // Clicking the card header collapses it back and re-expands the Selected card
+    // Clicking the card header collapses it back without touching the Selected card
     await page.getByRole("button", { name: "Hide other token pools (3)" }).click();
     await expect.poll(() => cards()[1]?.getAttribute("data-collapsed")).toBe("true");
     expect(cards()[0]?.getAttribute("data-collapsed")).toBeNull();

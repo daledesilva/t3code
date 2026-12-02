@@ -344,16 +344,17 @@ export function planSidebarDropIntoFollowOnQueue(input: {
 
 /**
  * Resolves the insertion index (`0..itemMidpoints.length`) for a pointer over the
- * enlarged follow-on thread drop area, or `null` when below the waiting divider.
+ * enlarged follow-on thread drop area, or `null` once it is at or below `dropAreaBottom`
+ * (the top of the composer). Anything between the last item and that line drops at the end.
  */
 export function resolveFollowOnDropSlotIndex(input: {
   readonly pointerY: number;
   readonly itemMidpoints: ReadonlyArray<number>;
-  readonly waitingDividerBottom: number | null;
+  readonly dropAreaBottom: number | null;
 }): number | null {
-  const { pointerY, itemMidpoints, waitingDividerBottom } = input;
+  const { pointerY, itemMidpoints, dropAreaBottom } = input;
   if (itemMidpoints.length === 0) return 0;
-  if (waitingDividerBottom !== null && pointerY > waitingDividerBottom + 12) {
+  if (dropAreaBottom !== null && pointerY > dropAreaBottom) {
     return null;
   }
   for (let index = 0; index < itemMidpoints.length; index += 1) {

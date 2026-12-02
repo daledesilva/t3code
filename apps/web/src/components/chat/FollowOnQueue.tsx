@@ -163,14 +163,10 @@ function SortableQueueItemRow({
   );
 }
 
-export function FollowOnWaitingDivider({
-  dividerRef,
-}: {
-  readonly dividerRef?: RefObject<HTMLDivElement | null> | undefined;
-}) {
+export function FollowOnWaitingDivider() {
   const gt = useGT();
   return (
-    <div ref={dividerRef} className="mb-3" data-testid="follow-on-waiting-divider">
+    <div className="mb-3" data-testid="follow-on-waiting-divider">
       <TimelineSystemDivider label={gt("Waiting")} icon={CircleDotDashedIcon} />
     </div>
   );

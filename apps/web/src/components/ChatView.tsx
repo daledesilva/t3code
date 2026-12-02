@@ -3596,7 +3596,6 @@ export default function ChatView(props: ChatViewProps) {
   );
   const followOnDropAreaRef = useRef<HTMLDivElement | null>(null);
   const followOnListRef = useRef<HTMLOListElement | null>(null);
-  const followOnWaitingDividerRef = useRef<HTMLDivElement | null>(null);
   const resolveCurrentFollowOnDropSlot = (pointerY: number): number | null => {
     const itemElements =
       followOnListRef.current?.querySelectorAll<HTMLElement>(
@@ -3606,12 +3605,11 @@ export default function ChatView(props: ChatViewProps) {
       const rect = el.getBoundingClientRect();
       return (rect.top + rect.bottom) / 2;
     });
-    const waitingDividerBottom =
-      followOnWaitingDividerRef.current?.getBoundingClientRect().bottom ?? null;
+    const dropAreaBottom = draftHeroComposerAnchorRef.current?.getBoundingClientRect().top ?? null;
     return resolveFollowOnDropSlotIndex({
       pointerY,
       itemMidpoints,
-      waitingDividerBottom,
+      dropAreaBottom,
     });
   };
   const activeFollowOnDropSlotIndex = useThreadContextDropAreaSnapshot<number | null>(
@@ -4124,7 +4122,7 @@ export default function ChatView(props: ChatViewProps) {
                     </div>
                   ) : null}
                   {showDockedFollowOnQueue && followOnBeforeQueue.length > 0 ? (
-                    <FollowOnWaitingDivider dividerRef={followOnWaitingDividerRef} />
+                    <FollowOnWaitingDivider />
                   ) : null}
                   {showDockedFollowOnQueue && hasQueuedTurns ? queuedRunsControl : null}
                   {isDraftHeroState ? (
@@ -4155,7 +4153,7 @@ export default function ChatView(props: ChatViewProps) {
                             />
                             {followOnBeforeQueue.length > 0 ? (
                               <div className="mt-4">
-                                <FollowOnWaitingDivider dividerRef={followOnWaitingDividerRef} />
+                                <FollowOnWaitingDivider />
                               </div>
                             ) : null}
                           </div>

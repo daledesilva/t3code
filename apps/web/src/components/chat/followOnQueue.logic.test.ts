@@ -356,39 +356,17 @@ describe("resolveFollowOnDropSlotIndex", () => {
       resolveFollowOnDropSlotIndex({
         pointerY: 900,
         itemMidpoints: [],
-        waitingDividerBottom: null,
+        dropAreaBottom: null,
       }),
     ).toBe(0);
   });
 
-  it("maps pointers anywhere above, between, or below items up to the waiting divider", () => {
-    expect(
-      resolveFollowOnDropSlotIndex({
-        pointerY: 10,
-        itemMidpoints: [200, 260],
-        waitingDividerBottom: 340,
-      }),
-    ).toBe(0);
-    expect(
-      resolveFollowOnDropSlotIndex({
-        pointerY: 230,
-        itemMidpoints: [200, 260],
-        waitingDividerBottom: 340,
-      }),
-    ).toBe(1);
-    expect(
-      resolveFollowOnDropSlotIndex({
-        pointerY: 320,
-        itemMidpoints: [200, 260],
-        waitingDividerBottom: 340,
-      }),
-    ).toBe(2);
-    expect(
-      resolveFollowOnDropSlotIndex({
-        pointerY: 420,
-        itemMidpoints: [200, 260],
-        waitingDividerBottom: 340,
-      }),
-    ).toBeNull();
+  it("maps pointers anywhere above, between, or below items down to the composer", () => {
+    const input = { itemMidpoints: [200, 260], dropAreaBottom: 500 };
+    expect(resolveFollowOnDropSlotIndex({ ...input, pointerY: 10 })).toBe(0);
+    expect(resolveFollowOnDropSlotIndex({ ...input, pointerY: 230 })).toBe(1);
+    expect(resolveFollowOnDropSlotIndex({ ...input, pointerY: 320 })).toBe(2);
+    expect(resolveFollowOnDropSlotIndex({ ...input, pointerY: 480 })).toBe(2);
+    expect(resolveFollowOnDropSlotIndex({ ...input, pointerY: 520 })).toBeNull();
   });
 });

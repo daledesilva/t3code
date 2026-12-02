@@ -870,6 +870,42 @@ export const OrchestrationV2RunUsageLimitsUpdated = Schema.Struct({
 });
 export type OrchestrationV2RunUsageLimitsUpdated = typeof OrchestrationV2RunUsageLimitsUpdated.Type;
 
+const UsagePercent = Schema.Number.check(Schema.isGreaterThanOrEqualTo(0));
+
+/**
+ * This run's estimated share of one provider usage window. Account-wide usage that changes while
+ * several runs are active is split between them by how long each was active.
+ */
+export const OrchestrationV2RunUsageShareWindow = Schema.Struct({
+  providerInstanceId: ProviderInstanceId,
+  id: TrimmedNonEmptyString,
+  /** The window period the share belongs to; a later period starts the share again. */
+  resetsAt: Schema.optional(IsoDateTime),
+  /** Spent while this run was active, including its provider-native sub-agents. */
+  usedPercent: UsagePercent,
+  /** Spent by T3 sub-agent threads this run's thread started, and their own sub-agents. */
+  childThreadsUsedPercent: UsagePercent,
+});
+export type OrchestrationV2RunUsageShareWindow = typeof OrchestrationV2RunUsageShareWindow.Type;
+
+export const OrchestrationV2RunUsageShare = Schema.Struct({
+  windows: ForwardCompatibleArray(OrchestrationV2RunUsageShareWindow),
+  /**
+   * The part of `usedPercent` spent by provider-native sub-agents, from the provider's token
+   * counts. Claude's counts also include its context compaction.
+   */
+  nativeSubagentFraction: Schema.optional(
+    Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
+  ),
+});
+export type OrchestrationV2RunUsageShare = typeof OrchestrationV2RunUsageShare.Type;
+
+export const OrchestrationV2RunUsageShareUpdated = Schema.Struct({
+  runId: RunId,
+  usageShare: OrchestrationV2RunUsageShare,
+});
+export type OrchestrationV2RunUsageShareUpdated = typeof OrchestrationV2RunUsageShareUpdated.Type;
+
 export const OrchestrationV2ThreadLaunchWorkspaceStrategy = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("root"),
@@ -948,6 +984,7 @@ export const OrchestrationV2Run = Schema.Struct({
   freshContext: Schema.optional(Schema.Boolean),
   usageLimitsBefore: Schema.optional(OrchestrationV2RunUsageLimitsSnapshot),
   usageLimitsAfter: Schema.optional(OrchestrationV2RunUsageLimitsSnapshot),
+  usageShare: Schema.optional(OrchestrationV2RunUsageShare),
   /** The JSON Schema of the result this run was asked to return as data. */
   outputSchema: Schema.optional(Schema.Record(Schema.String, Schema.Json)),
   /**
@@ -2383,6 +2420,11 @@ export const OrchestrationV2DomainEvent = Schema.Union([
   }),
   Schema.Struct({
     ...OrchestrationV2EventBase.fields,
+    type: Schema.Literal("run.usage-share-updated"),
+    payload: OrchestrationV2RunUsageShareUpdated,
+  }),
+  Schema.Struct({
+    ...OrchestrationV2EventBase.fields,
     type: Schema.Literal("run.output-submitted"),
     payload: OrchestrationV2RunOutputSubmitted,
   }),
@@ -3360,6 +3402,11 @@ export const OrchestrationV2DomainEventJson = Schema.Union([
     ...OrchestrationV2JsonEventBaseFields,
     type: Schema.Literal("run.usage-limits-updated"),
     payload: OrchestrationV2RunUsageLimitsUpdated,
+  }),
+  Schema.Struct({
+    ...OrchestrationV2JsonEventBaseFields,
+    type: Schema.Literal("run.usage-share-updated"),
+    payload: OrchestrationV2RunUsageShareUpdated,
   }),
   Schema.Struct({
     ...OrchestrationV2JsonEventBaseFields,

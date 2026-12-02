@@ -20,7 +20,7 @@ import {
 } from "@t3tools/shared/usageLimits";
 import { limitsNotice } from "@t3tools/shared/usageLimitsCopy";
 import { Link } from "@tanstack/react-router";
-import { useGT, useMessages } from "gt-react";
+import { part, plural, useGT, useMessages } from "gt-react";
 import {
   AlertTriangleIcon,
   BoxIcon,
@@ -243,7 +243,7 @@ function UnknownCapabilitySection({
           }
           label={reason}
         >
-          {gt("Unknown")}
+          {gt`Unknown`}
         </SharedTooltipTrigger>
       </div>
     </ThreadDetailsSection>
@@ -264,11 +264,7 @@ function CollapsibleSkillsAndCommandsSection({
   if (total === 0) return null;
 
   const hasBoth = skills.length > 0 && commands.length > 0;
-  const title = hasBoth
-    ? gt("Skills · Commands")
-    : skills.length > 0
-      ? gt("Skills")
-      : gt("Commands");
+  const title = hasBoth ? gt`Skills · Commands` : skills.length > 0 ? gt`Skills` : gt`Commands`;
   const countLabel = hasBoth
     ? `${skills.length} · ${commands.length}`
     : String(skills.length > 0 ? skills.length : commands.length);
@@ -300,7 +296,7 @@ function CollapsibleSkillsAndCommandsSection({
                 {hasBoth ? (
                   <div className="flex items-center gap-2 px-2.5 py-1 select-none">
                     <BoxIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-                    <span className="text-xs font-medium text-foreground/85">{gt("Skills")}</span>
+                    <span className="text-xs font-medium text-foreground/85">{gt`Skills`}</span>
                     <span aria-hidden className="h-px flex-1 bg-border/50" />
                     <span className="text-2xs font-normal text-muted-foreground tabular-nums">
                       {skills.length}
@@ -324,7 +320,7 @@ function CollapsibleSkillsAndCommandsSection({
                 {hasBoth ? (
                   <div className="flex items-center gap-2 px-2.5 py-1 select-none">
                     <TerminalIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
-                    <span className="text-xs font-medium text-foreground/85">{gt("Commands")}</span>
+                    <span className="text-xs font-medium text-foreground/85">{gt`Commands`}</span>
                     <span aria-hidden className="h-px flex-1 bg-border/50" />
                     <span className="text-2xs font-normal text-muted-foreground tabular-nums">
                       {commands.length}
@@ -358,44 +354,29 @@ function formatWindowTimeLeft(
   const mins = window.windowDurationMins;
   if (mins !== undefined && mins > 0) {
     if (mins % (24 * 60) === 0) {
-      return gt("{timeLeft}% of {days} day window left", {
-        timeLeft,
-        days: mins / (24 * 60),
-      });
+      return gt`${{ timeLeft }}% of ${{ days: mins / (24 * 60) }} day window left`;
     }
     if (mins % 60 === 0) {
-      return gt("{timeLeft}% of {hours} hour window left", {
-        timeLeft,
-        hours: mins / 60,
-      });
+      return gt`${{ timeLeft }}% of ${{ hours: mins / 60 }} hour window left`;
     }
     if (mins >= 24 * 60) {
-      return gt("{timeLeft}% of {days} day window left", {
-        timeLeft,
-        days: Math.round(mins / (24 * 60)),
-      });
+      return gt`${{ timeLeft }}% of ${{ days: Math.round(mins / (24 * 60)) }} day window left`;
     }
     if (mins >= 60) {
-      return gt("{timeLeft}% of {hours} hour window left", {
-        timeLeft,
-        hours: Math.round(mins / 60),
-      });
+      return gt`${{ timeLeft }}% of ${{ hours: Math.round(mins / 60) }} hour window left`;
     }
-    return gt("{timeLeft}% of {minutes} minute window left", {
-      timeLeft,
-      minutes: mins,
-    });
+    return gt`${{ timeLeft }}% of ${{ minutes: mins }} minute window left`;
   }
   if (window.kind === "session") {
-    return gt("{timeLeft}% of {hours} hour window left", { timeLeft, hours: 5 });
+    return gt`${{ timeLeft }}% of ${{ hours: 5 }} hour window left`;
   }
   if (window.kind === "weekly") {
-    return gt("{timeLeft}% of {days} day window left", { timeLeft, days: 7 });
+    return gt`${{ timeLeft }}% of ${{ days: 7 }} day window left`;
   }
   if (window.kind === "monthly") {
-    return gt("{timeLeft}% of {days} day window left", { timeLeft, days: 30 });
+    return gt`${{ timeLeft }}% of ${{ days: 30 }} day window left`;
   }
-  return gt("{timeLeft}% of window left", { timeLeft });
+  return gt`${{ timeLeft }}% of window left`;
 }
 
 function resolveUsageWindowDisplayLabel(
@@ -410,7 +391,7 @@ function resolveUsageWindowDisplayLabel(
       window.id === "apiPercentUsed" ||
       window.id === "totalPercentUsed")
   ) {
-    return gt("Monthly");
+    return gt`Monthly`;
   }
   return window.label;
 }
@@ -470,9 +451,7 @@ function usePoolUsageSnapshot(input: {
       const notice = limitsNotice(resolvedLimits.limits, m);
       if (notice !== null) return notice;
     }
-    return gt("{provider} doesn't expose usage limits.", {
-      provider: input.providerEntry.displayName,
-    });
+    return gt`${{ provider: input.providerEntry.displayName }} doesn't expose usage limits.`;
   })();
   return {
     displayWindows,
@@ -513,9 +492,9 @@ function UsageLimitBarRow({
     : null;
 
   const summary = [
-    gt("{label}: {remaining}% usage left", { label: displayLabel, remaining }),
+    gt`${{ label: displayLabel }}: ${{ remaining }}% usage left`,
     windowTimeLeftLabel,
-    resetsAt ? gt("Resets {resetsAt}", { resetsAt }) : null,
+    resetsAt ? gt`Resets ${{ resetsAt }}` : null,
   ]
     .filter((part): part is string => part !== null)
     .join(", ");
@@ -531,7 +510,7 @@ function UsageLimitBarRow({
         </Link>
         <span className="flex shrink-0 items-center gap-1.5 font-medium text-foreground tabular-nums">
           {pace ? <PaceIcon pace={pace} /> : null}
-          <span>{gt("{remaining}% left", { remaining })}</span>
+          <span>{gt`${{ remaining }}% left`}</span>
         </span>
       </div>
       <SharedTooltipTrigger
@@ -544,19 +523,17 @@ function UsageLimitBarRow({
         }
         label={
           <div className="flex flex-col gap-0.5">
-            <span className="text-foreground">{gt("{remaining}% usage left", { remaining })}</span>
+            <span className="text-foreground">{gt`${{ remaining }}% usage left`}</span>
             {windowTimeLeftLabel ? (
               <span className="text-muted-foreground">{windowTimeLeftLabel}</span>
             ) : null}
             {clampedThreadUsed > 0 && formatRunUsageUsedPercent(clampedThreadUsed) !== "0" ? (
               <span className="text-muted-foreground">
-                {gt("{percent}% used in this thread", {
-                  percent: formatRunUsageUsedPercent(clampedThreadUsed),
-                })}
+                {gt`${{ percent: formatRunUsageUsedPercent(clampedThreadUsed) }}% used in this thread`}
               </span>
             ) : null}
             {resetsAt ? (
-              <span className="text-muted-foreground">{gt("Resets {resetsAt}", { resetsAt })}</span>
+              <span className="text-muted-foreground">{gt`Resets ${{ resetsAt }}`}</span>
             ) : null}
           </div>
         }
@@ -631,7 +608,7 @@ function UsageUnavailableAction({
         }
         label={reason}
       >
-        <span>{gt("See {provider}", { provider: providerDisplayName })}</span>
+        <span>{gt`See ${{ provider: providerDisplayName }}`}</span>
         <ExternalLinkIcon className="size-3 shrink-0" aria-hidden />
       </SharedTooltipTrigger>
     );
@@ -649,7 +626,7 @@ function UsageUnavailableAction({
       }
       label={reason}
     >
-      {gt("Unknown")}
+      {gt`Unknown`}
     </SharedTooltipTrigger>
   );
 }
@@ -700,7 +677,7 @@ function UsageUnavailableRow({
       className="flex items-center justify-between gap-2 px-2.5 text-2xs leading-none"
       data-testid={appUrl !== null ? "model-card-usage-open-app" : "model-card-usage-unknown"}
     >
-      <span className="truncate text-muted-foreground">{gt("Usage limits")}</span>
+      <span className="truncate text-muted-foreground">{gt`Usage limits`}</span>
       <UsageUnavailableAction
         providerDisplayName={providerDisplayName}
         reason={reason}
@@ -748,7 +725,7 @@ function OtherPoolUsageSection({
       now,
     });
   const usageAppUrl = resolveProviderUsageAppUrl(provider.driver, externalUsage?.url);
-  const sectionTitle = gt("{pool} Usage", { pool: pool.poolTitle });
+  const sectionTitle = gt`${{ pool: pool.poolTitle }} Usage`;
   const isCompactUnavailableUsage =
     displayWindows.length === 0 &&
     usageUnavailableReason !== null &&
@@ -828,9 +805,13 @@ function OtherPoolUsageSection({
               >
                 <RotateCcwIcon className="size-3.5 shrink-0" aria-hidden />
                 <span className="min-w-0 flex-1 truncate">
-                  {gt("{count, plural, one {{count} reset credit} other {{count} reset credits}}", {
-                    count: resetCredits.availableCount,
-                  })}
+                  {gt`${plural(
+                    { count: resetCredits.availableCount },
+                    {
+                      one: part`${{ count: resetCredits.availableCount }} reset credit`,
+                      other: part`${{ count: resetCredits.availableCount }} reset credits`,
+                    },
+                  )}`}
                 </span>
               </Link>
             ) : null}
@@ -882,7 +863,7 @@ function OtherTokenPoolsCard({
     uniqueProviderEntries.push(pool.providerEntry);
   }
 
-  const title = gt("Other token pools ({count})", { count: pools.length });
+  const title = gt`Other token pools (${{ count: pools.length }})`;
   const providerIcons = (
     <span className="flex items-center gap-1" data-testid="other-pools-provider-icons">
       {uniqueProviderEntries.map((entry) => (
@@ -910,7 +891,7 @@ function OtherTokenPoolsCard({
       >
         <button
           type="button"
-          aria-label={gt("Show other token pools ({count})", { count: pools.length })}
+          aria-label={gt`Show other token pools (${{ count: pools.length }})`}
           aria-expanded={false}
           onClick={onToggle}
           className="flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-md py-1 ps-2 pe-2.5 text-left text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
@@ -921,7 +902,7 @@ function OtherTokenPoolsCard({
             </span>
             <span className="flex w-full min-w-0 flex-wrap items-center gap-1.5">
               {providerIcons}
-              <ModelCardChip>{gt("Thread history")}</ModelCardChip>
+              <ModelCardChip>{gt`Thread history`}</ModelCardChip>
             </span>
           </span>
           <ChevronDownIcon
@@ -949,7 +930,7 @@ function OtherTokenPoolsCard({
           >
             <button
               type="button"
-              aria-label={gt("Hide other token pools ({count})", { count: pools.length })}
+              aria-label={gt`Hide other token pools (${{ count: pools.length }})`}
               aria-expanded={true}
               onClick={onToggle}
               className="flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-md py-1 ps-2 pe-2.5 text-left text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
@@ -960,7 +941,7 @@ function OtherTokenPoolsCard({
                 </span>
                 <span className="flex w-full min-w-0 flex-wrap items-center gap-1.5">
                   {providerIcons}
-                  <ModelCardChip>{gt("Thread history")}</ModelCardChip>
+                  <ModelCardChip>{gt`Thread history`}</ModelCardChip>
                 </span>
               </span>
               <ChevronDownIcon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
@@ -1172,12 +1153,12 @@ export function ThreadDetailsModelCard({
   const auth = provider.auth;
   const authPrimaryLabel = (() => {
     if (auth.status === "authenticated") {
-      return auth.label ?? gt("Authenticated", { $context: "provider auth status" });
+      return auth.label ?? gt({ context: "provider auth status" })`Authenticated`;
     }
     if (auth.status === "unauthenticated") {
-      return gt("Signed out", { $context: "provider auth status" });
+      return gt({ context: "provider auth status" })`Signed out`;
     }
-    return auth.label ?? gt("Auth unknown", { $context: "provider auth status" });
+    return auth.label ?? gt({ context: "provider auth status" })`Auth unknown`;
   })();
   const authEmail = auth.email?.trim() || null;
   const authFallbackDetail = !authEmail ? (auth.endpoint ?? auth.type ?? null) : null;
@@ -1194,23 +1175,21 @@ export function ThreadDetailsModelCard({
     ) {
       return (
         provider.compatibilityAdvisory.message ??
-        gt("Provider version is incompatible", { $context: "provider health advisory" })
+        gt({ context: "provider health advisory" })`Provider version is incompatible`
       );
     }
     if (provider.status === "error" || provider.status === "warning") {
       return (
         provider.message ??
         provider.unavailableReason ??
-        gt("Provider needs attention", { $context: "provider health advisory" })
+        gt({ context: "provider health advisory" })`Provider needs attention`
       );
     }
     if (
       provider.versionAdvisory?.status === "behind_latest" &&
       provider.versionAdvisory.latestVersion
     ) {
-      return gt("Update available ({version})", {
-        version: provider.versionAdvisory.latestVersion,
-      });
+      return gt`Update available (${{ version: provider.versionAdvisory.latestVersion }})`;
     }
     return null;
   })();
@@ -1233,7 +1212,7 @@ export function ThreadDetailsModelCard({
   const usageAppUrl = resolveProviderUsageAppUrl(provider.driver, externalUsage?.url);
   const usageHeaderSummary = (() => {
     if (displayWindows.length === 0) {
-      return usageUnavailableReason !== null && usageAppUrl === null ? gt("Unknown") : "";
+      return usageUnavailableReason !== null && usageAppUrl === null ? gt`Unknown` : "";
     }
     const parts: string[] = [];
     for (const window of displayWindows.slice(0, 2)) {
@@ -1250,9 +1229,7 @@ export function ThreadDetailsModelCard({
     !isSignedOut &&
     providerMcpServers.length === 0 &&
     !MCP_DISCOVERY_SUPPORTED_DRIVERS.has(provider.driver)
-      ? gt("{provider} doesn't expose its configured MCP servers.", {
-          provider: providerEntry.displayName,
-        })
+      ? gt`${{ provider: providerEntry.displayName }} doesn't expose its configured MCP servers.`
       : null;
   const providerModeLimits = runtimeModeLimits.filter(
     (limit) => limit.reason !== "project-settings",
@@ -1281,17 +1258,15 @@ export function ThreadDetailsModelCard({
     skillNames.length === 0 &&
     commandNames.length === 0 &&
     !SKILLS_OR_COMMANDS_SUPPORTED_DRIVERS.has(provider.driver)
-      ? gt("{provider} doesn't expose skills or commands.", {
-          provider: providerEntry.displayName,
-        })
+      ? gt`${{ provider: providerEntry.displayName }} doesn't expose skills or commands.`
       : null;
 
   const statusChips: string[] = [];
   if (isSelected) {
     if (isEditingQueuedRun) {
-      statusChips.push(gt("Queued edit"));
+      statusChips.push(gt`Queued edit`);
     } else if (showSelectedChip) {
-      statusChips.push(gt("Selected"));
+      statusChips.push(gt`Selected`);
     }
   }
   const providerIcon = (
@@ -1315,14 +1290,14 @@ export function ThreadDetailsModelCard({
         <div className="flex flex-col">
           <ThreadDetailsSection
             headingId="thread-details-model-header"
-            title={gt("Model and provider")}
+            title={gt`Model and provider`}
             separated={false}
             showHeading={false}
           >
             <div className="flex flex-col">
               <button
                 type="button"
-                aria-label={gt("Pool details: {pool}", { pool: poolTitle })}
+                aria-label={gt`Pool details: ${{ pool: poolTitle }}`}
                 aria-expanded={headerExpanded}
                 onClick={() => setHeaderExpanded((current) => !current)}
                 className="flex min-h-8 w-full cursor-pointer items-center gap-2 rounded-md py-1 ps-2 pe-2.5 text-left text-xs font-medium outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/70"
@@ -1364,7 +1339,7 @@ export function ThreadDetailsModelCard({
                     </span>
                     {version ? (
                       <span className="truncate font-mono text-2xs leading-snug text-muted-foreground">
-                        {gt("Version {version}", { version })}
+                        {gt`Version ${{ version }}`}
                       </span>
                     ) : null}
                     {advisoryMessage ? (
@@ -1390,11 +1365,11 @@ export function ThreadDetailsModelCard({
 
                   {startsFreshSession ? (
                     <span className="text-2xs leading-snug text-muted-foreground">
-                      {gt("Starts a new session on next send")}
+                      {gt`Starts a new session on next send`}
                     </span>
                   ) : switchesProvider || switchesModel ? (
                     <span className="text-2xs leading-snug text-muted-foreground">
-                      {gt("Switches on next send")}
+                      {gt`Switches on next send`}
                     </span>
                   ) : null}
 
@@ -1414,9 +1389,9 @@ export function ThreadDetailsModelCard({
                         <RedactedSensitiveText
                           key={authEmail}
                           value={authEmail}
-                          ariaLabel={gt("Toggle account email visibility")}
-                          revealTooltip={gt("Click to reveal email")}
-                          hideTooltip={gt("Click to hide email")}
+                          ariaLabel={gt`Toggle account email visibility`}
+                          revealTooltip={gt`Click to reveal email`}
+                          hideTooltip={gt`Click to hide email`}
                           className="w-fit max-w-full truncate text-left"
                         />
                       ) : !canSignIn && authFallbackDetail ? (
@@ -1432,7 +1407,7 @@ export function ThreadDetailsModelCard({
                         onClick={() => onOpenProviderSetup(provider.instanceId)}
                       >
                         <KeyRoundIcon className="size-3" aria-hidden />
-                        {gt("Sign in")}
+                        {gt`Sign in`}
                       </ThreadDetailsControl>
                     ) : null}
                   </div>
@@ -1445,7 +1420,7 @@ export function ThreadDetailsModelCard({
             !hasExpandableUsageDetails && usageUnavailableReason !== null ? (
               <UsageUnavailableSection
                 headingId="thread-details-model-usage-heading"
-                title={gt("Usage")}
+                title={gt`Usage`}
                 providerDisplayName={providerEntry.displayName}
                 reason={usageUnavailableReason}
                 appUrl={usageAppUrl}
@@ -1453,7 +1428,7 @@ export function ThreadDetailsModelCard({
             ) : (
               <ThreadDetailsSection
                 headingId="thread-details-model-usage-heading"
-                title={gt("Usage")}
+                title={gt`Usage`}
                 showHeading={false}
               >
                 <div className="flex flex-col">
@@ -1470,7 +1445,7 @@ export function ThreadDetailsModelCard({
                       ) : undefined
                     }
                   >
-                    {gt("Usage")}
+                    {gt`Usage`}
                   </CollapsibleSectionHeader>
 
                   {usageExpanded ? (
@@ -1508,10 +1483,13 @@ export function ThreadDetailsModelCard({
                         >
                           <RotateCcwIcon className="size-3.5 shrink-0" aria-hidden />
                           <span className="min-w-0 flex-1 truncate">
-                            {gt(
-                              "{count, plural, one {{count} reset credit} other {{count} reset credits}}",
+                            {gt`${plural(
                               { count: resetCredits.availableCount },
-                            )}
+                              {
+                                one: part`${{ count: resetCredits.availableCount }} reset credit`,
+                                other: part`${{ count: resetCredits.availableCount }} reset credits`,
+                              },
+                            )}`}
                           </span>
                         </Link>
                       ) : null}
@@ -1540,14 +1518,14 @@ export function ThreadDetailsModelCard({
               {mcpUnavailableReason !== null ? (
                 <UnknownCapabilitySection
                   headingId="thread-details-provider-mcp-heading"
-                  title={gt("MCP servers")}
+                  title={gt`MCP servers`}
                   reason={mcpUnavailableReason}
                   testId="thread-details-provider-mcp-unknown"
                 />
               ) : (
                 <ThreadDetailsMcpSection
                   headingId="thread-details-provider-mcp-heading"
-                  title={gt("MCP servers")}
+                  title={gt`MCP servers`}
                   servers={providerMcpServers}
                 />
               )}
@@ -1555,7 +1533,7 @@ export function ThreadDetailsModelCard({
               {skillsCommandsUnavailableReason !== null ? (
                 <UnknownCapabilitySection
                   headingId="thread-details-skills-commands-heading"
-                  title={gt("Skills · Commands")}
+                  title={gt`Skills · Commands`}
                   reason={skillsCommandsUnavailableReason}
                   testId="thread-details-skills-commands-unknown"
                 />
@@ -1568,7 +1546,7 @@ export function ThreadDetailsModelCard({
           {headerExpanded ? (
             <ThreadDetailsModeLimitsSection
               headingId="thread-details-provider-mode-limits-heading"
-              title={gt("Provider restrictions")}
+              title={gt`Provider restrictions`}
               limits={providerModeLimits}
             />
           ) : null}

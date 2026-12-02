@@ -374,7 +374,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
               {repoMcpServers.length > 0 ? (
                 <ThreadDetailsMcpSection
                   headingId="thread-details-repo-mcp-heading"
-                  title={gt("Repo MCPs")}
+                  title={gt`Repo MCPs`}
                   servers={repoMcpServers}
                   showSource
                 />
@@ -383,7 +383,7 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
               {repoModeLimits.length > 0 ? (
                 <ThreadDetailsModeLimitsSection
                   headingId="thread-details-repo-mode-limits-heading"
-                  title={gt("Repo restrictions")}
+                  title={gt`Repo restrictions`}
                   limits={repoModeLimits}
                 />
               ) : null}

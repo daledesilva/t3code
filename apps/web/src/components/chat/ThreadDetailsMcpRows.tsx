@@ -33,15 +33,15 @@ function McpServerRow({
   const statusLabel = (() => {
     switch (server.status) {
       case "connected":
-        return gt("Connected", { $context: "MCP server status" });
+        return gt({ context: "MCP server status" })`Connected`;
       case "configured":
-        return gt("Ready", { $context: "MCP server status" });
+        return gt({ context: "MCP server status" })`Ready`;
       case "needs-auth":
-        return gt("Needs sign-in", { $context: "MCP server status" });
+        return gt({ context: "MCP server status" })`Needs sign-in`;
       case "failed":
-        return gt("Failed", { $context: "MCP server status" });
+        return gt({ context: "MCP server status" })`Failed`;
       case "disabled":
-        return gt("Disabled", { $context: "MCP server status" });
+        return gt({ context: "MCP server status" })`Disabled`;
     }
   })();
 
@@ -89,7 +89,7 @@ function McpServerRow({
           ) : null}
           {server.transport ? (
             <span className="text-muted-foreground">
-              {gt("Transport: {transport}", { transport: server.transport })}
+              {gt`Transport: ${{ transport: server.transport }}`}
             </span>
           ) : null}
         </div>
@@ -175,26 +175,26 @@ export function ThreadDetailsModeLimitsSection({
   const modeLabel = (mode: ProviderRuntimeModeLimit["mode"]) => {
     switch (mode) {
       case "approval-required":
-        return gt("Approval required");
+        return gt`Approval required`;
       case "auto-accept-edits":
-        return gt("Auto-accept edits");
+        return gt`Auto-accept edits`;
       case "auto":
-        return gt("Auto");
+        return gt`Auto`;
       case "full-access":
-        return gt("Full access");
+        return gt`Full access`;
     }
   };
 
   const reasonLabel = (reason: ProviderRuntimeModeLimit["reason"]) => {
     switch (reason) {
       case "managed-settings":
-        return gt("Disabled by managed settings");
+        return gt`Disabled by managed settings`;
       case "user-settings":
-        return gt("Disabled by user settings");
+        return gt`Disabled by user settings`;
       case "project-settings":
-        return gt("Disabled by project settings");
+        return gt`Disabled by project settings`;
       case "settings":
-        return gt("Disabled by settings");
+        return gt`Disabled by settings`;
     }
   };
 
@@ -218,7 +218,7 @@ export function ThreadDetailsModeLimitsSection({
             >
               <ShieldAlertIcon className="size-3.5 shrink-0 text-warning" aria-hidden />
               <span className="min-w-0 flex-1 truncate">
-                {gt("{mode} restricted", { mode: modeLabel(limit.mode) })}
+                {gt`${{ mode: modeLabel(limit.mode) }} restricted`}
               </span>
             </TooltipTrigger>
             <TooltipPopup side="left" sideOffset={16}>

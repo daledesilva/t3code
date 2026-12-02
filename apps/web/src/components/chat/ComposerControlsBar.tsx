@@ -300,9 +300,7 @@ export function ComposerControlsBar(props: {
       ? resolveSelectionDisplay(precedingModelSelection, providerInstanceEntries)
       : null;
   const revertLabel =
-    precedingDisplay !== null
-      ? gt("Revert to {model}", { model: precedingDisplay.modelLabel })
-      : null;
+    precedingDisplay !== null ? gt`Revert to ${{ model: precedingDisplay.modelLabel }}` : null;
   const handleRevertModelSelection = () => {
     if (!precedingModelSelection) return;
     const nextModelSelection: ModelSelection =
@@ -340,7 +338,7 @@ export function ComposerControlsBar(props: {
       className="shrink-0"
     >
       <CircleAlertIcon className="size-4" />
-      {providerSetupInstanceId ? gt("Open provider settings") : gt("No provider available")}
+      {providerSetupInstanceId ? gt`Open provider settings` : gt`No provider available`}
     </ComposerControl>
   ) : (
     <>

@@ -663,6 +663,142 @@ it("shows minimal top-left model diff badges and context implications only when 
   );
 });
 
+it("hides the Context handoff chip on the first queued item when no prior turn has run", async () => {
+  setup();
+  const { ProviderInstanceId } = await import("@t3tools/contracts");
+  const claude = ProviderInstanceId.make("claudeAgent");
+  const cursor = ProviderInstanceId.make("cursor");
+  const firstRunId = "run:first-queued" as never;
+  const base = makeThreadProjectionFixture();
+  const registry = AtomRegistry.make();
+  await using stack = new AsyncDisposableStack();
+  stack.defer(() => registry.dispose());
+
+  registry.set(
+    state.threadState,
+    AsyncResult.success<EnvironmentThreadState>({
+      ...EMPTY_ENVIRONMENT_THREAD_STATE,
+      data: Option.some({
+        ...base,
+        thread: {
+          ...base.thread,
+          modelSelection: { instanceId: claude, model: "claude-sonnet-5-5" },
+        },
+        runs: [
+          {
+            id: firstRunId,
+            threadId: base.thread.id,
+            ordinal: 1,
+            providerInstanceId: cursor,
+            modelSelection: { instanceId: cursor, model: "claude-sonnet-4-5" },
+            providerThreadId: null,
+            userMessageId: MessageId.make("message:first-queued"),
+            rootNodeId: null,
+            activeAttemptId: null,
+            status: "queued",
+            queuePosition: 1,
+            requestedAt: DateTime.makeUnsafe("2026-10-27T12:00:00.000Z"),
+            startedAt: null,
+            completedAt: null,
+            checkpointId: null,
+            contextHandoffId: null,
+          },
+        ],
+        visibleTurnItems: [
+          {
+            position: 0,
+            visibility: "local",
+            sourceThreadId: base.thread.id,
+            sourceItemId: "item:first-queued" as never,
+            item: {
+              id: "item:first-queued" as never,
+              threadId: base.thread.id,
+              runId: firstRunId,
+              nodeId: null,
+              providerTurnId: null,
+              nativeItemRef: null,
+              parentItemId: null,
+              ordinal: 1,
+              status: "completed",
+              title: null,
+              startedAt: null,
+              completedAt: DateTime.makeUnsafe("2026-10-27T12:00:00.000Z"),
+              updatedAt: DateTime.makeUnsafe("2026-10-27T12:00:00.000Z"),
+              type: "user_message",
+              createdBy: "user",
+              creationSource: "web",
+              providerThreadId: null,
+              messageId: MessageId.make("message:first-queued"),
+              inputIntent: "turn_start",
+              text: "First prompt after prerequisite",
+              attachments: [],
+            },
+          },
+        ],
+        providerThreads: [],
+      }),
+    }),
+  );
+  registry.set(state.providers, [
+    {
+      instanceId: claude,
+      driver: "claudeAgent",
+      displayName: "Claude",
+      enabled: true,
+      models: [
+        {
+          slug: "claude-sonnet-5-5",
+          name: "Claude Sonnet 5.5",
+          shortName: "Sonnet 5.5",
+          isCustom: false,
+          capabilities: null,
+        },
+      ],
+    },
+    {
+      instanceId: cursor,
+      driver: "cursor",
+      displayName: "Cursor",
+      enabled: true,
+      models: [
+        {
+          slug: "claude-sonnet-4-5",
+          name: "Claude Sonnet 4.5",
+          shortName: "Sonnet 4.5",
+          isCustom: false,
+          capabilities: null,
+        },
+      ],
+    },
+  ]);
+  state.workflow = {
+    activeRun: null,
+    canPromoteToSteer: false,
+    queuedRuns: [
+      {
+        run: {
+          id: firstRunId,
+          userMessageId: "message:first-queued",
+          modelSelection: { instanceId: cursor, model: "claude-sonnet-4-5" },
+        },
+        text: "First prompt after prerequisite",
+        attachments: [],
+      },
+    ],
+  };
+
+  await using screen = await renderUi(
+    <RegistryContext.Provider value={registry}>
+      <QueuedRunsControl {...baseProps} />
+    </RegistryContext.Provider>,
+  );
+
+  const badges = screen.container.querySelectorAll('[data-slot="queued-model-badge"]');
+  expect(badges).toHaveLength(1);
+  expect(badges[0]?.textContent).toContain("Sonnet 4.5");
+  expect(screen.container.querySelectorAll('[data-slot="queued-context-info"]')).toHaveLength(0);
+});
+
 it("adds and cancels a Stops here divider between queued items", async () => {
   setup();
   state.workflow = {

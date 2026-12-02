@@ -124,23 +124,57 @@ export function resolvePendingHandoff(
     : null;
 }
 
+function findLatestActiveOrExecutedRun(
+  runs: ReadonlyArray<OrchestrationV2Run>,
+): OrchestrationV2Run | undefined {
+  return (
+    runs.findLast((run) => ACTIVE_RUN_STATUSES.has(run.status)) ??
+    runs.findLast(
+      (run) =>
+        run.status !== "rolled_back" &&
+        (run.startedAt !== null || (run.status === "starting" && run.contextHandoffId !== null)),
+    )
+  );
+}
+
+function hasVisiblePriorConversation(
+  projection: Pick<ThreadStructure, "runs"> & {
+    readonly visibleTurnItems?: ThreadStructure["visibleTurnItems"];
+  },
+): boolean {
+  if (!projection.visibleTurnItems?.length) return false;
+  const unstartedRunIds = new Set(
+    projection.runs
+      .filter(
+        (run) =>
+          run.status === "rolled_back" ||
+          (run.startedAt === null &&
+            !ACTIVE_RUN_STATUSES.has(run.status) &&
+            !(run.status === "starting" && run.contextHandoffId !== null)),
+      )
+      .map((run) => run.id),
+  );
+  return projection.visibleTurnItems.some((row) => {
+    if (row.visibility === "inherited") return true;
+    const item = row.item;
+    if (item == null || item.runId == null) return true;
+    return !unstartedRunIds.has(item.runId);
+  });
+}
+
 function resolvePrecedingSelectionContext(
   projection: Pick<ThreadStructure, "thread" | "runs"> & {
     readonly messages?: ThreadStructure["messages"];
     readonly providerThreads?: ThreadStructure["providerThreads"];
+    readonly visibleTurnItems?: ThreadStructure["visibleTurnItems"];
   },
   editingRunId?: RunId | null,
 ) {
-  const activeRun = projection.runs.findLast((run) => ACTIVE_RUN_STATUSES.has(run.status));
-  const lastExecutedRun = projection.runs.findLast(
-    (run) =>
-      run.status !== "rolled_back" &&
-      (run.startedAt !== null || (run.status === "starting" && run.contextHandoffId !== null)),
-  );
+  const priorRun = findLatestActiveOrExecutedRun(projection.runs);
+  const hasPriorBeforeQueue = priorRun !== undefined || hasVisiblePriorConversation(projection);
   let previous: ModelSelection | undefined =
-    activeRun?.modelSelection ??
-    lastExecutedRun?.modelSelection ??
-    projection.thread?.modelSelection;
+    priorRun?.modelSelection ??
+    (hasPriorBeforeQueue ? projection.thread?.modelSelection : undefined);
   const visitedProviderInstances = collectVisitedProviderInstances({
     runs: projection.runs,
     providerThreads: projection.providerThreads ?? [],
@@ -290,7 +324,12 @@ export interface QueuedRunSelectionDiff {
  * or latest executed run for `i = 0`, and item `i - 1` thereafter).
  */
 export function resolveQueuedRunSelectionDiffs(
-  projection: Pick<ThreadStructure, "thread" | "runs" | "providerThreads"> | null | undefined,
+  projection:
+    | (Pick<ThreadStructure, "thread" | "runs" | "providerThreads"> & {
+        readonly visibleTurnItems?: ThreadStructure["visibleTurnItems"];
+      })
+    | null
+    | undefined,
   queuedRuns: ReadonlyArray<{
     readonly run: Partial<Pick<OrchestrationV2Run, "modelSelection" | "freshContext">>;
   }>,
@@ -300,16 +339,10 @@ export function resolveQueuedRunSelectionDiffs(
   if (!projection || queuedRuns.length === 0) {
     return queuedRuns.map(() => null);
   }
-  const activeRun = projection.runs.findLast((run) => ACTIVE_RUN_STATUSES.has(run.status));
-  const lastExecutedRun = projection.runs.findLast(
-    (run) =>
-      run.status !== "rolled_back" &&
-      (run.startedAt !== null || (run.status === "starting" && run.contextHandoffId !== null)),
-  );
+  const priorRun = findLatestActiveOrExecutedRun(projection.runs);
+  let hasPriorConversation = priorRun !== undefined || hasVisiblePriorConversation(projection);
   let previous: ModelSelection | undefined =
-    activeRun?.modelSelection ??
-    lastExecutedRun?.modelSelection ??
-    projection.thread?.modelSelection;
+    priorRun?.modelSelection ?? projection.thread?.modelSelection;
 
   const visitedProviderInstances = collectVisitedProviderInstances(projection);
 
@@ -321,6 +354,7 @@ export function resolveQueuedRunSelectionDiffs(
     if (current === undefined || previous === undefined) {
       if (current !== undefined) {
         previous = current;
+        hasPriorConversation = true;
         visitedProviderInstances.add(current.instanceId);
       }
       return null;
@@ -345,9 +379,11 @@ export function resolveQueuedRunSelectionDiffs(
     const speedChanged =
       toSpeed !== undefined && fromSpeed !== undefined && fromSpeed.value !== toSpeed.value;
 
-    const freshSession = run.freshContext === true;
+    const freshSession = hasPriorConversation && run.freshContext === true;
     const needsHandoff =
-      !freshSession && isCrossProviderHandoff(from.instanceId, current.instanceId, providers);
+      hasPriorConversation &&
+      !freshSession &&
+      isCrossProviderHandoff(from.instanceId, current.instanceId, providers);
     const contextImplication: QueuedRunContextImplication | null = freshSession
       ? { kind: "fresh_session", from, to: current }
       : needsHandoff
@@ -361,6 +397,7 @@ export function resolveQueuedRunSelectionDiffs(
         : null;
 
     previous = current;
+    hasPriorConversation = true;
     visitedProviderInstances.add(current.instanceId);
 
     if (

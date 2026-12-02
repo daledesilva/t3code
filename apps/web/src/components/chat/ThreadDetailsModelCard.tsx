@@ -962,7 +962,15 @@ function OtherTokenPoolsCard({
     uniqueProviderEntries.push(pool.providerEntry);
   }
 
-  const title = gt`Other token pools (${{ count: pools.length }})`;
+  const title = gt`Other token pools`;
+  const countBadge = (
+    <span
+      className="shrink-0 font-normal text-muted-foreground tabular-nums"
+      data-testid="other-pools-count"
+    >
+      {pools.length}
+    </span>
+  );
   const providerIcons = (
     <span className="flex items-center gap-1" data-testid="other-pools-provider-icons">
       {uniqueProviderEntries.map((entry) => (
@@ -1004,6 +1012,7 @@ function OtherTokenPoolsCard({
               <ModelCardChip>{gt`Thread history`}</ModelCardChip>
             </span>
           </span>
+          {countBadge}
           <ChevronDownIcon
             aria-hidden
             className="size-3 shrink-0 -rotate-90 text-muted-foreground"
@@ -1043,6 +1052,7 @@ function OtherTokenPoolsCard({
                   <ModelCardChip>{gt`Thread history`}</ModelCardChip>
                 </span>
               </span>
+              {countBadge}
               <ChevronDownIcon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
             </button>
           </ThreadDetailsSection>

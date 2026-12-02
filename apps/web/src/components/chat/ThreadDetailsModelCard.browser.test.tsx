@@ -381,7 +381,11 @@ describe("ThreadDetailsModelCard", () => {
     const samePoolCards = () => [...document.querySelectorAll("[data-thread-details-model-card]")];
     // A pool that is both selected and in the history appears in both cards, tagged in neither as both.
     await expect.poll(() => samePoolCards().length).toBe(2);
-    expect(samePoolCards()[0]?.textContent).toContain("Other token pools (1)");
+    expect(samePoolCards()[0]?.textContent).toContain("Other token pools");
+    expect(samePoolCards()[0]?.textContent).not.toContain("Other token pools (");
+    expect(
+      samePoolCards()[0]?.querySelector('[data-testid="other-pools-count"]')?.textContent,
+    ).toBe("1");
     expect(samePoolCards()[0]?.textContent).toContain("Thread history");
     expect(samePoolCards()[0]?.textContent).not.toContain("Selected model");
     expect(samePoolCards()[1]?.textContent).toContain("Claude");
@@ -437,9 +441,13 @@ describe("ThreadDetailsModelCard", () => {
     expect(selectedCard?.textContent).toContain("Selected model");
     expect(selectedCard?.getAttribute("data-collapsed")).toBeNull();
 
-    // Collapsed Other token pools card shows title with count, unique provider icons, and Thread history chip
+    // Collapsed Other token pools card shows title, trailing count next to chevron, unique provider icons, and Thread history chip
     expect(otherPoolsCard?.getAttribute("data-collapsed")).toBe("true");
-    expect(otherPoolsCard?.textContent).toContain("Other token pools (3)");
+    expect(otherPoolsCard?.textContent).toContain("Other token pools");
+    expect(otherPoolsCard?.textContent).not.toContain("Other token pools (");
+    expect(otherPoolsCard?.querySelector('[data-testid="other-pools-count"]')?.textContent).toBe(
+      "3",
+    );
     expect(otherPoolsCard?.textContent).toContain("Thread history");
     expect(
       otherPoolsCard?.querySelectorAll('[data-testid="other-pools-provider-icons"] > *').length,

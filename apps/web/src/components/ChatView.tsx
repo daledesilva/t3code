@@ -3327,6 +3327,7 @@ export default function ChatView(props: ChatViewProps) {
     composerFilesRef,
     composerTerminalContextsRef,
     feedbackUploadsInFlightRef,
+    queuedRunEdit: { ...queuedRunEdit, isEditing: false },
     isRevertingCheckpoint,
     threadDetailLoading,
     activeEnvironmentUnavailable,

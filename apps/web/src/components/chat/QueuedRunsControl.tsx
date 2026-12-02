@@ -684,6 +684,7 @@ export function QueuedRunsControl({
                   isEditing={isEditing}
                   canReorder={canReorder}
                   disabled={item.runId === null || busyRunId !== null || isEditing}
+                  reserveStopHereRow={canReorder}
                   stopHereControl={isEditing ? null : stopHereControl}
                 >
                   {({ reorder }) =>
@@ -904,6 +905,8 @@ function SortableQueuedMessageItem(props: {
   readonly disabled: boolean;
   /** Sits above the message; stopping here puts the queue divider before it. */
   readonly stopHereControl: ReactNode;
+  /** Every item keeps the row's height, so a drag release never swaps item heights between slots. */
+  readonly reserveStopHereRow: boolean;
   readonly children: (input: {
     readonly reorder: {
       readonly attributes: ReturnType<typeof useSortable>["attributes"];
@@ -938,7 +941,7 @@ function SortableQueuedMessageItem(props: {
         isDragging && "relative z-10 opacity-90",
       )}
     >
-      {props.stopHereControl ? (
+      {props.reserveStopHereRow ? (
         // Reserved height keeps hovering from shifting neighbours, as the message footer does.
         <div
           data-slot="queued-message-stop-here"

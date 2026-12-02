@@ -820,7 +820,7 @@ it("keeps queue item positions, height, and scroll offset stable on hover", asyn
     ],
   };
   await using screen = await renderUi(
-    <div data-testid="scroller" style={{ height: 420, overflowY: "auto" }}>
+    <div data-testid="scroller" style={{ height: 480, overflowY: "auto" }}>
       <div data-testid="above" style={{ height: 220 }}>
         Above queue
       </div>
@@ -1159,4 +1159,83 @@ it("steers the next queued message as-is without modifying its model settings, a
       targetRunId: "run:active",
     },
   });
+});
+
+it("keeps every queue item where it was shown when a drag is released", async () => {
+  setup();
+  const order = ["first", "second", "third", "fourth"];
+  const buildWorkflow = () => ({
+    activeRun: { id: "run:active" },
+    canPromoteToSteer: true,
+    queuedRuns: order.map((id) => ({
+      run: { id: `run:${id}`, userMessageId: `message:${id}` },
+      text: `${id} queued prompt`,
+      attachments: [],
+    })),
+  });
+  state.workflow = buildWorkflow();
+  const ui = () => (
+    <div style={{ height: 600, overflowY: "auto" }}>
+      <div style={{ height: 100 }}>Above queue</div>
+      <QueuedRunsControl {...baseProps} />
+    </div>
+  );
+  await using screen = await renderUi(ui());
+  const queue = screen.container.querySelector('[data-thread-queue="true"]')!;
+  const tops = () =>
+    Object.fromEntries(
+      Array.from(queue.querySelectorAll(":scope > ol > li")).map((li) => [
+        /first|second|third|fourth/.exec(li.textContent ?? "")?.[0] ?? "?",
+        Math.round(li.getBoundingClientRect().top),
+      ]),
+    );
+  const slotTopsByOrder = tops();
+  const handle = queue.querySelector<HTMLElement>('button[aria-label="Reorder queued message"]')!;
+  const last = queue.querySelectorAll("li")[3]!.getBoundingClientRect();
+  const from = handle.getBoundingClientRect();
+  const x = from.left + from.width / 2;
+  const startY = from.top + from.height / 2;
+  const endY = last.top + last.height / 2;
+  const pointer = (target: EventTarget, type: string, y: number) =>
+    target.dispatchEvent(
+      new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        pointerId: 1,
+        pointerType: "mouse",
+        isPrimary: true,
+        button: 0,
+        buttons: type === "pointerup" ? 0 : 1,
+        clientX: x,
+        clientY: y,
+      }),
+    );
+  await act(async () => {
+    pointer(handle, "pointerdown", startY);
+  });
+  for (let step = 1; step <= 14; step += 1) {
+    await act(async () => {
+      pointer(document, "pointermove", startY + ((endY - startY) * step) / 14);
+    });
+  }
+  // Let the displaced items finish sliding, so the release is the only thing that can move them.
+  const slotTops = Object.values(slotTopsByOrder);
+  await vi.waitFor(() => {
+    const shown = tops();
+    expect([shown.second, shown.third, shown.fourth]).toEqual(slotTops.slice(0, 3));
+  });
+  const beforeRelease = tops();
+  await act(async () => {
+    pointer(document, "pointerup", endY);
+  });
+  const reordered = ["second", "third", "fourth", "first"];
+  expect(Object.keys(tops())).toEqual(reordered);
+  expect(tops()).toEqual(beforeRelease);
+
+  // The server's confirmation of the same order must not move anything either.
+  order.splice(0, order.length, ...reordered);
+  state.workflow = buildWorkflow();
+  await screen.rerender(ui());
+  expect(tops()).toEqual(beforeRelease);
 });

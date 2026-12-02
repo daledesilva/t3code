@@ -1038,12 +1038,15 @@ it("keeps every queue item where it was shown when a drag is released", async ()
       ]),
     );
   const slotTopsByOrder = tops();
-  const handle = queue.querySelector<HTMLElement>('button[aria-label="Reorder queued message"]')!;
-  const last = queue.querySelectorAll("li")[3]!.getBoundingClientRect();
+  const handles = queue.querySelectorAll<HTMLElement>(
+    'button[aria-label="Reorder queued message"]',
+  );
+  const handle = handles[0]!;
+  const lastHandle = handles[3]!.getBoundingClientRect();
   const from = handle.getBoundingClientRect();
   const x = from.left + from.width / 2;
   const startY = from.top + from.height / 2;
-  const endY = last.top + last.height / 2;
+  const endY = lastHandle.top + lastHandle.height / 2;
   const pointer = (target: EventTarget, type: string, y: number) =>
     target.dispatchEvent(
       new PointerEvent(type, {
@@ -1086,4 +1089,60 @@ it("keeps every queue item where it was shown when a drag is released", async ()
   state.workflow = buildWorkflow();
   await screen.rerender(ui());
   expect(tops()).toEqual(beforeRelease);
+});
+
+it("overlaps the Stop here row with the previous item's footer without doubling item spacing", async () => {
+  setup();
+  state.workflow = {
+    activeRun: { id: "run:active" },
+    canPromoteToSteer: true,
+    queuedRuns: [
+      {
+        run: { id: "run:first", userMessageId: "message:first" },
+        text: "First queued prompt",
+        attachments: [],
+      },
+      {
+        run: { id: "run:second", userMessageId: "message:second" },
+        text: "Second queued prompt",
+        attachments: [],
+      },
+    ],
+  };
+  await using screen = await renderUi(<QueuedRunsControl {...baseProps} />);
+
+  const listItems = Array.from(screen.container.querySelectorAll("li"));
+  expect(listItems).toHaveLength(2);
+  const firstFooter = listItems[0]!.querySelector('[data-slot="queued-message-footer"]')!;
+  const stopHereRow = listItems[1]!.querySelector('[data-slot="queued-message-stop-here"]')!;
+
+  const firstItemRect = listItems[0]!.getBoundingClientRect();
+  const secondItemRect = listItems[1]!.getBoundingClientRect();
+  const firstFooterRect = firstFooter.getBoundingClientRect();
+  const stopHereRowRect = stopHereRow.getBoundingClientRect();
+
+  // Only the small list gap separates consecutive items; Stop here takes no extra flow height.
+  expect(secondItemRect.top - firstItemRect.bottom).toBeLessThanOrEqual(4);
+  expect(Math.abs(stopHereRowRect.top - firstFooterRect.top)).toBeLessThanOrEqual(1);
+  // Extends down to the second item's top edge so moving the pointer up to Stop here keeps hover active.
+  expect(Math.abs(stopHereRowRect.bottom - secondItemRect.top)).toBeLessThanOrEqual(1);
+
+  // Hovering the first item keeps its footer actions clickable despite the overlapping Stop here row.
+  await page.getByText("First queued prompt", { exact: true }).hover();
+  await page.getByRole("button", { name: "Merge", exact: true }).click();
+  expect(state.commands).toHaveBeenCalledTimes(1);
+
+  // Hovering the second item reveals and allows clicking Stop here in that same vertical band.
+  state.commands.mockClear();
+  await page.getByText("Second queued prompt", { exact: true }).hover();
+  await page.getByRole("button", { name: "Stop here", exact: true }).click();
+  expect(state.commands).toHaveBeenCalledWith({
+    environmentId: baseProps.environmentId,
+    input: {
+      threadId: baseProps.threadId,
+      runId: "run:second",
+      reason: "stop_before",
+      held: true,
+    },
+  });
 });

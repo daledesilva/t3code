@@ -908,18 +908,24 @@ function SortableQueuedMessageItem(props: {
       aria-setsize={props.total}
       aria-current={props.isEditing ? "true" : undefined}
       className={cn(
-        "group/queued flex w-full flex-col items-end",
-        isDragging && "relative z-10 opacity-90",
+        "group/queued relative flex w-full flex-col items-end hover:z-10 focus-within:z-10",
+        isDragging && "z-20 opacity-90",
       )}
     >
-      {props.reserveStopHereRow ? (
-        // Reserved height keeps hovering from shifting neighbours, as the message footer does.
+      {props.stopHereControl ? (
+        // Overlays the previous item's footer on pointer-fine hover; coarse pointers keep it in flow since both rows stay visible.
         <div
           data-slot="queued-message-stop-here"
-          className="pointer-events-none mb-0.5 flex h-6 w-full items-center justify-end opacity-0 transition-opacity duration-150 focus-within:pointer-events-auto focus-within:opacity-100 group-hover/queued:pointer-events-auto group-hover/queued:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100 motion-reduce:transition-none"
+          className="pointer-events-none absolute inset-x-0 bottom-full flex h-6.5 items-center justify-end pb-0.5 opacity-0 transition-opacity duration-150 focus-within:pointer-events-auto focus-within:opacity-100 group-hover/queued:pointer-events-auto group-hover/queued:opacity-100 pointer-coarse:static pointer-coarse:mb-0.5 pointer-coarse:h-6 pointer-coarse:w-full pointer-coarse:pb-0 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100 motion-reduce:transition-none"
         >
           {props.stopHereControl}
         </div>
+      ) : props.reserveStopHereRow ? (
+        <div
+          aria-hidden
+          data-slot="queued-message-stop-here"
+          className="mb-0.5 hidden h-6 w-full pointer-coarse:block"
+        />
       ) : null}
       {props.children({
         reorder: sortableDisabled ? null : { attributes, listeners },

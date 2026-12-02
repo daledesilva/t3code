@@ -9,7 +9,6 @@ import {
   endThreadContextDrag,
   moveThreadContextDrag as moveThreadContextDragGhost,
 } from "./chat/threadContextDrag";
-import { requestEditFirstQueuedRun } from "./chat/useQueuedRunEdit";
 import { discardComposerDraft } from "../lib/discardComposerDraft";
 import { requestCustomSnooze } from "./CustomSnoozeDialog";
 import { useAtomValue } from "@effect/atom-react";
@@ -997,7 +996,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const regenerateThreadTitle = useOrchestrationCommand(threadEnvironment.regenerateTitle, {
     reportFailure: false,
   });
-  const clearThreadStartAfter = useOrchestrationCommand(threadEnvironment.clearStartAfter);
   const { copyToClipboard: copyPathToClipboard } = useCopyToClipboard<{ path: string }>({
     onError: (error) => {
       toastManager.add(
@@ -1696,22 +1694,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       : shell
         ? () => void handleNewThread(scopeProjectRef(shell.environmentId, shell.projectId))
         : () => void router.navigate({ to: "/" });
-  };
-
-  const attemptUnqueue = (threadRef: ScopedThreadRef) => {
-    void (async () => {
-      const result = await clearThreadStartAfter({
-        environmentId: threadRef.environmentId,
-        input: {
-          threadId: threadRef.threadId,
-          createdAt: new Date().toISOString(),
-          pauseQueue: true,
-        },
-      });
-      if (result._tag === "Failure") return;
-      requestEditFirstQueuedRun(threadRef);
-      void navigateToThread(threadRef);
-    })();
   };
 
   const attemptSettle = (
@@ -3730,7 +3712,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           renamingTitle={renamingThreadKey === threadKey ? renamingTitle : ""}
                           onContextMenu={handleThreadContextMenu}
                           onSettle={attemptSettleStable}
-                          onUnqueue={attemptUnqueue}
                           onActionSweepStart={startActionSweep}
                           onUnsettle={attemptUnsettle}
                           onSnooze={attemptSnooze}

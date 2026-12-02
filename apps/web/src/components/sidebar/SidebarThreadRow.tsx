@@ -87,6 +87,8 @@ import { vcsEnvironment, vcsBranchRevalidation } from "../../state/vcs";
 import { useSidebarLinkedIssueState } from "../../state/issues";
 import { useEnvironmentQuery } from "../../state/query";
 import { threadEnvironment } from "../../state/threads";
+import { useOrchestrationCommand } from "../../state/use-orchestration-command";
+import { requestEditFirstQueuedRun } from "../chat/FollowOnQueue";
 import {
   readEnvironmentScope,
   useEnvironmentScope,
@@ -700,7 +702,6 @@ type SidebarThreadRowProps = {
     source: ContextMenuSource,
   ) => void;
   onSettle: (threadRef: ScopedThreadRef) => void;
-  onUnqueue?: ((threadRef: ScopedThreadRef) => void) | undefined;
   onActionSweepStart: (
     threadRef: ScopedThreadRef,
     action: SidebarSweepAction,
@@ -792,7 +793,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     onFileDropThreads,
     onRenameTitleChange,
     onSettle,
-    onUnqueue,
     onActionSweepStart,
     onSnooze,
     onStartRename,
@@ -1074,12 +1074,25 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     event.stopPropagation();
     onSettle(threadRef);
   };
+  const clearThreadStartAfter = useOrchestrationCommand(threadEnvironment.clearStartAfter);
   const showUnqueueAction =
-    thread.startAfterThreadId != null && variantAction === "settle" && onUnqueue !== undefined;
+    thread.startAfterThreadId != null && variantAction === "settle" && !props.preview;
   const handleUnqueueClick = (event: ReactMouseEvent) => {
     event.preventDefault();
     event.stopPropagation();
-    onUnqueue?.(threadRef);
+    void (async () => {
+      const result = await clearThreadStartAfter({
+        environmentId: threadRef.environmentId,
+        input: {
+          threadId: threadRef.threadId,
+          createdAt: new Date().toISOString(),
+          pauseQueue: true,
+        },
+      });
+      if (result._tag === "Failure") return;
+      requestEditFirstQueuedRun(threadRef);
+      onThreadActivate(threadRef);
+    })();
   };
   const handleUnqueuePointerDown = (event: ReactPointerEvent) => {
     event.stopPropagation();

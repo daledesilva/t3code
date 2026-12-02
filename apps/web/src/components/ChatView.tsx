@@ -322,7 +322,11 @@ import {
 import { useEnvironmentShellHasSnapshot } from "../state/shell";
 import { ChatComposer, type ChatComposerHandle } from "./chat/ChatComposer";
 import { DraftHeroHeadline } from "./chat/DraftHeroHeadline";
-import { FollowOnQueueSection, FollowOnWaitingDivider } from "./chat/FollowOnQueue";
+import {
+  FollowOnQueueSection,
+  FollowOnWaitingDivider,
+  usePendingFirstQueuedRunEdit,
+} from "./chat/FollowOnQueue";
 import {
   buildFollowOnQueueLists,
   existingThreadCanQueueBehindPredecessor,
@@ -3484,6 +3488,12 @@ export default function ChatView(props: ChatViewProps) {
     (candidate) => candidate.environmentId === environmentId,
   );
   const activeStartAfterThreadId = activeThread?.startAfterThreadId ?? null;
+  usePendingFirstQueuedRunEdit({
+    routeThreadKey,
+    activeThreadId,
+    serverProjection,
+    beginEdit: queuedRunEdit.beginEdit,
+  });
   // A queued message shows once, in the queue. A follow-on thread's first message already has a
   // turn item, which would otherwise reappear as sent once the thread is unqueued and paused.
   const queuedRunMessageIds =

@@ -32,7 +32,7 @@ import {
 } from "@t3tools/shared/composerContextReferences";
 import { restoreTrailingTokenSpace } from "@t3tools/shared/composerInlineTokens";
 import { Atom } from "effect/reactivity";
-import { type RefObject, useEffect } from "react";
+import type { RefObject } from "react";
 import { useAssetUrls } from "../../assets/assetUrls";
 import {
   queuedRunEditDraftId,
@@ -98,26 +98,6 @@ const queuedRunEdits = makeQueuedRunEditStore<EditingQueuedRun>({
   registry: appAtomRegistry,
   label: "web-queued-run-edits",
 });
-
-// Threads waiting to open their first queued prompt in edit mode after being unqueued.
-const pendingFirstQueuedRunEditsAtom = Atom.make<Readonly<Record<string, true>>>({}).pipe(
-  Atom.withLabel("web-pending-first-queued-run-edits"),
-);
-
-export function requestEditFirstQueuedRun(threadRef: ScopedThreadRef): void {
-  const key = scopedThreadKey(threadRef);
-  const current = appAtomRegistry.get(pendingFirstQueuedRunEditsAtom);
-  if (current[key]) return;
-  appAtomRegistry.set(pendingFirstQueuedRunEditsAtom, { ...current, [key]: true });
-}
-
-function consumePendingFirstQueuedRunEdit(threadKey: string): boolean {
-  const current = appAtomRegistry.get(pendingFirstQueuedRunEditsAtom);
-  if (!current[threadKey]) return false;
-  const { [threadKey]: _removed, ...rest } = current;
-  appAtomRegistry.set(pendingFirstQueuedRunEditsAtom, rest);
-  return true;
-}
 
 interface QueuedRunEditContent {
   readonly modelSelection: ModelSelection;
@@ -261,8 +241,6 @@ export function useQueuedRunEdit(input: {
   const storedEdit = useAtomValue(queuedRunEdits.atom)[editKey] ?? null;
   const editing = activeThreadId === null ? null : storedEdit;
   const isSaving = useAtomValue(queuedRunEdits.savingAtom)[editKey] === true;
-  const pendingFirstQueuedRunEdits = useAtomValue(pendingFirstQueuedRunEditsAtom);
-  const hasPendingFirstQueuedRunEdit = pendingFirstQueuedRunEdits[editKey] === true;
   const draftTarget =
     editing === null ? threadDraftTarget : queuedRunEditDraftId(routeThreadRef, editing.runId);
 
@@ -313,11 +291,11 @@ export function useQueuedRunEdit(input: {
             contextIds: attachmentContextIds(attachment),
           }));
 
-  const focusComposerSoon = useStableCallback(() => {
+  const focusComposerSoon = () => {
     window.requestAnimationFrame(() => {
       if (currentRouteThreadKeyRef.current === editKey) composerRef.current?.focusAtEnd();
     });
-  });
+  };
   const clearEditDraft = (runId: RunId) => {
     const target = queuedRunEditDraftId(routeThreadRef, runId);
     // A save in flight still sends these uploads.
@@ -433,33 +411,6 @@ export function useQueuedRunEdit(input: {
     );
     focusComposerSoon();
   });
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- consumes a sidebar unqueue request to open the first queued prompt in edit mode once projection loads
-  useEffect(() => {
-    if (!hasPendingFirstQueuedRunEdit || activeThreadId === null || serverProjection === null) {
-      return;
-    }
-    if (!consumePendingFirstQueuedRunEdit(editKey)) return;
-    const firstQueued = deriveThreadQueueWorkflowState(serverProjection).queuedRuns.find(
-      (entry) => entry.context?.guest === undefined,
-    );
-    if (!firstQueued) {
-      focusComposerSoon();
-      return;
-    }
-    beginEdit({
-      runId: firstQueued.run.id,
-      messageId: firstQueued.run.userMessageId,
-      text: firstQueued.text,
-      attachments: firstQueued.attachments,
-    });
-  }, [
-    activeThreadId,
-    beginEdit,
-    editKey,
-    focusComposerSoon,
-    hasPendingFirstQueuedRunEdit,
-    serverProjection,
-  ]);
   const cancelEdit = useStableCallback(() => {
     if (editing === null) return;
     clearEditDraft(editing.runId);

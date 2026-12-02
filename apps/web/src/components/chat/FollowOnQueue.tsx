@@ -15,20 +15,75 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { useAtomValue } from "@effect/atom-react";
+import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import type { ThreadStructure } from "@t3tools/client-runtime/state/models";
+import { deriveThreadQueueWorkflowState } from "@t3tools/client-runtime/state/thread-workflows";
 import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
+import { Atom } from "effect/reactivity";
 import { Link } from "@tanstack/react-router";
 import { CircleDashedIcon, CircleDotDashedIcon, GripVerticalIcon } from "lucide-react";
 import { T, useGT } from "gt-react";
-import { type RefObject, useRef } from "react";
+import { type RefObject, useEffect, useRef } from "react";
 
 import { cn } from "~/lib/utils";
+import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { Button } from "../ui/button";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { type FollowOnQueueItem, planFollowOnQueueReorder } from "./followOnQueue.logic";
+import type { EditQueuedRunRequest } from "./QueuedRunsControl";
 import { threadContextDropTargetProps, useThreadContextDrop } from "./threadContextDrag";
 import { TimelineSystemDivider } from "./TimelineSystemDivider";
+
+// Threads waiting to open their first queued prompt in edit mode after being unqueued.
+const pendingFirstQueuedRunEditsAtom = Atom.make<Readonly<Record<string, true>>>({}).pipe(
+  Atom.withLabel("web-pending-first-queued-run-edits"),
+);
+
+export function requestEditFirstQueuedRun(threadRef: ScopedThreadRef): void {
+  const key = scopedThreadKey(threadRef);
+  const current = appAtomRegistry.get(pendingFirstQueuedRunEditsAtom);
+  if (current[key]) return;
+  appAtomRegistry.set(pendingFirstQueuedRunEditsAtom, { ...current, [key]: true });
+}
+
+function consumePendingFirstQueuedRunEdit(threadKey: string): boolean {
+  const current = appAtomRegistry.get(pendingFirstQueuedRunEditsAtom);
+  if (!current[threadKey]) return false;
+  const { [threadKey]: _removed, ...rest } = current;
+  appAtomRegistry.set(pendingFirstQueuedRunEditsAtom, rest);
+  return true;
+}
+
+export function usePendingFirstQueuedRunEdit(input: {
+  readonly routeThreadKey: string;
+  readonly activeThreadId: ThreadId | null;
+  readonly serverProjection: ThreadStructure | null;
+  readonly beginEdit: (request: EditQueuedRunRequest) => void;
+}) {
+  const { routeThreadKey, activeThreadId, serverProjection, beginEdit } = input;
+  const pendingFirstQueuedRunEdits = useAtomValue(pendingFirstQueuedRunEditsAtom);
+  const hasPendingFirstQueuedRunEdit = pendingFirstQueuedRunEdits[routeThreadKey] === true;
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- consumes a sidebar unqueue request to open the first queued prompt in edit mode once projection loads
+  useEffect(() => {
+    if (!hasPendingFirstQueuedRunEdit || activeThreadId === null || serverProjection === null) {
+      return;
+    }
+    if (!consumePendingFirstQueuedRunEdit(routeThreadKey)) return;
+    const firstQueued = deriveThreadQueueWorkflowState(serverProjection).queuedRuns.find(
+      (entry) => entry.context?.guest === undefined,
+    );
+    if (!firstQueued) return;
+    beginEdit({
+      runId: firstQueued.run.id,
+      messageId: firstQueued.run.userMessageId,
+      text: firstQueued.text,
+      attachments: firstQueued.attachments,
+    });
+  }, [activeThreadId, beginEdit, hasPendingFirstQueuedRunEdit, routeThreadKey, serverProjection]);
+}
 
 function QueueDropSlot({
   environmentId,

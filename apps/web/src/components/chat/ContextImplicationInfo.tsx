@@ -49,7 +49,7 @@ export function ContextImplicationInfo(props: {
         render={
           <span
             data-slot={props.dataSlot ?? "queued-context-info"}
-            aria-label={gt("Context implications")}
+            aria-label={gt`Context implications`}
             className={cn(
               "inline-flex shrink-0 items-center gap-1 rounded-full border border-border/70 bg-muted/50 font-medium leading-none text-muted-foreground transition-colors hover:bg-accent hover:text-foreground",
               isComposer ? "h-6 px-2 text-xs" : "px-1.5 py-0.5 text-2xs",

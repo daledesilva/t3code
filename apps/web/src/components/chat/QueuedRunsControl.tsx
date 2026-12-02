@@ -61,7 +61,7 @@ import {
   XIcon,
 } from "lucide-react";
 import * as DateTime from "effect/DateTime";
-import { msg, T, useGT, useMessages } from "gt-react";
+import { msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import {
   Children,
@@ -154,6 +154,7 @@ export function QueuedRunsControl({
   readonly onImageExpand: (preview: ExpandedImagePreview) => void;
   readonly canResume?: boolean;
   readonly isResuming?: boolean;
+  readonly workspaceMissing?: boolean;
   readonly onResume?: () => void;
 }) {
   const gt = useGT();
@@ -220,10 +221,11 @@ export function QueuedRunsControl({
   const activeRun = workflow?.activeRun ?? null;
   // A fresh message starts its own turn: it may skip compaction, but not steer into a turn.
   const canSendRun = (freshContext: boolean, stopBlocksPromotion = false) =>
-    workflow?.canSendNow === true ||
-    (workflow?.canPromoteToSteer === true &&
-      !stopBlocksPromotion &&
-      (!freshContext || workflow.promoteSkipsCompaction === true));
+    !props.workspaceMissing &&
+    (workflow?.canSendNow === true ||
+      (workflow?.canPromoteToSteer === true &&
+        !stopBlocksPromotion &&
+        (!freshContext || workflow.promoteSkipsCompaction === true)));
   const queuedImageUrlById = new Map(
     queuedImageAttachmentUrls.flatMap((url, index) => {
       const resource = queuedImageAttachmentResources[index];
@@ -390,7 +392,7 @@ export function QueuedRunsControl({
     if (result?._tag === "Failure" && !isAtomCommandInterrupted(result)) {
       toastManager.add({
         type: "error",
-        title: held ? gt("Could not stop queue here") : gt("Could not cancel queue stop"),
+        title: held ? gt`Could not stop queue here` : gt`Could not cancel queue stop`,
         description: thrownErrorMessage(squashAtomCommandFailure(result), messages),
       });
     }
@@ -450,9 +452,7 @@ export function QueuedRunsControl({
           if (!isAtomCommandInterrupted(result)) {
             toastManager.add({
               type: "error",
-              title: change.held
-                ? gt("Could not stop queue here")
-                : gt("Could not cancel queue stop"),
+              title: change.held ? gt`Could not stop queue here` : gt`Could not cancel queue stop`,
               description: thrownErrorMessage(squashAtomCommandFailure(result), messages),
             });
           }
@@ -467,18 +467,25 @@ export function QueuedRunsControl({
 
   return (
     <section
-      aria-label={gt(
-        "{count, plural, one {{count} queued message} other {{count} queued messages}}",
+      aria-label={gt`${plural(
         { count: items.length },
-      )}
+        {
+          one: part`${{ count: items.length }} queued message`,
+          other: part`${{ count: items.length }} queued messages`,
+        },
+      )}`}
       data-thread-queue="true"
       // Anchors the sr-only live region; unanchored, it escapes the timeline scroller and makes the chat column scroll.
       className="relative mx-auto flex w-full max-w-(--chat-content-max-width) flex-col gap-2 pt-8 pb-4"
     >
       <span className="sr-only" aria-live="polite">
-        {gt("{count, plural, one {{count} queued} other {{count} queued}}", {
-          count: items.length,
-        })}
+        {gt`${plural(
+          { count: items.length },
+          {
+            one: part`${{ count: items.length }} queued`,
+            other: part`${{ count: items.length }} queued`,
+          },
+        )}`}
       </span>
       <DndContext
         sensors={sensors}
@@ -535,27 +542,19 @@ export function QueuedRunsControl({
                     label={
                       item.serverIndex === 0 && props.steerShortcutLabel
                         ? workflow?.canSendNow
-                          ? gt("Start a turn with this message ({shortcut})", {
-                              shortcut: props.steerShortcutLabel,
-                            })
+                          ? gt`Start a turn with this message (${{ shortcut: props.steerShortcutLabel }})`
                           : workflow?.promoteSkipsCompaction
-                            ? gt("Skip compaction and send this message ({shortcut})", {
-                                shortcut: props.steerShortcutLabel,
-                              })
+                            ? gt`Skip compaction and send this message (${{ shortcut: props.steerShortcutLabel }})`
                             : movesCommandFirst
-                              ? gt("Move this command to the front of the queue ({shortcut})", {
-                                  shortcut: props.steerShortcutLabel,
-                                })
-                              : gt("Send into the current turn ({shortcut})", {
-                                  shortcut: props.steerShortcutLabel,
-                                })
+                              ? gt`Move this command to the front of the queue (${{ shortcut: props.steerShortcutLabel }})`
+                              : gt`Send into the current turn (${{ shortcut: props.steerShortcutLabel }})`
                         : workflow?.canSendNow
-                          ? gt("Start a turn with this message")
+                          ? gt`Start a turn with this message`
                           : workflow?.promoteSkipsCompaction
-                            ? gt("Skip compaction and send this message")
+                            ? gt`Skip compaction and send this message`
                             : movesCommandFirst
-                              ? gt("Move this command to the front of the queue")
-                              : gt("Send into the current turn")
+                              ? gt`Move this command to the front of the queue`
+                              : gt`Send into the current turn`
                     }
                   >
                     <Button
@@ -601,7 +600,7 @@ export function QueuedRunsControl({
                       <Button
                         size="icon-xs"
                         variant="ghost-muted"
-                        aria-label={gt("Remove queued message")}
+                        aria-label={gt`Remove queued message`}
                         disabled={busyRunId !== null}
                         onClick={() => {
                           if (item.runId !== null) void remove(item.runId);
@@ -720,10 +719,8 @@ export function QueuedRunsControl({
                         editLabel={
                           props.editBlockedReason ??
                           (item.serverIndex === queued.length - 1 && props.editShortcutLabel
-                            ? gt("Edit queued message ({shortcut})", {
-                                shortcut: props.editShortcutLabel,
-                              })
-                            : gt("Edit queued message"))
+                            ? gt`Edit queued message (${{ shortcut: props.editShortcutLabel }})`
+                            : gt`Edit queued message`)
                         }
                         leadingControl={sendNowControl}
                         reorder={reorder}
@@ -817,8 +814,8 @@ function SortableQueueStopDivider(props: {
         data-slot="queue-stop-divider"
       >
         <TimelineSystemDivider
-          label={gt("Queue interrupted")}
-          detail={gt("Stopped by user")}
+          label={gt`Queue interrupted`}
+          detail={gt`Stopped by user`}
           icon={CircleStopIcon}
           iconClassName="text-destructive"
         />
@@ -856,7 +853,7 @@ function SortableQueueStopDivider(props: {
       {...(sortableDisabled ? {} : listeners)}
     >
       <TimelineSystemDivider
-        label={gt("Stops here")}
+        label={gt`Stops here`}
         icon={CircleStopIcon}
         iconClassName="text-destructive"
         detail={
@@ -882,7 +879,7 @@ function SortableQueueStopDivider(props: {
           >
             <button
               type="button"
-              aria-label={gt("Reorder queue stop")}
+              aria-label={gt`Reorder queue stop`}
               className="flex size-6 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground active:cursor-grabbing"
               {...attributes}
               {...listeners}
@@ -929,10 +926,7 @@ function SortableQueuedMessageItem(props: {
         transform: CSS.Translate.toString(transform),
         transition: isDragging ? undefined : transition,
       }}
-      aria-label={gt("Queued message {position} of {total}, not sent", {
-        position: props.position + 1,
-        total: props.total,
-      })}
+      aria-label={gt`Queued message ${{ position: props.position + 1 }} of ${{ total: props.total }}, not sent`}
       aria-posinset={props.position + 1}
       aria-setsize={props.total}
       aria-current={props.isEditing ? "true" : undefined}
@@ -1031,7 +1025,7 @@ function QueuedMessage(props: {
     attribution === "automation"
       ? {
           icon: CalendarClockIcon,
-          label: gt("Automation"),
+          label: gt`Automation`,
           fitLabel: true,
           summary: taskTitle ?? summaryText.split(/\r?\n/, 1)[0] ?? "",
         }
@@ -1040,7 +1034,7 @@ function QueuedMessage(props: {
             icon: MessagesSquareIcon,
             label:
               senderTitle ||
-              gt("Agent", { $context: "fallback name of the agent that sent a message" }),
+              gt({ context: "fallback name of the agent that sent a message" })`Agent`,
             fitLabel: !senderTitle,
             summary: summaryText.split(/\r?\n/).find((line) => line.trim()) ?? "",
           }
@@ -1073,7 +1067,7 @@ function QueuedMessage(props: {
           <div
             role={bubbleIsButton ? "button" : undefined}
             tabIndex={bubbleIsButton ? 0 : undefined}
-            aria-label={bubbleIsButton ? gt("Edit queued message") : undefined}
+            aria-label={bubbleIsButton ? gt`Edit queued message` : undefined}
             {...bubbleReorderListeners}
             onClick={(event) => {
               if (!props.onEdit) return;
@@ -1153,7 +1147,7 @@ function QueuedMessage(props: {
                       <button
                         key={thumbnail.id}
                         type="button"
-                        aria-label={gt("Preview {name}", { name: thumbnail.name })}
+                        aria-label={gt`Preview ${{ name: thumbnail.name }}`}
                         disabled={!thumbnail.previewUrl}
                         className="size-8 overflow-hidden rounded-md border border-border/70 bg-background enabled:cursor-zoom-in"
                         onPointerDown={(event) => event.preventDefault()}
@@ -1193,7 +1187,7 @@ function QueuedMessage(props: {
               >
                 <button
                   type="button"
-                  aria-label={gt("Reorder queued message")}
+                  aria-label={gt`Reorder queued message`}
                   className="flex size-6 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground active:cursor-grabbing"
                   {...props.reorder.attributes}
                   {...props.reorder.listeners}
@@ -1272,7 +1266,7 @@ function QueuedMessage(props: {
                     {promptLink !== null ? (
                       <MessageCopyButton
                         text={promptLink}
-                        label={gt("Copy prompt link")}
+                        label={gt`Copy prompt link`}
                         icon={LinkIcon}
                         variant="ghost"
                       />

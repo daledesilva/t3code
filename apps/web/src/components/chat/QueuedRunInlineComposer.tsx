@@ -54,6 +54,7 @@ import type { QueuedAttachmentContextBinding } from "./composerContextUndo";
 import { ComposerSurface } from "./ComposerSurface";
 import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 import { useComposerSelection } from "./useComposerSelection";
+import type { QueuedMessageStashMove } from "./useComposerStash";
 import type { QueuedRunEditContent } from "./useQueuedRunEdit";
 import type { EnvironmentUnavailableState } from "./useSystemComposerBanners";
 
@@ -96,7 +97,7 @@ export interface QueuedRunInlineEditorContext {
   readonly onRemoveAttachment: (attachmentId: string) => void;
   readonly onRestoreAttachment?: ((attachment: ContractChatAttachment) => void) | undefined;
   readonly canMoveEditToStash?: boolean | undefined;
-  readonly onMoveEditToStash?: (() => void) | undefined;
+  readonly onMoveEditToStash?: ((move: QueuedMessageStashMove) => Promise<boolean>) | undefined;
   readonly onSteerNextQueuedMessage?: (() => boolean) | undefined;
   readonly onSaveEdit: (
     content: QueuedRunEditContent,
@@ -387,7 +388,7 @@ export function QueuedRunInlineComposer(props: {
               isSendBusy={isSaving}
               isRevertingCheckpoint={false}
               sendDisabledReason={
-                !canOperateThread ? gt("This connection cannot change threads.") : null
+                !canOperateThread ? gt`This connection cannot change threads.` : null
               }
               isPreparingWorktree={false}
               bannerItems={EMPTY_COMPOSER_BANNER_ITEMS}

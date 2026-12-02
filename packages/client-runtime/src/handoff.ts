@@ -14,7 +14,7 @@ import {
   modelSelectionsEqual,
 } from "@t3tools/shared/model";
 import { mFallback, msg } from "gt-i18n";
-import type { MFunctionType } from "gt-i18n/types";
+import type { M } from "gt-i18n";
 
 import { isReasoningSelect } from "./modelTraits.ts";
 import type { ThreadStructure } from "./state/models.ts";
@@ -295,7 +295,7 @@ export function resolveQueuedRunSelectionDiffs(
     readonly run: Partial<Pick<OrchestrationV2Run, "modelSelection" | "freshContext">>;
   }>,
   providers: ReadonlyArray<ServerProvider>,
-  resolve: MFunctionType = mFallback,
+  resolve: M = mFallback,
 ): ReadonlyArray<QueuedRunSelectionDiff | null> {
   if (!projection || queuedRuns.length === 0) {
     return queuedRuns.map(() => null);
@@ -426,7 +426,7 @@ function isExplicitNonDefaultEffort(
 function resolveSpeed(
   selection: ModelSelection,
   models: ReadonlyArray<ServerProviderModel> | undefined,
-  resolve: MFunctionType,
+  resolve: M,
 ): { readonly value: string; readonly label: string } | undefined {
   const model = models?.find((candidate) => candidate.slug === selection.model);
   const descriptors = model?.capabilities?.optionDescriptors;
@@ -437,7 +437,7 @@ function resolveSpeed(
   );
   if (fastMode) {
     const enabled = getProviderOptionCurrentValue(fastMode, selection) === true;
-    const normalLabel = resolve(msg("Normal", { $context: "model speed tier" }));
+    const normalLabel = resolve(msg({ context: "model speed tier" })`Normal`);
     return enabled
       ? { value: "fast", label: fastMode.label }
       : { value: "normal", label: normalLabel };
@@ -453,7 +453,7 @@ function resolveSpeed(
     if (typeof value !== "string") return undefined;
     const label =
       serviceTier.options.find((option) => option.id === value)?.label ??
-      (value === "default" ? resolve(msg("Normal", { $context: "model speed tier" })) : value);
+      (value === "default" ? resolve(msg({ context: "model speed tier" })`Normal`) : value);
     return { value, label };
   }
   return undefined;

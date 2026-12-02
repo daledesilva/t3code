@@ -180,6 +180,7 @@ describe("ThreadDetailsModelCard", () => {
         ]}
         isServerThread={true}
         isEditingQueuedRun={true}
+        subagentCount={2}
         mcpServers={mcpServers}
         runtimeModeLimits={runtimeModeLimits}
         cwd="/repo"
@@ -222,6 +223,17 @@ describe("ThreadDetailsModelCard", () => {
       left: "43.5%",
       width: "1.5%",
     });
+
+    // The Subagents section lists the pool again with only the subagents' part of each bar
+    const subagents = page.getByTestId("thread-details-subagents");
+    await subagents.getByRole("button", { name: /Subagents/ }).click();
+    await expect.element(subagents.getByText("2", { exact: true })).toBeVisible();
+    await expect
+      .element(subagents.getByTestId("model-card-usage-subagents-session"))
+      .toHaveStyle({ left: "65%", width: "6%" });
+    await expect
+      .element(subagents.getByTestId("model-card-usage-delta-session"))
+      .not.toBeInTheDocument();
 
     // Expand MCP servers (shows enabled/total when some are disabled) and combined Skills · Commands section
     await expect.element(page.getByText("1 / 2")).toBeVisible();

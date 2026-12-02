@@ -1,6 +1,7 @@
 import {
   EnvironmentId,
   type OrchestrationV2Run,
+  type OrchestrationV2Subagent,
   type ProviderInstanceId,
   type ServerProvider,
   type ServerProviderUsageLimits,
@@ -426,4 +427,57 @@ export function buildThreadQuotaPoolCards(input: {
   }
 
   return [...cardsByKey.values()];
+}
+
+/** Every pool this thread's subagents spent, native ones and T3 subagent threads alike. */
+export function buildSubagentQuotaPools(input: {
+  readonly providerInstanceEntries: ReadonlyArray<ProviderInstanceEntry>;
+  readonly threadRuns: ReadonlyArray<
+    Pick<OrchestrationV2Run, "usageShare"> & { readonly status?: OrchestrationV2Run["status"] }
+  >;
+}): ReadonlyArray<ThreadQuotaPoolCardItem> {
+  const entryById = new Map(
+    input.providerInstanceEntries.map((entry) => [entry.instanceId, entry] as const),
+  );
+  const pools = new Map<string, ThreadQuotaPoolCardItem>();
+  for (const run of input.threadRuns) {
+    if (run.status === "rolled_back") continue;
+    const nativeFraction = run.usageShare?.nativeSubagentFraction ?? 0;
+    for (const window of run.usageShare?.windows ?? []) {
+      if (window.childThreadsUsedPercent <= 0 && window.usedPercent * nativeFraction <= 0) {
+        continue;
+      }
+      const entry = entryById.get(window.providerInstanceId);
+      if (!entry) continue;
+      const pool = resolveQuotaPoolDescriptor(entry, window.model ?? null);
+      if (pools.has(pool.key)) continue;
+      pools.set(pool.key, {
+        poolKey: pool.key,
+        poolTitle: pool.title,
+        providerEntry: entry,
+        selectedModel: window.model ?? null,
+        inThreadHistory: false,
+        isSelected: false,
+      });
+    }
+  }
+  return [...pools.values()];
+}
+
+export function countThreadSubagents(
+  projection:
+    | {
+        readonly runs: ReadonlyArray<Pick<OrchestrationV2Run, "id" | "status">>;
+        readonly subagents: ReadonlyArray<Pick<OrchestrationV2Subagent, "runId">>;
+      }
+    | null
+    | undefined,
+): number {
+  if (!projection || projection.subagents.length === 0) return 0;
+  const rolledBackRunIds = new Set(
+    projection.runs.filter((run) => run.status === "rolled_back").map((run) => run.id),
+  );
+  return projection.subagents.filter(
+    (subagent) => subagent.runId === null || !rolledBackRunIds.has(subagent.runId),
+  ).length;
 }

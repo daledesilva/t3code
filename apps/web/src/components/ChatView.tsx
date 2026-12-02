@@ -355,6 +355,7 @@ import {
 } from "./chat/PanelLayoutControls";
 import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
 import { ThreadDetailsPanel } from "./chat/ThreadDetailsPanel";
+import { countThreadSubagents } from "./chat/ThreadDetailsUsage.logic";
 import { NoActiveThreadState } from "./NoActiveThreadState";
 import {
   offersWorkspaceModes,
@@ -4371,6 +4372,7 @@ export default function ChatView(props: ChatViewProps) {
                     providerInstanceEntries,
                     sources: serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES,
                     threadRuns: serverProjection?.runs ?? EMPTY_RUNS,
+                    subagentCount: countThreadSubagents(serverProjection),
                     isEditingQueuedRun: modelCardFollowsQueuedEdit,
                     threadModelSelection: activeThread?.modelSelection ?? null,
                     threadRuntimeProviderInstanceId: activeRuntime?.providerInstanceId ?? null,

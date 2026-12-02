@@ -48,6 +48,7 @@ import { ThreadDetailsControl } from "./ThreadDetailsControl";
 import { ThreadDetailsMcpSection, ThreadDetailsModeLimitsSection } from "./ThreadDetailsMcpRows";
 import { ThreadDetailsSection } from "./ThreadDetailsSection";
 import {
+  buildSubagentQuotaPools,
   buildThreadQuotaPoolCards,
   filterDisplayWindowsForPool,
   resolveQuotaPoolDescriptor,
@@ -84,6 +85,8 @@ export interface ThreadDetailsModelCardProps {
   readonly isSelected?: boolean;
   /** Labels the card "Selected" when it sits beside a thread history card. */
   readonly showSelectedChip?: boolean;
+  /** Subagents this thread has started, native ones and T3 subagent threads. */
+  readonly subagentCount?: number;
 }
 
 const MCP_DISCOVERY_SUPPORTED_DRIVERS = new Set<string>([
@@ -525,9 +528,11 @@ function UsageLimitBarRow({
             ) : null}
             {showsSubagents ? (
               <span className="flex flex-col gap-0.5 pl-1 text-muted-foreground">
-                <ThreadUsageLegendRow color={color} part="thread">
-                  {gt`${{ percent: formatRunUsageUsedPercent(threadPart) }}% main agent`}
-                </ThreadUsageLegendRow>
+                {formatRunUsageUsedPercent(threadPart) !== "0" ? (
+                  <ThreadUsageLegendRow color={color} part="thread">
+                    {gt`${{ percent: formatRunUsageUsedPercent(threadPart) }}% main agent`}
+                  </ThreadUsageLegendRow>
+                ) : null}
                 <ThreadUsageLegendRow color={color} part="subagents">
                   {gt`${{ percent: formatRunUsageUsedPercent(subagentPart) }}% subagents`}
                 </ThreadUsageLegendRow>
@@ -712,6 +717,7 @@ function OtherPoolUsageSection({
   sources,
   threadRuns,
   now,
+  subagentsOnly = false,
 }: {
   readonly environmentId: EnvironmentId;
   readonly pool: ThreadQuotaPoolCardItem;
@@ -719,6 +725,8 @@ function OtherPoolUsageSection({
   readonly sources: UsageLimitSourceSnapshots;
   readonly threadRuns: ReadonlyArray<ThreadUsageLimitRun>;
   readonly now: number;
+  /** Draws only the subagents' part of each bar, for the Subagents section. */
+  readonly subagentsOnly?: boolean;
 }) {
   const gt = useGT();
   const provider = pool.providerEntry.snapshot;
@@ -748,103 +756,177 @@ function OtherPoolUsageSection({
     usageUnavailableReason !== null &&
     !(resetCredits && resetCredits.availableCount > 0);
 
+  const content = (
+    <div className="flex flex-col" data-other-pool-section={pool.poolKey}>
+      <div
+        className="flex min-h-7 items-center justify-between gap-2 px-2.5 text-xs font-medium text-foreground/85"
+        data-testid={
+          isCompactUnavailableUsage
+            ? usageAppUrl !== null
+              ? "model-card-usage-open-app"
+              : "model-card-usage-unknown"
+            : undefined
+        }
+      >
+        <span className="flex min-w-0 items-center gap-1.5">
+          <ProviderInstanceIcon
+            driverKind={pool.providerEntry.driverKind}
+            displayName={pool.providerEntry.displayName}
+            accentColor={pool.providerEntry.accentColor}
+            acpRegistryAgentId={pool.providerEntry.acpRegistryAgentId}
+            acpRegistryIconUrl={pool.providerEntry.acpRegistryIconUrl}
+            size="compact"
+            iconClassName="size-3.5 shrink-0"
+          />
+          <span className="truncate">{sectionTitle}</span>
+        </span>
+        {isCompactUnavailableUsage ? (
+          <UsageUnavailableAction
+            providerDisplayName={pool.providerEntry.displayName}
+            reason={usageUnavailableReason}
+            appUrl={usageAppUrl}
+            unknownClassName="font-normal"
+          />
+        ) : null}
+      </div>
+
+      {!isCompactUnavailableUsage ? (
+        <div className="mt-1 flex flex-col gap-2 pb-0.5">
+          {displayWindows.map((window) => {
+            const threadUsage = threadUsageShareForWindow(provider.instanceId, window, threadRuns);
+            return (
+              <UsageLimitBarRow
+                key={window.id}
+                window={window}
+                label={resolveUsageWindowDisplayLabel(provider, window, gt)}
+                color={accentColor}
+                now={now}
+                threadUsage={
+                  subagentsOnly ? { thread: 0, subagents: threadUsage.subagents } : threadUsage
+                }
+              />
+            );
+          })}
+
+          {displayWindows.length === 0 && usageUnavailableReason !== null ? (
+            <UsageUnavailableRow
+              providerDisplayName={pool.providerEntry.displayName}
+              reason={usageUnavailableReason}
+              appUrl={usageAppUrl}
+            />
+          ) : null}
+
+          {resetCredits && resetCredits.availableCount > 0 ? (
+            <Link
+              to="/usage"
+              className="flex h-6 min-w-0 items-center gap-2 rounded-lg px-2.5 text-xs text-muted-foreground outline-none hover:bg-black/[0.035] hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:hover:bg-white/[0.08]"
+            >
+              <RotateCcwIcon className="size-3.5 shrink-0" aria-hidden />
+              <span className="min-w-0 flex-1 truncate">
+                {gt`${plural(
+                  { count: resetCredits.availableCount },
+                  {
+                    one: part`${{ count: resetCredits.availableCount }} reset credit`,
+                    other: part`${{ count: resetCredits.availableCount }} reset credits`,
+                  },
+                )}`}
+              </span>
+            </Link>
+          ) : null}
+
+          {externalUsage && !(displayWindows.length === 0 && usageUnavailableReason !== null) ? (
+            <a
+              href={externalUsage.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex h-6 min-w-0 items-center gap-2 rounded-lg px-2.5 text-xs text-muted-foreground outline-none hover:bg-black/[0.035] hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:hover:bg-white/[0.08]"
+            >
+              <ExternalLinkIcon className="size-3.5 shrink-0" aria-hidden />
+              <span className="min-w-0 flex-1 truncate">{externalUsage.label}</span>
+            </a>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
+
+  if (subagentsOnly) {
+    return content;
+  }
+
   return (
     <ThreadDetailsSection
       headingId={`thread-details-other-pool-${pool.poolKey}`}
       title={sectionTitle}
       showHeading={false}
     >
-      <div className="flex flex-col" data-other-pool-section={pool.poolKey}>
-        <div
-          className="flex min-h-7 items-center justify-between gap-2 px-2.5 text-xs font-medium text-foreground/85"
-          data-testid={
-            isCompactUnavailableUsage
-              ? usageAppUrl !== null
-                ? "model-card-usage-open-app"
-                : "model-card-usage-unknown"
-              : undefined
+      {content}
+    </ThreadDetailsSection>
+  );
+}
+
+function SubagentUsageSection({
+  environmentId,
+  subagentCount,
+  pools,
+  providers,
+  sources,
+  threadRuns,
+  now,
+}: {
+  readonly environmentId: EnvironmentId;
+  readonly subagentCount: number;
+  readonly pools: ReadonlyArray<ThreadQuotaPoolCardItem>;
+  readonly providers: readonly ServerProvider[];
+  readonly sources: UsageLimitSourceSnapshots;
+  readonly threadRuns: ReadonlyArray<ThreadUsageLimitRun>;
+  readonly now: number;
+}) {
+  const gt = useGT();
+  const [expanded, setExpanded] = useState(false);
+  return (
+    <ThreadDetailsSection
+      headingId="thread-details-subagents-heading"
+      title={gt`Subagents`}
+      showHeading={false}
+    >
+      <div className="flex flex-col" data-testid="thread-details-subagents">
+        <CollapsibleSectionHeader
+          variant="panel"
+          tone="emphasized"
+          expanded={expanded}
+          onClick={() => setExpanded((current) => !current)}
+          accessory={
+            subagentCount > 0 ? (
+              <span className="shrink-0 font-normal text-muted-foreground tabular-nums">
+                {subagentCount}
+              </span>
+            ) : undefined
           }
         >
-          <span className="flex min-w-0 items-center gap-1.5">
-            <ProviderInstanceIcon
-              driverKind={pool.providerEntry.driverKind}
-              displayName={pool.providerEntry.displayName}
-              accentColor={pool.providerEntry.accentColor}
-              acpRegistryAgentId={pool.providerEntry.acpRegistryAgentId}
-              acpRegistryIconUrl={pool.providerEntry.acpRegistryIconUrl}
-              size="compact"
-              iconClassName="size-3.5 shrink-0"
-            />
-            <span className="truncate">{sectionTitle}</span>
-          </span>
-          {isCompactUnavailableUsage ? (
-            <UsageUnavailableAction
-              providerDisplayName={pool.providerEntry.displayName}
-              reason={usageUnavailableReason}
-              appUrl={usageAppUrl}
-              unknownClassName="font-normal"
-            />
-          ) : null}
-        </div>
-
-        {!isCompactUnavailableUsage ? (
-          <div className="mt-1 flex flex-col gap-2 pb-0.5">
-            {displayWindows.map((window) => {
-              const threadUsage = threadUsageShareForWindow(
-                provider.instanceId,
-                window,
-                threadRuns,
-              );
-              return (
-                <UsageLimitBarRow
-                  key={window.id}
-                  window={window}
-                  label={resolveUsageWindowDisplayLabel(provider, window, gt)}
-                  color={accentColor}
+          {gt`Subagents`}
+        </CollapsibleSectionHeader>
+        {expanded ? (
+          pools.length > 0 ? (
+            <div className="mt-1.5 flex flex-col gap-2.5 pb-0.5">
+              {pools.map((pool) => (
+                <OtherPoolUsageSection
+                  key={pool.poolKey}
+                  environmentId={environmentId}
+                  pool={pool}
+                  providers={providers}
+                  sources={sources}
+                  threadRuns={threadRuns}
                   now={now}
-                  threadUsage={threadUsage}
+                  subagentsOnly
                 />
-              );
-            })}
-
-            {displayWindows.length === 0 && usageUnavailableReason !== null ? (
-              <UsageUnavailableRow
-                providerDisplayName={pool.providerEntry.displayName}
-                reason={usageUnavailableReason}
-                appUrl={usageAppUrl}
-              />
-            ) : null}
-
-            {resetCredits && resetCredits.availableCount > 0 ? (
-              <Link
-                to="/usage"
-                className="flex h-6 min-w-0 items-center gap-2 rounded-lg px-2.5 text-xs text-muted-foreground outline-none hover:bg-black/[0.035] hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:hover:bg-white/[0.08]"
-              >
-                <RotateCcwIcon className="size-3.5 shrink-0" aria-hidden />
-                <span className="min-w-0 flex-1 truncate">
-                  {gt`${plural(
-                    { count: resetCredits.availableCount },
-                    {
-                      one: part`${{ count: resetCredits.availableCount }} reset credit`,
-                      other: part`${{ count: resetCredits.availableCount }} reset credits`,
-                    },
-                  )}`}
-                </span>
-              </Link>
-            ) : null}
-
-            {externalUsage && !(displayWindows.length === 0 && usageUnavailableReason !== null) ? (
-              <a
-                href={externalUsage.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="flex h-6 min-w-0 items-center gap-2 rounded-lg px-2.5 text-xs text-muted-foreground outline-none hover:bg-black/[0.035] hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:hover:bg-white/[0.08]"
-              >
-                <ExternalLinkIcon className="size-3.5 shrink-0" aria-hidden />
-                <span className="min-w-0 flex-1 truncate">{externalUsage.label}</span>
-              </a>
-            ) : null}
-          </div>
+              ))}
+            </div>
+          ) : (
+            <p className="px-2.5 pt-1 pb-1.5 text-xs text-muted-foreground">
+              {gt`No subagent usage recorded yet`}
+            </p>
+          )
         ) : null}
       </div>
     </ThreadDetailsSection>
@@ -1097,6 +1179,8 @@ export function ThreadDetailsModelCard({
   poolTitle: poolTitleProp,
   isSelected = true,
   showSelectedChip = false,
+  providerInstanceEntries,
+  subagentCount = 0,
 }: ThreadDetailsModelCardProps) {
   const gt = useGT();
   const nowMinute = useNowMinute();
@@ -1113,6 +1197,10 @@ export function ThreadDetailsModelCard({
 
   const [headerExpanded, setHeaderExpanded] = useState(hasAlert);
   const [usageExpanded, setUsageExpanded] = useState(true);
+  const subagentPools = buildSubagentQuotaPools({
+    providerInstanceEntries: providerInstanceEntries ?? (providerEntry ? [providerEntry] : []),
+    threadRuns,
+  });
   useLiveProviderUsageRefresh({
     environmentId,
     instanceId: provider?.instanceId ?? null,
@@ -1532,6 +1620,18 @@ export function ThreadDetailsModelCard({
 
           {isSelected ? (
             <>
+              {subagentCount > 0 || subagentPools.length > 0 ? (
+                <SubagentUsageSection
+                  environmentId={environmentId}
+                  subagentCount={subagentCount}
+                  pools={subagentPools}
+                  providers={providers}
+                  sources={sources}
+                  threadRuns={threadRuns}
+                  now={now}
+                />
+              ) : null}
+
               {mcpUnavailableReason !== null ? (
                 <UnknownCapabilitySection
                   headingId="thread-details-provider-mcp-heading"

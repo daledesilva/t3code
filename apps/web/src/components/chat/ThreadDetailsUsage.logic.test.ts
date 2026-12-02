@@ -1,6 +1,7 @@
 import {
   ProviderDriverKind,
   ProviderInstanceId,
+  RunId,
   type ServerProvider,
   type ServerProviderUsageLimits,
   type UsageLimitSourceSnapshot,
@@ -8,7 +9,10 @@ import {
 } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
+import type { ProviderInstanceEntry } from "../../providerInstances";
 import {
+  buildSubagentQuotaPools,
+  countThreadSubagents,
   filterDisplayWindowsForPool,
   poolSources,
   resolveThreadDetailsLimits,
@@ -259,5 +263,79 @@ describe("threadUsageShareForWindow", () => {
       {},
     ]);
     expect(share).toEqual({ thread: 3, subagents: 2 });
+  });
+});
+
+describe("buildSubagentQuotaPools", () => {
+  it("lists every pool a native subagent or subagent thread spent", () => {
+    const entry = (instance: string, driver: typeof claude) =>
+      ({
+        instanceId: ProviderInstanceId.make(instance),
+        driverKind: driver,
+        displayName: instance,
+        snapshot: { usageLimits: undefined },
+      }) as unknown as ProviderInstanceEntry;
+    const share = (
+      providerInstanceId: string,
+      model: string,
+      usedPercent: number,
+      childThreadsUsedPercent: number,
+    ) => ({
+      providerInstanceId: ProviderInstanceId.make(providerInstanceId),
+      id: "primary",
+      model,
+      usedPercent,
+      childThreadsUsedPercent,
+    });
+    const pools = buildSubagentQuotaPools({
+      providerInstanceEntries: [
+        entry("claudeAgent", claude),
+        entry("claudeWork", claude),
+        entry("codex", codex),
+      ],
+      threadRuns: [
+        {
+          status: "completed",
+          usageShare: {
+            nativeSubagentFraction: 0.25,
+            windows: [share("claudeAgent", "claude-opus-5-5", 4, 0)],
+          },
+        },
+        {
+          status: "completed",
+          usageShare: {
+            windows: [
+              share("claudeWork", "claude-opus-5-5", 5, 0),
+              share("codex", "gpt-6-astra", 0, 2),
+            ],
+          },
+        },
+        {
+          status: "rolled_back",
+          usageShare: { windows: [share("claudeWork", "claude-opus-5-5", 0, 3)] },
+        },
+      ],
+    });
+    expect(pools.map((pool) => [pool.poolKey, pool.selectedModel])).toEqual([
+      ["claudeAgent", "claude-opus-5-5"],
+      ["codex", "gpt-6-astra"],
+    ]);
+  });
+});
+
+describe("countThreadSubagents", () => {
+  it("excludes subagents from rolled-back runs", () => {
+    const keptRun = RunId.make("run-kept");
+    const rolledBackRun = RunId.make("run-rolled-back");
+    expect(
+      countThreadSubagents({
+        runs: [
+          { id: keptRun, status: "completed" },
+          { id: rolledBackRun, status: "rolled_back" },
+        ],
+        subagents: [{ runId: keptRun }, { runId: null }, { runId: rolledBackRun }],
+      }),
+    ).toBe(2);
+    expect(countThreadSubagents(null)).toBe(0);
   });
 });

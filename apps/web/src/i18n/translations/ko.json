@@ -9662,6 +9662,8 @@
       }
     ]
   ],
+  "9a471246c0b75e69": "하위 에이전트",
+  "879a2a352a066381": "아직 기록된 하위 에이전트 사용량이 없습니다",
   "391ca7441cde4369": ["Other token pools (", ["count"], ")"],
   "a66f7184541f2025": ["Show other token pools (", ["count"], ")"],
   "9896d451ca558ca0": "Thread history",

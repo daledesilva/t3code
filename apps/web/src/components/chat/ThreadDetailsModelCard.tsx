@@ -83,7 +83,7 @@ export interface ThreadDetailsModelCardProps {
   readonly poolTitle?: string;
   /** Whether this quota pool matches the currently selected composer/edit model. */
   readonly isSelected?: boolean;
-  /** Labels the card "Selected" when it sits beside a thread history card. */
+  /** Labels the card "Selected model" when it sits beside a thread history card. */
   readonly showSelectedChip?: boolean;
   /** Subagents this thread has started, native ones and T3 subagent threads. */
   readonly subagentCount?: number;
@@ -1371,7 +1371,7 @@ export function ThreadDetailsModelCard({
     if (isEditingQueuedRun) {
       statusChips.push(gt`Queued edit`);
     } else if (showSelectedChip) {
-      statusChips.push(gt`Selected`);
+      statusChips.push(gt`Selected model`);
     }
   }
   const providerIcon = (

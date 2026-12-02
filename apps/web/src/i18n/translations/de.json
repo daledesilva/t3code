@@ -10403,7 +10403,7 @@
   "6d4f19872e3ca476": [["provider"], " doesn't expose its configured MCP servers."],
   "aba6d4591eff1a91": [["provider"], " doesn't expose skills or commands."],
   "73d90a056beb75ab": "Queued edit",
-  "a30f97d7f85ecb99": "Selected",
+  "4fa6956450b3b5b0": "Ausgewähltes Modell",
   "efcf72e19550806d": "Model and provider",
   "c4f3c20d4775a1de": ["Pool details: ", ["pool"]],
   "df0efc81cb7bcfa1": ["Version ", ["version"]],

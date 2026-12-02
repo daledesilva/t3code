@@ -383,9 +383,9 @@ describe("ThreadDetailsModelCard", () => {
     await expect.poll(() => samePoolCards().length).toBe(2);
     expect(samePoolCards()[0]?.textContent).toContain("Other token pools (1)");
     expect(samePoolCards()[0]?.textContent).toContain("Thread history");
-    expect(samePoolCards()[0]?.textContent).not.toContain("Selected");
+    expect(samePoolCards()[0]?.textContent).not.toContain("Selected model");
     expect(samePoolCards()[1]?.textContent).toContain("Claude");
-    expect(samePoolCards()[1]?.textContent).toContain("Selected");
+    expect(samePoolCards()[1]?.textContent).toContain("Selected model");
     expect(samePoolCards()[1]?.textContent).not.toContain("Thread history");
     await expect.element(page.getByTestId("model-card-context-buildup")).not.toBeInTheDocument();
     await samePool.unmount();
@@ -434,7 +434,7 @@ describe("ThreadDetailsModelCard", () => {
     await expect.poll(() => cards().length).toBe(2);
     const [otherPoolsCard, selectedCard] = cards();
     expect(selectedCard?.textContent).toContain("Codex");
-    expect(selectedCard?.textContent).toContain("Selected");
+    expect(selectedCard?.textContent).toContain("Selected model");
     expect(selectedCard?.getAttribute("data-collapsed")).toBeNull();
 
     // Collapsed Other token pools card shows title with count, unique provider icons, and Thread history chip

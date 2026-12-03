@@ -126,6 +126,7 @@ function shouldPublishAgentAwarenessEvent(
     case "thread.interaction-mode-updated":
     case "run.background-work-cancelled":
     case "run.usage-limits-updated":
+    case "run.usage-share-updated":
     case "run.output-submitted":
     case "run-attempt.created":
     case "run-attempt.updated":

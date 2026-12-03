@@ -1027,6 +1027,9 @@ function preserveRunRecordedFields(
     ...(next.usageLimitsAfter === undefined && current.usageLimitsAfter !== undefined
       ? { usageLimitsAfter: current.usageLimitsAfter }
       : {}),
+    ...(next.usageShare === undefined && current.usageShare !== undefined
+      ? { usageShare: current.usageShare }
+      : {}),
     ...(next.explicitQueue === undefined && current.explicitQueue !== undefined
       ? { explicitQueue: current.explicitQueue }
       : {}),
@@ -1167,6 +1170,13 @@ export function applyToProjection(
                 usageLimitsAfter: event.payload.usageLimitsAfter,
               }
             : run,
+        ),
+      };
+    case "run.usage-share-updated":
+      return {
+        ...base,
+        runs: base.runs.map((run) =>
+          run.id === event.payload.runId ? { ...run, usageShare: event.payload.usageShare } : run,
         ),
       };
     case "run.output-submitted":
@@ -1416,6 +1426,9 @@ const encodeRestartCancelledBackgroundWork = Schema.encodeEffect(
 );
 const encodeRunUsageLimitsAfter = Schema.encodeEffect(
   Schema.fromJsonString(OrchestrationV2RunJsonSchema.fields.usageLimitsAfter),
+);
+const encodeRunUsageShare = Schema.encodeEffect(
+  Schema.fromJsonString(OrchestrationV2RunJsonSchema.fields.usageShare),
 );
 const encodeRunOutput = Schema.encodeEffect(
   Schema.fromJsonString(OrchestrationV2RunJsonSchema.fields.output),
@@ -2750,14 +2763,20 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                     keepRecordedRunField(
                       keepRecordedRunField(
                         keepRecordedRunField(
-                          keepRecordedRunField(sql`excluded.payload_json`, "$.delegatedCompletion"),
-                          "$.restartCancelledBackgroundWork",
+                          keepRecordedRunField(
+                            keepRecordedRunField(
+                              sql`excluded.payload_json`,
+                              "$.delegatedCompletion",
+                            ),
+                            "$.restartCancelledBackgroundWork",
+                          ),
+                          "$.explicitQueue",
                         ),
-                        "$.explicitQueue",
+                        "$.usageLimitsBefore",
                       ),
-                      "$.usageLimitsBefore",
+                      "$.usageLimitsAfter",
                     ),
-                    "$.usageLimitsAfter",
+                    "$.usageShare",
                   ),
                 )}
             `;
@@ -2790,6 +2809,20 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 payload_json,
                 '$.usageLimitsAfter',
                 json(${usageLimitsJson})
+              )
+              WHERE run_id = ${event.payload.runId} AND thread_id = ${event.threadId}
+            `;
+              break;
+            }
+            case "run.usage-share-updated": {
+              // Only this field changes, so a concurrent lifecycle write is never regressed.
+              const usageShareJson = yield* encodeRunUsageShare(event.payload.usageShare);
+              yield* sql`
+              UPDATE orchestration_v2_projection_runs
+              SET payload_json = json_set(
+                payload_json,
+                '$.usageShare',
+                json(${usageShareJson})
               )
               WHERE run_id = ${event.payload.runId} AND thread_id = ${event.threadId}
             `;
@@ -9837,20 +9870,17 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
       const rowsByThreadId = new Map(
         targetThreadRows.map((row) => [ThreadId.make(row.thread_id), row] as const),
       );
-      const pendingSourceIds = targetThreadRows.flatMap((row) =>
-        row.forked_from_run_source_thread_id === null
-          ? []
-          : [ThreadId.make(row.forked_from_run_source_thread_id)],
-      );
-      while (pendingSourceIds.length > 0) {
-        const sourceId = pendingSourceIds.pop();
-        if (sourceId === undefined || rowsByThreadId.has(sourceId)) continue;
-        const source = (yield* selectShellThreadRows(sourceId, { includeDeleted: true }))[0];
-        if (source === undefined) continue;
-        rowsByThreadId.set(sourceId, source);
-        if (source.forked_from_run_source_thread_id !== null) {
-          pendingSourceIds.push(ThreadId.make(source.forked_from_run_source_thread_id));
-        }
+      const requestedIds = new Set(targetThreadIds);
+      let sourceRows: ReadonlyArray<ShellThreadRow> = targetThreadRows;
+      while (sourceRows.length > 0) {
+        const sourceIds = shellForkSourceIds(sourceRows).filter((id) => !requestedIds.has(id));
+        if (sourceIds.length === 0) break;
+        for (const id of sourceIds) requestedIds.add(id);
+        sourceRows = yield* selectShellThreadRows(undefined, {
+          threadIds: sourceIds,
+          includeDeleted: true,
+        });
+        for (const row of sourceRows) rowsByThreadId.set(ThreadId.make(row.thread_id), row);
       }
       const threadRows = [...rowsByThreadId.values()];
       const threadIds = [...rowsByThreadId.keys()];

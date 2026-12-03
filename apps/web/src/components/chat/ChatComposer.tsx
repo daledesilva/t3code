@@ -439,13 +439,13 @@ export interface ChatComposerProps {
   phase: SessionPhase;
   canInterrupt: boolean;
   isSendBusy: boolean;
-  /** Nothing runs but messages wait in the queue, so a send joins its tail. */
-  sendJoinsQueue?: boolean;
   canResume: boolean;
   isRevertingCheckpoint?: boolean;
   sendDisabledReason: string | null;
   isPreparingWorktree: boolean;
   canSteer: boolean;
+  /** Nothing runs but messages wait in the queue, so a send joins its tail. */
+  sendJoinsQueue?: boolean;
   bannerItems: readonly ComposerBannerStackItem[];
   resumeCompactionTokens: number | null;
   keepFullHistory: boolean;
@@ -601,12 +601,12 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     phase,
     canInterrupt,
     isSendBusy,
-    sendJoinsQueue = false,
     canResume,
     isRevertingCheckpoint = false,
     sendDisabledReason: externalSendDisabledReason,
     isPreparingWorktree,
     canSteer,
+    sendJoinsQueue = false,
     environmentUnavailable,
     activePendingApproval: incomingPendingApproval,
     pendingApprovals,
@@ -4408,11 +4408,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     canOperateThread={canOperateThread}
                     pendingAction={pendingPrimaryAction}
                     isRunning={(phase === "running" || phase === "connecting") && !draftRunsLocally}
-                    sendJoinsQueue={sendJoinsQueue && !draftRunsLocally}
                     canInterrupt={canInterrupt}
                     runId={activeThread?.runtime?.activeRunId ?? null}
                     followUpBehavior={followUpBehavior}
                     canSteer={canSteer}
+                    sendJoinsQueue={sendJoinsQueue && !draftRunsLocally}
                     alternateShortcutLabel={shortcutLabelForCommand(
                       keybindings,
                       "composer.sendAlternate",

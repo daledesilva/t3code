@@ -219,7 +219,20 @@ it("previews Steer only for the modifier that sends the alternate action on macO
 });
 
 it("offers Queue while nothing runs but messages wait in the queue", async () => {
-  const props = { ...setup(), isRunning: false, canInterrupt: false, hasSendableContent: true };
+  const props = {
+    compact: true,
+    canOperateThread: true,
+    pendingAction: null,
+    isRunning: false,
+    canInterrupt: false,
+    isSendBusy: false,
+    sendDisabledReason: null,
+    isEnvironmentUnavailable: false,
+    isPreparingWorktree: false,
+    hasSendableContent: true,
+    onPreviousPendingQuestion: vi.fn(),
+    onInterrupt: vi.fn(),
+  };
   await using screen = await render(<ComposerPrimaryActions {...props} sendJoinsQueue />);
   await expect.element(screen.getByRole("button", { name: "Queue message" })).toBeVisible();
   await screen.rerender(<ComposerPrimaryActions {...props} />);

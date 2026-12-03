@@ -44,8 +44,6 @@ interface ComposerPrimaryActionsProps {
   canOperateThread: boolean;
   pendingAction: PendingActionState | null;
   isRunning: boolean;
-  /** Nothing runs but messages wait in the queue, so a send joins its tail. */
-  sendJoinsQueue?: boolean;
   canInterrupt: boolean;
   runId?: string | null;
   followUpBehavior?: "queue" | "steer";
@@ -53,6 +51,8 @@ interface ComposerPrimaryActionsProps {
   alternateShortcutLabel?: string | null;
   /** Dictation is running; Send finishes it and submits once the transcript lands. */
   voiceInputActive?: boolean;
+  /** Nothing runs but messages wait in the queue, so a send joins its tail. */
+  sendJoinsQueue?: boolean;
   isSendBusy: boolean;
   /** A send is armed and waiting for its attachments to finish preparing or uploading. */
   isSendHeld?: boolean;
@@ -239,13 +239,13 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   canOperateThread,
   pendingAction,
   isRunning,
-  sendJoinsQueue = false,
   canInterrupt,
   runId = null,
   followUpBehavior = "steer",
   canSteer = true,
   alternateShortcutLabel = null,
   voiceInputActive = false,
+  sendJoinsQueue = false,
   isSendBusy,
   isSendHeld = false,
   sendDisabledReason,

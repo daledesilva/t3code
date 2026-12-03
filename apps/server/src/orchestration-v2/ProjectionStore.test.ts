@@ -4315,6 +4315,48 @@ it.layer(layerTest)("ProjectionStoreV2", (it) => {
       assert.deepEqual(recovery?.restartCancelledBackgroundWork, work);
     }),
   );
+  it.effect("keeps a run's usage share when a later lifecycle update omits it", () =>
+    Effect.gen(function* () {
+      const store = yield* ProjectionStore.ProjectionStoreV2;
+      const threadId = yield* addRolledBackRecoveryCandidate("usage-share");
+      const run = (yield* store.getThreadProjection(threadId)).runs[0]!;
+      const now = yield* DateTime.now;
+      const usageShare = {
+        windows: [
+          {
+            providerInstanceId,
+            id: "five_hour",
+            usedPercent: 1.5,
+            childThreadsUsedPercent: 2,
+          },
+        ],
+        nativeSubagentFraction: 0.25,
+      };
+      yield* store.apply({
+        id: EventId.make("event:usage-share:recorded"),
+        type: "run.usage-share-updated",
+        threadId,
+        runId: run.id,
+        providerInstanceId,
+        occurredAt: now,
+        payload: { runId: run.id, usageShare },
+      });
+      yield* store.apply({
+        id: EventId.make("event:usage-share:completed"),
+        type: "run.updated",
+        threadId,
+        runId: run.id,
+        providerInstanceId,
+        occurredAt: now,
+        payload: { ...run, status: "completed", completedAt: now },
+      });
+      const [recorded] = (yield* store.getThreadRecords(threadId, ["runs"], {
+        runIds: [run.id],
+      })).runs;
+      assert.equal(recorded?.status, "completed");
+      assert.deepEqual(recorded?.usageShare, usageShare);
+    }),
+  );
   it.effect("record reads select subagents by id", () => subagentRecordsSelectById);
   it.effect(
     "command reads skip finished leaf nodes of finished runs",

@@ -1021,6 +1021,15 @@ function preserveRunRecordedFields(
     current.restartCancelledBackgroundWork !== undefined
       ? { restartCancelledBackgroundWork: current.restartCancelledBackgroundWork }
       : {}),
+    ...(next.usageLimitsBefore === undefined && current.usageLimitsBefore !== undefined
+      ? { usageLimitsBefore: current.usageLimitsBefore }
+      : {}),
+    ...(next.usageLimitsAfter === undefined && current.usageLimitsAfter !== undefined
+      ? { usageLimitsAfter: current.usageLimitsAfter }
+      : {}),
+    ...(next.usageShare === undefined && current.usageShare !== undefined
+      ? { usageShare: current.usageShare }
+      : {}),
     ...(next.explicitQueue === undefined && current.explicitQueue !== undefined
       ? { explicitQueue: current.explicitQueue }
       : {}),
@@ -1149,6 +1158,25 @@ export function applyToProjection(
                 restartCancelledBackgroundWork: event.payload.restartCancelledBackgroundWork,
               }
             : run,
+        ),
+      };
+    case "run.usage-limits-updated":
+      return {
+        ...base,
+        runs: base.runs.map((run) =>
+          run.id === event.payload.runId
+            ? {
+                ...run,
+                usageLimitsAfter: event.payload.usageLimitsAfter,
+              }
+            : run,
+        ),
+      };
+    case "run.usage-share-updated":
+      return {
+        ...base,
+        runs: base.runs.map((run) =>
+          run.id === event.payload.runId ? { ...run, usageShare: event.payload.usageShare } : run,
         ),
       };
     case "run.output-submitted":
@@ -1395,6 +1423,12 @@ const encodeThreadUpdatedAt = Schema.encodeEffect(
 const encodeRunPayload = Schema.encodeEffect(Schema.fromJsonString(OrchestrationV2RunJsonSchema));
 const encodeRestartCancelledBackgroundWork = Schema.encodeEffect(
   Schema.fromJsonString(OrchestrationV2RunJsonSchema.fields.restartCancelledBackgroundWork),
+);
+const encodeRunUsageLimitsAfter = Schema.encodeEffect(
+  Schema.fromJsonString(OrchestrationV2RunJsonSchema.fields.usageLimitsAfter),
+);
+const encodeRunUsageShare = Schema.encodeEffect(
+  Schema.fromJsonString(OrchestrationV2RunJsonSchema.fields.usageShare),
 );
 const encodeRunOutput = Schema.encodeEffect(
   Schema.fromJsonString(OrchestrationV2RunJsonSchema.fields.output),
@@ -2727,10 +2761,22 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 payload_json = ${keepRecordedRunOutput(
                   keepRecordedRunField(
                     keepRecordedRunField(
-                      keepRecordedRunField(sql`excluded.payload_json`, "$.delegatedCompletion"),
-                      "$.restartCancelledBackgroundWork",
+                      keepRecordedRunField(
+                        keepRecordedRunField(
+                          keepRecordedRunField(
+                            keepRecordedRunField(
+                              sql`excluded.payload_json`,
+                              "$.delegatedCompletion",
+                            ),
+                            "$.restartCancelledBackgroundWork",
+                          ),
+                          "$.explicitQueue",
+                        ),
+                        "$.usageLimitsBefore",
+                      ),
+                      "$.usageLimitsAfter",
                     ),
-                    "$.explicitQueue",
+                    "$.usageShare",
                   ),
                 )}
             `;
@@ -2747,6 +2793,36 @@ export const layer: Layer.Layer<ProjectionStoreV2, never, ProjectionStoreService
                 payload_json,
                 '$.restartCancelledBackgroundWork',
                 json(${workJson})
+              )
+              WHERE run_id = ${event.payload.runId} AND thread_id = ${event.threadId}
+            `;
+              break;
+            }
+            case "run.usage-limits-updated": {
+              // Only this field changes, so a concurrent lifecycle write is never regressed.
+              const usageLimitsJson = yield* encodeRunUsageLimitsAfter(
+                event.payload.usageLimitsAfter,
+              );
+              yield* sql`
+              UPDATE orchestration_v2_projection_runs
+              SET payload_json = json_set(
+                payload_json,
+                '$.usageLimitsAfter',
+                json(${usageLimitsJson})
+              )
+              WHERE run_id = ${event.payload.runId} AND thread_id = ${event.threadId}
+            `;
+              break;
+            }
+            case "run.usage-share-updated": {
+              // Only this field changes, so a concurrent lifecycle write is never regressed.
+              const usageShareJson = yield* encodeRunUsageShare(event.payload.usageShare);
+              yield* sql`
+              UPDATE orchestration_v2_projection_runs
+              SET payload_json = json_set(
+                payload_json,
+                '$.usageShare',
+                json(${usageShareJson})
               )
               WHERE run_id = ${event.payload.runId} AND thread_id = ${event.threadId}
             `;

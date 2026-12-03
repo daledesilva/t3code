@@ -4157,6 +4157,8 @@ export default function ChatView(props: ChatViewProps) {
                                   queuedRunEdit.isSaving ||
                                   isResuming
                                 }
+                                // The queue shows its own Resume at its stop divider, so this one hides while
+                                // the queue is stopped there. Wherever thread Resume lives, keep that check.
                                 canResume={
                                   canResume && !queueStoppedAtDivider && missingWorkspace === null
                                 }

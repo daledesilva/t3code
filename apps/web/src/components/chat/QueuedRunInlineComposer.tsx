@@ -66,6 +66,8 @@ const EMPTY_COMPOSER_BANNER_ITEMS: ReadonlyArray<ComposerBannerStackItem> = [];
 const noop = () => {};
 
 // Thread-level question and resume controls belong to the bottom composer, never a queued edit.
+// Kept in one spread object so removing one of these props from ChatComposer still compiles;
+// drop its key here when you do.
 const THREAD_ONLY_COMPOSER_PROPS = {
   canResume: false,
   onResume: noop,

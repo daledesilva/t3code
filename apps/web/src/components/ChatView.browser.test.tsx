@@ -1697,8 +1697,8 @@ it("picking /clear while editing a queued message does not arm a fresh session",
     router: false,
   });
   await page.getByRole("button", { name: "Edit queued message" }).click();
-  await expect.element(page.getByText("Editing in the composer")).toBeVisible();
-  const editor = page.getByTestId("composer-editor");
+  const editor = page.getByTestId("queued-run-composer-editor");
+  await expect.element(editor).toBeVisible();
   await userEvent.click(editor);
   await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}");
   await insertText("/");
@@ -1706,7 +1706,7 @@ it("picking /clear while editing a queued message does not arm a fresh session",
 
   // The queued edit owns the composer, as on mobile, so /clear must not arm the next send.
   expect(page.getByRole("option", { name: /^\/clear/ }).query()).toBeNull();
-  await expect.element(page.getByText("Editing in the composer")).toBeVisible();
+  await expect.element(editor).toBeVisible();
   await expect
     .element(page.getByText("Your next message starts a fresh session"))
     .not.toBeInTheDocument();

@@ -1050,7 +1050,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     projectModelSelection: activeProjectDefaultModelSelection,
     promptInjectionState: getComposerPromptInjectionState(prompt),
     threadStarted: threadHasStarted(activeThread),
-    // A queued-message edit keeps the provider it was queued with ahead of the thread's.
+    // Merge note: preservedComposerProviderInstanceId stays first. If the other side made this list
+    // conditional (such as a replayed question session), keep its branches and add this id first
+    // in the non-replay list.
     candidateInstanceIds: [
       preservedComposerProviderInstanceId,
       activeThread?.runtime?.providerInstanceId,
@@ -3669,7 +3671,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       },
       openModelPicker: openModelPickerStable,
       stepReasoningEffort: (direction) => {
-        // A queued-message edit picks its own effort, so editing does not block effort steps.
+        // Merge note: editing a queued message no longer blocks effort steps, so
+        // `isEditingQueuedMessage` was removed. If the other side removed another condition, remove both.
         if (noProviderAvailable || pendingUserInputs.length > 0) {
           return;
         }

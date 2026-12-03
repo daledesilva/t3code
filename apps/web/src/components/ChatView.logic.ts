@@ -1466,11 +1466,11 @@ export function deriveTimelineWorking(input: {
 export function planComposerTurn(input: {
   readonly messageText: string;
   readonly sendQueuesBehindSetup: boolean;
-  /** Nothing runs but messages wait in the queue; the server puts this send at its tail. */
-  readonly sendJoinsStoppedQueue?: boolean;
   readonly isServerThread: boolean;
   readonly activeMessageCount: number;
   readonly sendEnvMode: DraftThreadEnvMode;
+  /** Nothing runs but messages wait in the queue; the server puts this send at its tail. */
+  readonly sendJoinsStoppedQueue?: boolean;
   readonly worktreePath: string | null;
   readonly activeThreadBranch: string | null;
   /** False for a plain folder that tracks repositories: each starts from its own default branch. */
@@ -1517,6 +1517,8 @@ export function planComposerTurn(input: {
         ? input.activeThreadBranch
         : input.plainProjectBaseBranch || "HEAD",
     compactBeforeSend,
+    // Merge note: each reason a send joins the queue tail while nothing runs is one `||` term in
+    // both turnDispatchMode and shouldQueueBehindActiveRun. On conflict, keep every side's terms.
     turnDispatchMode:
       compactBeforeSend ||
       input.sendJoinsStoppedQueue ||

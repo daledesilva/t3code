@@ -1073,10 +1073,10 @@ export function useComposerSend(input: ComposerSendInput) {
     } = planComposerTurn({
       messageText: messageTextForSend,
       sendQueuesBehindSetup,
-      sendJoinsStoppedQueue,
       isServerThread,
       activeMessageCount,
       sendEnvMode,
+      sendJoinsStoppedQueue,
       worktreePath: activeThread.worktreePath,
       activeThreadBranch,
       projectIsGitRepo,
@@ -1435,6 +1435,8 @@ export function useComposerSend(input: ComposerSendInput) {
         return;
       }
     }
+    // Merge note: each reason a send waits in the queue instead of dispatching locally (the
+    // `else if` below) is one `&& !reason` term. On conflict, keep every side's terms.
     if (sendQueuesBehindSetup) {
       setSetupQueueSendThreadKey(activeThreadKey);
     } else if (isCurrentRouteThread() && !sendJoinsStoppedQueue) {

@@ -162,42 +162,82 @@ export function buildFollowOnQueueLists(input: {
   return { beforeQueue, afterQueue };
 }
 
-function computeServerChainUpdates(
-  previousItems: ReadonlyArray<FollowOnQueueItem>,
-  nextServerChain: ReadonlyArray<FollowOnQueueItem>,
-): ReadonlyArray<FollowOnQueueServerUpdate> {
-  const prevById = new Map(previousItems.map((item) => [item.id, item]));
-  const updates: FollowOnQueueServerUpdate[] = [];
+type FollowOnQueueLinks = ReadonlyMap<ThreadId, ThreadId | null>;
 
-  for (let index = 0; index < nextServerChain.length; index += 1) {
-    const item = nextServerChain[index]!;
-    const desiredStartAfterId = index === 0 ? null : nextServerChain[index - 1]!.id;
-    const previousStartAfterId =
-      prevById.get(item.id)?.startAfterThreadId ?? item.startAfterThreadId;
-
-    if (desiredStartAfterId === previousStartAfterId) continue;
-    if (desiredStartAfterId === null) {
-      updates.push({
-        threadId: item.id,
-        startAfterThreadId: null,
-        kind: "clear",
-      });
-    } else if (previousStartAfterId !== null) {
-      updates.push({
-        threadId: item.id,
-        startAfterThreadId: desiredStartAfterId,
-        kind: "reorder",
-      });
-    } else {
-      updates.push({
-        threadId: item.id,
-        startAfterThreadId: desiredStartAfterId,
-        kind: "set",
-      });
-    }
+/** The start-after link of every thread the queue shows, plus the viewed thread's own. */
+function queueLinks(input: {
+  readonly beforeQueue: ReadonlyArray<FollowOnQueueItem>;
+  readonly afterQueue: ReadonlyArray<FollowOnQueueItem>;
+  readonly currentThreadId: ThreadId | null;
+  readonly extraItems?: ReadonlyArray<FollowOnQueueItem>;
+}): FollowOnQueueLinks {
+  const items = [...input.beforeQueue, ...input.afterQueue, ...(input.extraItems ?? [])];
+  const links = new Map(items.map((item) => [item.id, item.startAfterThreadId]));
+  // The viewed thread waits on the last thread before it.
+  if (input.currentThreadId !== null) {
+    links.set(input.currentThreadId, input.beforeQueue.at(-1)?.id ?? null);
   }
+  return links;
+}
 
+/**
+ * Commands that turn `links` into `chain`, each planned against the links the previous ones
+ * leave. The server splices on every start-after command: the thread's followers re-link to
+ * its old predecessor and the target's followers re-link behind it. So these must run one at
+ * a time, in order; a command per changed link, or two at once, can orphan a thread or loop.
+ */
+function planChainSplices(input: {
+  readonly links: FollowOnQueueLinks;
+  readonly chain: ReadonlyArray<ThreadId>;
+  readonly detachedThreadId?: ThreadId | undefined;
+}): ReadonlyArray<FollowOnQueueServerUpdate> {
+  const startAfter = new Map(input.links);
+  const updates: FollowOnQueueServerUpdate[] = [];
+  const followersOf = (threadId: ThreadId) =>
+    Array.from(startAfter).flatMap(([id, prior]) => (prior === threadId ? [id] : []));
+  const splice = (threadId: ThreadId, target: ThreadId | null) => {
+    const previous = startAfter.get(threadId) ?? null;
+    const targetFollowers = target === null ? [] : followersOf(target);
+    for (const follower of followersOf(threadId)) startAfter.set(follower, previous);
+    for (const follower of targetFollowers) {
+      if (follower !== threadId) startAfter.set(follower, threadId);
+    }
+    startAfter.set(threadId, target);
+    updates.push({
+      threadId,
+      startAfterThreadId: target,
+      kind: target === null ? "clear" : previous === null ? "set" : "reorder",
+    });
+  };
+
+  const detached = input.detachedThreadId;
+  if (detached !== undefined && (startAfter.get(detached) ?? null) !== null) {
+    splice(detached, null);
+  }
+  input.chain.forEach((threadId, index) => {
+    const previous = startAfter.get(threadId) ?? null;
+    // The head keeps a predecessor outside the queue, but not one the queue shows or removed.
+    const target =
+      index > 0
+        ? input.chain[index - 1]!
+        : previous !== null && startAfter.has(previous)
+          ? null
+          : previous;
+    if (previous !== target) splice(threadId, target);
+  });
   return updates;
+}
+
+function chainIds(
+  before: ReadonlyArray<FollowOnQueueItem>,
+  currentThreadId: ThreadId | null,
+  after: ReadonlyArray<FollowOnQueueItem>,
+): ReadonlyArray<ThreadId> {
+  return [
+    ...before.map((item) => item.id),
+    ...(currentThreadId !== null ? [currentThreadId] : []),
+    ...after.map((item) => item.id),
+  ];
 }
 
 /**
@@ -209,23 +249,22 @@ export function planFollowOnQueueRemove(input: {
   readonly beforeQueue: ReadonlyArray<FollowOnQueueItem>;
   readonly afterQueue: ReadonlyArray<FollowOnQueueItem>;
   readonly removedThreadId: ThreadId;
+  /** The viewed thread once sent; a draft is not on the server. */
+  readonly currentThreadId?: ThreadId | null | undefined;
 }): FollowOnQueuePlan | null {
-  const { beforeQueue, afterQueue, removedThreadId } = input;
-  const allItems = [...beforeQueue, ...afterQueue];
-  const removedItem = allItems.find((item) => item.id === removedThreadId);
-  if (!removedItem) return null;
+  const { beforeQueue, afterQueue, removedThreadId, currentThreadId = null } = input;
+  if (![...beforeQueue, ...afterQueue].some((item) => item.id === removedThreadId)) return null;
 
   const nextBefore = beforeQueue.filter((item) => item.id !== removedThreadId);
   const nextAfter = afterQueue.filter((item) => item.id !== removedThreadId);
-  const relinkUpdates = computeServerChainUpdates(allItems, [...nextBefore, ...nextAfter]);
-  const detachUpdate: ReadonlyArray<FollowOnQueueServerUpdate> =
-    removedItem.startAfterThreadId === null
-      ? []
-      : [{ threadId: removedItem.id, startAfterThreadId: null, kind: "clear" }];
-
+  const nextPriorThreadId = nextBefore.at(-1)?.id ?? null;
   return {
-    nextPriorThreadId: nextBefore.at(-1)?.id ?? null,
-    serverUpdates: [...detachUpdate, ...relinkUpdates],
+    nextPriorThreadId,
+    serverUpdates: planChainSplices({
+      links: queueLinks({ beforeQueue, afterQueue, currentThreadId }),
+      chain: chainIds(nextBefore, currentThreadId, nextAfter),
+      detachedThreadId: removedThreadId,
+    }),
   };
 }
 
@@ -239,10 +278,12 @@ export function planFollowOnQueueReorder(input: {
   readonly movedThreadId: ThreadId;
   readonly targetList: "before" | "after";
   readonly targetIndex: number;
+  /** The viewed thread once sent; a draft is not on the server. */
+  readonly currentThreadId?: ThreadId | null | undefined;
 }): FollowOnQueuePlan | null {
   const { beforeQueue, afterQueue, movedThreadId, targetList, targetIndex } = input;
-  const allItems = [...beforeQueue, ...afterQueue];
-  const movedItem = allItems.find((item) => item.id === movedThreadId);
+  const currentThreadId = input.currentThreadId ?? null;
+  const movedItem = [...beforeQueue, ...afterQueue].find((item) => item.id === movedThreadId);
   if (!movedItem) return null;
 
   const runningHead = beforeQueue[0]?.isRunning === true ? beforeQueue[0] : null;
@@ -267,22 +308,12 @@ export function planFollowOnQueueReorder(input: {
     return null;
   }
 
-  const nextPriorThreadId = nextBefore.at(-1)?.id ?? null;
-  const nextServerChain = [...nextBefore, ...nextAfter];
-  const nextStartAfterThreadId =
-    nextServerChain[nextServerChain.indexOf(movedItem) - 1]?.id ?? null;
-  // Every thread in the chain waits on its head, so nothing can move ahead of it.
-  if (nextStartAfterThreadId === null) return null;
-  // The server splices the moved thread and re-links its old and new neighbours itself, so
-  // one command moves it. A command per changed link would splice twice and can form a cycle.
-  const serverUpdates: ReadonlyArray<FollowOnQueueServerUpdate> =
-    nextStartAfterThreadId === movedItem.startAfterThreadId
-      ? []
-      : [{ threadId: movedThreadId, startAfterThreadId: nextStartAfterThreadId, kind: "reorder" }];
-
   return {
-    nextPriorThreadId,
-    serverUpdates,
+    nextPriorThreadId: nextBefore.at(-1)?.id ?? null,
+    serverUpdates: planChainSplices({
+      links: queueLinks({ beforeQueue, afterQueue, currentThreadId }),
+      chain: chainIds(nextBefore, currentThreadId, nextAfter),
+    }),
   };
 }
 
@@ -295,63 +326,47 @@ export function planSidebarDropIntoFollowOnQueue(input: {
   readonly afterQueue: ReadonlyArray<FollowOnQueueItem>;
   readonly droppedThread: FollowOnQueueItem;
   readonly insertIndex: number;
+  /** The viewed thread once sent; a draft is not on the server. */
+  readonly currentThreadId?: ThreadId | null | undefined;
 }): FollowOnQueuePlan {
   const { beforeQueue, afterQueue, droppedThread, insertIndex } = input;
+  const currentThreadId = input.currentThreadId ?? null;
+  const unchanged = { nextPriorThreadId: beforeQueue.at(-1)?.id ?? null, serverUpdates: [] };
 
-  if (beforeQueue.length === 0) {
-    return {
-      nextPriorThreadId: droppedThread.id,
-      serverUpdates: [],
-    };
-  }
-
-  const allItems = [...beforeQueue, ...afterQueue];
-  const existingInQueue = allItems.some((item) => item.id === droppedThread.id);
-  if (existingInQueue) {
+  if ([...beforeQueue, ...afterQueue].some((item) => item.id === droppedThread.id)) {
     const existingBeforeIndex = beforeQueue.findIndex((item) => item.id === droppedThread.id);
     const adjustedIndex =
       existingBeforeIndex !== -1 && existingBeforeIndex < insertIndex
         ? insertIndex - 1
         : insertIndex;
-    const reordered = planFollowOnQueueReorder({
-      beforeQueue,
-      afterQueue,
-      movedThreadId: droppedThread.id,
-      targetList: "before",
-      targetIndex: adjustedIndex,
-    });
-    if (reordered !== null) return reordered;
-    return {
-      nextPriorThreadId: droppedThread.id,
-      serverUpdates: [],
-    };
+    return (
+      planFollowOnQueueReorder({
+        beforeQueue,
+        afterQueue,
+        movedThreadId: droppedThread.id,
+        targetList: "before",
+        targetIndex: adjustedIndex,
+        currentThreadId,
+      }) ?? unchanged
+    );
   }
 
   const runningHead = beforeQueue[0]?.isRunning === true ? beforeQueue[0] : null;
-  if (droppedThread.isRunning) {
-    if (runningHead === null && insertIndex === 0) {
-      const nextBefore = [droppedThread, ...beforeQueue];
-      const nextServerChain = [...nextBefore, ...afterQueue];
-      return {
-        nextPriorThreadId: nextBefore.at(-1)?.id ?? droppedThread.id,
-        serverUpdates: computeServerChainUpdates([droppedThread, ...allItems], nextServerChain),
-      };
-    }
-    return {
-      nextPriorThreadId: droppedThread.id,
-      serverUpdates: [],
-    };
-  }
-
-  const nextBefore = [...beforeQueue];
-  const minIndex = runningHead !== null ? 1 : 0;
-  const clampedIndex = Math.max(minIndex, Math.min(insertIndex, nextBefore.length));
-  nextBefore.splice(clampedIndex, 0, droppedThread);
-  const nextServerChain = [...nextBefore, ...afterQueue];
-
+  // A running thread can only head the queue; dropped anywhere else, the viewed thread waits on it alone.
+  const nextBefore =
+    droppedThread.isRunning && !(runningHead === null && insertIndex === 0)
+      ? [droppedThread]
+      : beforeQueue.toSpliced(
+          Math.max(runningHead !== null ? 1 : 0, Math.min(insertIndex, beforeQueue.length)),
+          0,
+          droppedThread,
+        );
   return {
     nextPriorThreadId: nextBefore.at(-1)?.id ?? droppedThread.id,
-    serverUpdates: computeServerChainUpdates([...allItems, droppedThread], nextServerChain),
+    serverUpdates: planChainSplices({
+      links: queueLinks({ beforeQueue, afterQueue, currentThreadId, extraItems: [droppedThread] }),
+      chain: chainIds(nextBefore, currentThreadId, afterQueue),
+    }),
   };
 }
 

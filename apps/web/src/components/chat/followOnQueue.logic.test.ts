@@ -281,6 +281,22 @@ describe("planFollowOnQueueRemove", () => {
     });
   });
 
+  it("re-links a sent thread behind the new head when the running head is removed", () => {
+    const current = ThreadId.make("thread-current");
+    // Clearing B alone would splice the sent thread back onto the removed head.
+    expect(
+      planFollowOnQueueRemove({
+        beforeQueue: [threadA, threadB],
+        afterQueue: [],
+        removedThreadId: threadA.id,
+        currentThreadId: current,
+      })?.serverUpdates,
+    ).toEqual([
+      { threadId: threadB.id, startAfterThreadId: null, kind: "clear" },
+      { threadId: current, startAfterThreadId: threadB.id, kind: "reorder" },
+    ]);
+  });
+
   it("removes the only thread, leaving nothing to follow", () => {
     expect(
       planFollowOnQueueRemove({
@@ -298,12 +314,10 @@ describe("planFollowOnQueueRemove", () => {
       removedThreadId: threadB.id,
     });
 
+    // Clearing B splices C back onto A on the server.
     expect(plan).toEqual({
       nextPriorThreadId: threadA.id,
-      serverUpdates: [
-        { threadId: threadB.id, startAfterThreadId: null, kind: "clear" },
-        { threadId: threadC.id, startAfterThreadId: threadA.id, kind: "reorder" },
-      ],
+      serverUpdates: [{ threadId: threadB.id, startAfterThreadId: null, kind: "clear" }],
     });
   });
 
@@ -367,12 +381,10 @@ describe("planSidebarDropIntoFollowOnQueue", () => {
       insertIndex: 1,
     });
 
+    // Setting D behind A splices B behind D on the server.
     expect(plan).toEqual({
       nextPriorThreadId: threadB.id,
-      serverUpdates: [
-        { threadId: threadD.id, startAfterThreadId: threadA.id, kind: "set" },
-        { threadId: threadB.id, startAfterThreadId: threadD.id, kind: "reorder" },
-      ],
+      serverUpdates: [{ threadId: threadD.id, startAfterThreadId: threadA.id, kind: "set" }],
     });
   });
 });

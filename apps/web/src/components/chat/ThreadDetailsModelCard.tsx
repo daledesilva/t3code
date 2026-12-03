@@ -1095,8 +1095,13 @@ export function ThreadDetailsPoolCardList(props: ThreadDetailsModelCardProps) {
     threadRuns: historyRuns,
   });
   const selectedPool = pools.find((pool) => pool.isSelected) ?? null;
-  // A pool that is both selected and in the history appears in both cards.
-  const otherPools = pools.filter((pool) => pool.inThreadHistory);
+  const historyPools = pools.filter((pool) => pool.inThreadHistory);
+  // Keep a selected pool in the history card only when another pool is also in the history.
+  const hasOtherHistoryPool =
+    selectedPool !== null
+      ? historyPools.some((pool) => pool.poolKey !== selectedPool.poolKey)
+      : historyPools.length > 0;
+  const otherPools = hasOtherHistoryPool ? historyPools : [];
   const selectionScopeKey = selectedPool
     ? `${selectedPool.poolKey}:${props.isEditingQueuedRun ? "queued" : "main"}`
     : null;

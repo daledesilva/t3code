@@ -353,7 +353,7 @@ describe("ThreadDetailsModelCard", () => {
       },
     ];
 
-    // Two Claude models (Sonnet in history, Opus selected) collapse into ONE Claude quota-pool panel with no Context bar
+    // Two Claude models (Sonnet in history, Opus selected) share the only pool in history -> render ONLY the Selected card (no Other token pools card)
     await using samePool = await render(
       <ThreadDetailsPoolCardList
         environmentId={ENVIRONMENT_ID}
@@ -379,20 +379,55 @@ describe("ThreadDetailsModelCard", () => {
       />,
     );
     const samePoolCards = () => [...document.querySelectorAll("[data-thread-details-model-card]")];
-    // A pool that is both selected and in the history appears in both cards, tagged in neither as both.
-    await expect.poll(() => samePoolCards().length).toBe(2);
-    expect(samePoolCards()[0]?.textContent).toContain("Other token pools");
-    expect(samePoolCards()[0]?.textContent).not.toContain("Other token pools (");
-    expect(
-      samePoolCards()[0]?.querySelector('[data-testid="other-pools-count"]')?.textContent,
-    ).toBe("1");
-    expect(samePoolCards()[0]?.textContent).toContain("Thread history");
-    expect(samePoolCards()[0]?.textContent).not.toContain("Selected model");
-    expect(samePoolCards()[1]?.textContent).toContain("Claude");
-    expect(samePoolCards()[1]?.textContent).toContain("Selected model");
-    expect(samePoolCards()[1]?.textContent).not.toContain("Thread history");
+    await expect.poll(() => samePoolCards().length).toBe(1);
+    expect(samePoolCards()[0]?.textContent).toContain("Claude");
+    expect(samePoolCards()[0]?.textContent).not.toContain("Other token pools");
+    expect(samePoolCards()[0]?.textContent).not.toContain("Thread history");
     await expect.element(page.getByTestId("model-card-context-buildup")).not.toBeInTheDocument();
     await samePool.unmount();
+
+    // Selected pool (Claude) + another pool (Codex) in history -> BOTH cards render, and Claude appears in both
+    await using selectedPlusOther = await render(
+      <ThreadDetailsPoolCardList
+        environmentId={ENVIRONMENT_ID}
+        providerEntry={entries[0]!}
+        selectedModel="claude-opus-5-5"
+        providers={[claude, codex, cursor]}
+        providerInstanceEntries={entries}
+        sources={[]}
+        threadRuns={[
+          {
+            id: RunId.make("run-1"),
+            status: "completed",
+            startedAt: DateTime.makeUnsafe("2026-11-28T10:30:00.000Z"),
+            providerInstanceId: codex.instanceId,
+            modelSelection: { instanceId: codex.instanceId, model: "gpt-5.4" },
+          },
+          {
+            id: RunId.make("run-2"),
+            status: "completed",
+            startedAt: DateTime.makeUnsafe("2026-11-28T11:00:00.000Z"),
+            providerInstanceId: claude.instanceId,
+            modelSelection: { instanceId: claude.instanceId, model: "claude-sonnet-5-5" },
+          },
+        ]}
+        isServerThread={true}
+        isEditingQueuedRun={false}
+        mcpServers={mcpServers}
+        runtimeModeLimits={[]}
+        cwd="/repo"
+      />,
+    );
+    const mixedCards = () => [...document.querySelectorAll("[data-thread-details-model-card]")];
+    await expect.poll(() => mixedCards().length).toBe(2);
+    expect(mixedCards()[0]?.textContent).toContain("Other token pools");
+    expect(mixedCards()[0]?.querySelector('[data-testid="other-pools-count"]')?.textContent).toBe(
+      "2",
+    );
+    expect(mixedCards()[0]?.textContent).toContain("Thread history");
+    expect(mixedCards()[1]?.textContent).toContain("Claude");
+    expect(mixedCards()[1]?.textContent).toContain("Selected model");
+    await selectedPlusOther.unmount();
 
     // Two Cursor pools + Claude in history while Codex is selected -> ONLY TWO cards total: Selected Codex + ONE combined Other token pools (3) card
     await using combinedPools = await render(

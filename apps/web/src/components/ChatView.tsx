@@ -3597,14 +3597,16 @@ export default function ChatView(props: ChatViewProps) {
   const showDockedFollowOnQueue =
     !isDraftHeroState && (followOnBeforeQueue.length > 0 || isDraggingWorkingSidebarThread);
   const applyFollowOnServerUpdates = async (updates: ReadonlyArray<FollowOnQueueServerUpdate>) => {
+    let applied = true;
     for (const update of updates) {
+      let result: { readonly _tag: string } | undefined;
       if (update.kind === "clear") {
-        await clearThreadStartAfter({
+        result = await clearThreadStartAfter({
           environmentId,
           input: { threadId: update.threadId, createdAt: new Date().toISOString() },
         });
       } else if (update.kind === "reorder" && update.startAfterThreadId !== null) {
-        await reorderThreadStartAfter({
+        result = await reorderThreadStartAfter({
           environmentId,
           input: {
             threadId: update.threadId,
@@ -3613,7 +3615,7 @@ export default function ChatView(props: ChatViewProps) {
           },
         });
       } else if (update.kind === "set" && update.startAfterThreadId !== null) {
-        await setThreadStartAfter({
+        result = await setThreadStartAfter({
           environmentId,
           input: {
             threadId: update.threadId,
@@ -3622,7 +3624,9 @@ export default function ChatView(props: ChatViewProps) {
           },
         });
       }
+      if (result?._tag === "Failure") applied = false;
     }
+    return applied;
   };
   const handleRemoveFollowOnQueueItem = (removedThreadId: ThreadId) => {
     const plan = planFollowOnQueueRemove({
@@ -3655,7 +3659,7 @@ export default function ChatView(props: ChatViewProps) {
     }
   };
   const handleRemoveFollowOnQueueItemStable = useStableCallback(handleRemoveFollowOnQueueItem);
-  const handleReorderFollowOnQueue = (input: {
+  const handleReorderFollowOnQueue = async (input: {
     readonly movedThreadId: ThreadId;
     readonly targetList: "before" | "after";
     readonly targetIndex: number;
@@ -3665,26 +3669,14 @@ export default function ChatView(props: ChatViewProps) {
       afterQueue: followOnAfterQueue,
       ...input,
     });
-    if (!plan) return;
-    void applyFollowOnServerUpdates(plan.serverUpdates);
+    if (!plan) return false;
+    // A sent thread follows the chain on its own: the server's splice re-links it.
     if (!isServerThread) {
       setDraftThreadContext(composerDraftTarget, {
         startAfterThreadId: plan.nextPriorThreadId,
       });
-    } else if (
-      activeThreadId !== null &&
-      plan.nextPriorThreadId !== null &&
-      plan.nextPriorThreadId !== activeStartAfterThreadId
-    ) {
-      void reorderThreadStartAfter({
-        environmentId,
-        input: {
-          threadId: activeThreadId,
-          startAfterThreadId: plan.nextPriorThreadId,
-          createdAt: new Date().toISOString(),
-        },
-      });
     }
+    return await applyFollowOnServerUpdates(plan.serverUpdates);
   };
   const handleReorderFollowOnQueueStable = useStableCallback(handleReorderFollowOnQueue);
   const handleDropSidebarThreadIntoQueue = (

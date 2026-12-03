@@ -10,6 +10,7 @@ import {
 import { restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import {
   SortableContext,
+  arrayMove,
   sortableKeyboardCoordinates,
   useSortable,
   verticalListSortingStrategy,
@@ -21,10 +22,10 @@ import type { ThreadStructure } from "@t3tools/client-runtime/state/models";
 import { deriveThreadQueueWorkflowState } from "@t3tools/client-runtime/state/thread-workflows";
 import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
-import { Link } from "@tanstack/react-router";
+import { useNavigate } from "@tanstack/react-router";
 import { CircleDashedIcon, CircleDotDashedIcon, GripVerticalIcon } from "lucide-react";
 import { T, useGT } from "gt-react";
-import { type RefObject, useEffect, useRef } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 
 import { cn } from "~/lib/utils";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
@@ -140,31 +141,43 @@ function QueueDropSlot({
 function SortableQueueItemRow({
   item,
   canReorder,
+  isDragActive,
   onRemove,
 }: {
   readonly item: FollowOnQueueItem;
   readonly canReorder: boolean;
+  readonly isDragActive: boolean;
   readonly onRemove?: ((threadId: ThreadId) => void) | undefined;
 }) {
   const gt = useGT();
+  const navigate = useNavigate();
   const disabled = !canReorder || item.isRunning;
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: item.id,
     disabled,
+    animateLayoutChanges: () => false,
   });
+  // The grip keeps keyboard reordering; the row only starts pointer drags so Enter on its buttons still acts.
+  const { onKeyDown: _rowKeyDown, ...rowListeners } = listeners ?? {};
 
   return (
     <li
       ref={setNodeRef}
-      style={{ transform: CSS.Translate.toString(transform), transition }}
+      style={{
+        transform: CSS.Translate.toString(transform),
+        transition: isDragging || !isDragActive ? undefined : transition,
+      }}
       data-follow-on-queue-item="true"
       data-testid={`follow-on-queue-item-${item.id}`}
       data-running={item.isRunning ? "true" : "false"}
       className={cn(
-        "group/queue-item flex items-center gap-2 rounded-md border border-border/60 bg-card/75 px-2.5 text-xs transition-colors hover:bg-accent/50",
+        "group/queue-item flex items-center gap-2 rounded-md border border-border/60 bg-card/75 px-2.5 text-xs transition-colors",
+        !isDragActive && "hover:bg-accent/50",
+        !disabled && "touch-none cursor-grab active:cursor-grabbing",
         onRemove ? "py-1" : "py-1.5",
-        isDragging && "relative z-10 bg-background shadow-md",
+        isDragging && "relative z-10 bg-background opacity-90 shadow-md",
       )}
+      {...(disabled ? {} : rowListeners)}
     >
       {canReorder ? (
         <button
@@ -184,13 +197,22 @@ function SortableQueueItemRow({
         </button>
       ) : null}
 
-      <Link
-        to="/$environmentId/$threadId"
-        params={buildThreadRouteParams(scopeThreadRef(item.environmentId, item.id))}
-        className="min-w-0 flex-1 truncate font-medium text-foreground hover:underline"
+      {/* A button, not a link: dnd-kit only stops the click after a drag, so a link would still navigate natively. */}
+      <button
+        type="button"
+        onClick={() =>
+          void navigate({
+            to: "/$environmentId/$threadId",
+            params: buildThreadRouteParams(scopeThreadRef(item.environmentId, item.id)),
+          })
+        }
+        className={cn(
+          "min-w-0 flex-1 truncate text-start font-medium text-foreground outline-none hover:underline focus-visible:underline",
+          !disabled && "cursor-grab active:cursor-grabbing",
+        )}
       >
         {item.title}
-      </Link>
+      </button>
 
       {item.isRunning ? (
         <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-info-foreground">
@@ -209,6 +231,7 @@ function SortableQueueItemRow({
           size="micro"
           variant="ghost-muted"
           aria-label={gt`Remove ${{ title: item.title }} from the queue`}
+          onPointerDown={(event) => event.stopPropagation()}
           onClick={() => onRemove(item.id)}
         >
           <T>Remove</T>
@@ -256,21 +279,39 @@ export function FollowOnQueueSection({
   /** The thread already has a queued prompt with a Send now button directly below this list. */
   readonly hasQueuedTurns?: boolean | undefined;
   readonly onRemoveItem?: ((threadId: ThreadId) => void) | undefined;
+  /** Resolves false when the reorder did not apply, so the dropped order is released. */
   readonly onReorderQueue: (input: {
     readonly movedThreadId: ThreadId;
     readonly targetList: "before" | "after";
     readonly targetIndex: number;
-  }) => void;
+  }) => Promise<boolean>;
   readonly onDropSidebarThread?:
     | ((refs: ReadonlyArray<ScopedThreadRef>, insertIndex: number) => void)
     | undefined;
 }) {
   const gt = useGT();
-  const items = section === "before" ? beforeQueue : afterQueue;
+  const serverItems = section === "before" ? beforeQueue : afterQueue;
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    // A click stays a click. Moving the pointer starts the reorder.
+    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
+  const [isDragActive, setIsDragActive] = useState(false);
+  // Holds the dropped order while the start-after updates land, so the row never jumps back.
+  const [optimisticOrder, setOptimisticOrder] = useState<ReadonlyArray<ThreadId> | null>(null);
+  const serverOrder = serverItems.map((item) => item.id);
+  if (
+    optimisticOrder !== null &&
+    (optimisticOrder.join("\0") === serverOrder.join("\0") ||
+      optimisticOrder.length !== serverOrder.length ||
+      !optimisticOrder.every((id) => serverOrder.includes(id)))
+  ) {
+    setOptimisticOrder(null);
+  }
+  const items =
+    optimisticOrder === null
+      ? serverItems
+      : optimisticOrder.flatMap((id) => serverItems.filter((item) => item.id === id));
 
   if (section === "before" && items.length === 0 && !isSidebarDragging) {
     return null;
@@ -296,11 +337,17 @@ export function FollowOnQueueSection({
   const usesControlledOverlay = activeDropSlotIndex !== undefined;
 
   const handleDragEnd = (event: DragEndEvent) => {
-    if (event.over === null || event.active.id === event.over.id) return;
+    // The plan reads the server's order, so a second drop waits for the first to land.
+    if (event.over === null || event.active.id === event.over.id || optimisticOrder !== null) {
+      return;
+    }
     const activeId = String(event.active.id) as ThreadId;
     const overId = String(event.over.id) as ThreadId;
-    const targetIndex = items.findIndex((item) => item.id === overId);
-    if (targetIndex === -1) return;
+    const fromIndex = items.findIndex((item) => item.id === activeId);
+    const overIndex = items.findIndex((item) => item.id === overId);
+    if (fromIndex === -1 || overIndex === -1) return;
+    // The running head stays first, as planFollowOnQueueReorder enforces.
+    const targetIndex = Math.max(items[0]?.isRunning ? 1 : 0, overIndex);
     const plan = planFollowOnQueueReorder({
       beforeQueue,
       afterQueue,
@@ -309,10 +356,18 @@ export function FollowOnQueueSection({
       targetIndex,
     });
     if (!plan) return;
-    onReorderQueue({
+    const nextOrder = arrayMove(
+      items.map((item) => item.id),
+      fromIndex,
+      targetIndex,
+    );
+    setOptimisticOrder(nextOrder);
+    void onReorderQueue({
       movedThreadId: activeId,
       targetList: section,
       targetIndex,
+    }).then((applied) => {
+      if (!applied) setOptimisticOrder((current) => (current === nextOrder ? null : current));
     });
   };
 
@@ -349,7 +404,12 @@ export function FollowOnQueueSection({
           sensors={sensors}
           collisionDetection={closestCenter}
           modifiers={[restrictToVerticalAxis]}
-          onDragEnd={handleDragEnd}
+          onDragStart={() => setIsDragActive(true)}
+          onDragEnd={(event) => {
+            setIsDragActive(false);
+            handleDragEnd(event);
+          }}
+          onDragCancel={() => setIsDragActive(false)}
         >
           <SortableContext items={itemIds} strategy={verticalListSortingStrategy}>
             {section === "before" && isSidebarDragging && onDropSidebarThread ? (
@@ -363,7 +423,12 @@ export function FollowOnQueueSection({
             <ol ref={listRef} aria-label={title} className="flex flex-col gap-1">
               {items.map((item, index) => (
                 <div key={item.id} className="flex flex-col gap-1">
-                  <SortableQueueItemRow item={item} canReorder={canReorder} onRemove={removeItem} />
+                  <SortableQueueItemRow
+                    item={item}
+                    canReorder={canReorder}
+                    isDragActive={isDragActive}
+                    onRemove={removeItem}
+                  />
                   {section === "before" && isSidebarDragging && onDropSidebarThread ? (
                     <QueueDropSlot
                       environmentId={environmentId}

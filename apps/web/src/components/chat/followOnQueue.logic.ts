@@ -85,7 +85,11 @@ export function toFollowOnQueueItem(
     environmentId: thread.environmentId,
     title: thread.title.trim() || resolve(msg("Untitled thread")),
     branch: thread.branch ?? null,
-    isRunning: status === "working" || status === "preparing",
+    // A run blocked on input or approval is still active, and the server will not queue it behind another thread.
+    isRunning:
+      status === "working" ||
+      status === "preparing" ||
+      !existingThreadCanQueueBehindPredecessor(thread.runtime?.status),
     status,
     startAfterThreadId: thread.startAfterThreadId ?? null,
   };
@@ -265,7 +269,16 @@ export function planFollowOnQueueReorder(input: {
 
   const nextPriorThreadId = nextBefore.at(-1)?.id ?? null;
   const nextServerChain = [...nextBefore, ...nextAfter];
-  const serverUpdates = computeServerChainUpdates(allItems, nextServerChain);
+  const nextStartAfterThreadId =
+    nextServerChain[nextServerChain.indexOf(movedItem) - 1]?.id ?? null;
+  // Every thread in the chain waits on its head, so nothing can move ahead of it.
+  if (nextStartAfterThreadId === null) return null;
+  // The server splices the moved thread and re-links its old and new neighbours itself, so
+  // one command moves it. A command per changed link would splice twice and can form a cycle.
+  const serverUpdates: ReadonlyArray<FollowOnQueueServerUpdate> =
+    nextStartAfterThreadId === movedItem.startAfterThreadId
+      ? []
+      : [{ threadId: movedThreadId, startAfterThreadId: nextStartAfterThreadId, kind: "reorder" }];
 
   return {
     nextPriorThreadId,

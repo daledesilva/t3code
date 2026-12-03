@@ -103,6 +103,35 @@ describe("buildFollowOnQueueLists", () => {
     expect(fromB.afterQueue.map((item) => item.id)).toEqual([threadC.id]);
   });
 
+  it("keeps a head blocked on user input first, since its run is still active", () => {
+    const threadA = makeQueueThread({
+      id: "thread-a",
+      hasPendingUserInput: true,
+      runtime: {
+        status: "waiting",
+        providerName: "Codex",
+        providerInstanceId: ProviderInstanceId.make("codex"),
+        activeRunId: "run-a" as never,
+        lastError: null,
+        updatedAt: "2026-03-09T10:00:00.000Z",
+      },
+    });
+    const threadB = makeQueueThread({ id: "thread-b", startAfterThreadId: threadA.id });
+    const lists = buildFollowOnQueueLists({
+      threads: [threadA, threadB],
+      priorThreadId: threadB.id,
+    });
+    expect(lists.beforeQueue[0]?.isRunning).toBe(true);
+    expect(
+      planFollowOnQueueReorder({
+        ...lists,
+        movedThreadId: threadB.id,
+        targetList: "before",
+        targetIndex: 0,
+      })?.serverUpdates,
+    ).toEqual([]);
+  });
+
   it("excludes currentThreadId when building lists for an already-created waiting thread", () => {
     const threadA = makeQueueThread({
       id: "thread-a",
@@ -170,12 +199,10 @@ describe("planFollowOnQueueReorder", () => {
       targetIndex: 0,
     });
 
+    // One splice: the server re-links B behind C itself.
     expect(plan).toEqual({
       nextPriorThreadId: threadB.id,
-      serverUpdates: [
-        { threadId: threadC.id, startAfterThreadId: threadA.id, kind: "reorder" },
-        { threadId: threadB.id, startAfterThreadId: threadC.id, kind: "reorder" },
-      ],
+      serverUpdates: [{ threadId: threadC.id, startAfterThreadId: threadA.id, kind: "reorder" }],
     });
   });
 

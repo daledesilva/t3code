@@ -4178,6 +4178,7 @@ export default function ChatView(props: ChatViewProps) {
                                 }
                                 phase={phase}
                                 canSteer={canSteer}
+                                sendJoinsQueue={sendJoinsStoppedQueue}
                                 canInterrupt={canInterruptRunningThread}
                                 isSendBusy={
                                   (isSendBusy && !sendQueuesBehindSetup) ||
@@ -4185,7 +4186,6 @@ export default function ChatView(props: ChatViewProps) {
                                     setupQueueSendThreadKey === activeThreadKey) ||
                                   isResuming
                                 }
-                                sendJoinsQueue={sendJoinsStoppedQueue}
                                 canResume={
                                   canResume && !queueStoppedAtDivider && missingWorkspace === null
                                 }

@@ -204,13 +204,13 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
     isComplete: boolean;
   } | null;
   isRunning: boolean;
-  sendJoinsQueue?: boolean;
   canInterrupt: boolean;
   runId: string | null;
   followUpBehavior: "queue" | "steer";
   canSteer: boolean;
   alternateShortcutLabel: string | null;
   voiceInputActive?: boolean;
+  sendJoinsQueue?: boolean;
   isSendBusy: boolean;
   isSendHeld?: boolean;
   sendDisabledReason: string | null;
@@ -235,13 +235,13 @@ export const ComposerFooterPrimaryActions = memo(function ComposerFooterPrimaryA
         canOperateThread={props.canOperateThread}
         pendingAction={props.pendingAction}
         isRunning={props.isRunning}
-        sendJoinsQueue={props.sendJoinsQueue ?? false}
         canInterrupt={props.canInterrupt}
         runId={props.runId}
         followUpBehavior={props.followUpBehavior}
         canSteer={props.canSteer}
         alternateShortcutLabel={props.alternateShortcutLabel}
         voiceInputActive={props.voiceInputActive ?? false}
+        sendJoinsQueue={props.sendJoinsQueue ?? false}
         isSendBusy={props.isSendBusy}
         isSendHeld={props.isSendHeld ?? false}
         sendDisabledReason={props.sendDisabledReason}

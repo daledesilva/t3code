@@ -63,7 +63,7 @@ it("Enter in a queued-message edit saves /usage-limits as its text", async () =>
   await page.getByRole("button", { name: "Edit queued message" }).click();
   await expect.element(page.getByRole("button", { name: "Update queued message" })).toBeVisible();
 
-  await userEvent.click(page.getByTestId("composer-editor"));
+  await userEvent.click(page.getByTestId("queued-run-composer-editor"));
   await userEvent.keyboard("{ControlOrMeta>}a{/ControlOrMeta}/usage-limits");
   const suggestion = page.getByRole("option", { name: /^\/usage-limits/ });
   await expect.element(suggestion).toBeVisible();

@@ -272,6 +272,8 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     : undefined;
   const environmentIdentificationMode = useEnvironmentIdentificationMode();
   const shortcutModifiers = useShortcutModifierState();
+  // Merge note: each reason a send joins the queue while nothing runs is one `||` term before
+  // resolveComposerDispatchMode. On conflict, keep every side's terms.
   const isQueuing =
     !isEditingQueuedMessage &&
     (sendJoinsQueue ||
@@ -469,14 +471,16 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
           <StageBackdropButtonArt variant={stageBackdropVariant} />
         </span>
       ) : null}
-      {/* A queued-message edit saves back into the queue, so it shows the queue icon. */}
+      {/* Merge note: a queued-message edit shows ListPlusIcon. The queue icon's condition is
+          `isQueuing`, which covers every queuing reason; if the other side requires
+          `hasSendableContent && isQueuing`, take that. */}
       {isBusyOrHeld ? (
         <Spinner size="sm" aria-hidden="true" />
       ) : showResume ? (
         <PlayIcon className="size-4 fill-current" aria-hidden="true" />
       ) : isEditingQueuedMessage ? (
         <ListPlusIcon className="size-4" aria-hidden="true" />
-      ) : (isRunning || sendJoinsQueue) && isQueuing ? (
+      ) : isQueuing ? (
         <ListPlusIcon className="size-4" aria-hidden="true" />
       ) : isRunning ? (
         <CornerUpRightIcon className="size-4" aria-hidden="true" />

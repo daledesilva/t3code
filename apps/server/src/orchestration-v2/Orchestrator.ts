@@ -8654,6 +8654,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     // scheduled tasks do not, nor does a message that joins a stopped queue. Provider failure
     // or usage limits re-hold the queue.
     const worktreeSetupUnresolved = worktreeSetupPending(projection);
+    // Merge note: each reason a client message must not release held runs is one `&&` term here.
+    // On conflict, keep every side's terms.
     const heldRunsToRelease =
       sentByUserFromClient &&
       startsOrQueuesRun &&

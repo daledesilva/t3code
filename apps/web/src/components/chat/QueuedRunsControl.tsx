@@ -658,12 +658,7 @@ export function QueuedRunsControl({
                   </Button>
                 </SharedTooltipTrigger>
               ) : null;
-              const previousItem = items[position - 1];
-              const canStopHere =
-                previousItem !== undefined &&
-                previousItem.runId !== null &&
-                item.runId !== null &&
-                !item.stopsBefore;
+              const canStopHere = item.runId !== null && !item.stopsBefore;
               const stopHereControl = canStopHere ? (
                 <SharedTooltipTrigger
                   render={<span className="flex shrink-0" />}

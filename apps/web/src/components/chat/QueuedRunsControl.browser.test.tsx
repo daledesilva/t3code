@@ -822,14 +822,27 @@ it("adds and cancels a Stops here divider between queued items", async () => {
   );
   stack.use(screen);
 
-  // Stop here sits above every item but the first, which has nothing before it to stop after.
+  // Stop here sits above every queued item, including the first.
   const stopAfterButtons = screen.container.querySelectorAll("button");
   const stopAfter = Array.from(stopAfterButtons).filter(
     (button) => button.textContent?.trim() === "Stop here",
   );
-  expect(stopAfter).toHaveLength(1);
+  expect(stopAfter).toHaveLength(2);
+  await page.getByText("First queued prompt", { exact: true }).hover();
+  await page.getByRole("button", { name: "Stop here", exact: true }).first().click();
+  expect(state.commands).toHaveBeenCalledWith({
+    environmentId: baseProps.environmentId,
+    input: {
+      threadId: baseProps.threadId,
+      runId: "run:first",
+      reason: "stop_before",
+      held: true,
+    },
+  });
+
+  state.commands.mockClear();
   await page.getByText("Second queued prompt", { exact: true }).hover();
-  await page.getByRole("button", { name: "Stop here", exact: true }).click();
+  await page.getByRole("button", { name: "Stop here", exact: true }).nth(1).click();
   expect(state.commands).toHaveBeenCalledWith({
     environmentId: baseProps.environmentId,
     input: {
@@ -874,7 +887,7 @@ it("adds and cancels a Stops here divider between queued items", async () => {
     Array.from(screen.container.querySelectorAll("button")).filter(
       (button) => button.textContent?.trim() === "Stop here",
     ),
-  ).toHaveLength(0);
+  ).toHaveLength(1);
 
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   expect(state.commands).toHaveBeenCalledWith({
@@ -1135,12 +1148,40 @@ it("overlaps the Stop here row with the previous item's footer without doubling 
   // Hovering the second item reveals and allows clicking Stop here in that same vertical band.
   state.commands.mockClear();
   await page.getByText("Second queued prompt", { exact: true }).hover();
-  await page.getByRole("button", { name: "Stop here", exact: true }).click();
+  await page.getByRole("button", { name: "Stop here", exact: true }).nth(1).click();
   expect(state.commands).toHaveBeenCalledWith({
     environmentId: baseProps.environmentId,
     input: {
       threadId: baseProps.threadId,
       runId: "run:second",
+      reason: "stop_before",
+      held: true,
+    },
+  });
+});
+
+it("offers Stop here above a single queued item", async () => {
+  setup();
+  state.workflow = {
+    activeRun: { id: "run:active" },
+    canPromoteToSteer: true,
+    queuedRuns: [
+      {
+        run: { id: "run:only", userMessageId: "message:only" },
+        text: "Only queued prompt",
+        attachments: [],
+      },
+    ],
+  };
+  await using _screen = await renderUi(<QueuedRunsControl {...baseProps} />);
+
+  await page.getByText("Only queued prompt", { exact: true }).hover();
+  await page.getByRole("button", { name: "Stop here", exact: true }).click();
+  expect(state.commands).toHaveBeenCalledWith({
+    environmentId: baseProps.environmentId,
+    input: {
+      threadId: baseProps.threadId,
+      runId: "run:only",
       reason: "stop_before",
       held: true,
     },

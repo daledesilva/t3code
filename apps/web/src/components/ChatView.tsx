@@ -87,6 +87,7 @@ import {
   type EnvironmentId,
   type MessageId,
   type ModelSelection,
+  orchestrationV2RunPausesQueue,
   type PreviewAnnotationPayload,
   ProviderInstanceId,
   type ServerProvider,
@@ -995,8 +996,9 @@ export default function ChatView(props: ChatViewProps) {
   const activeRuntime = isServerThread ? serverRuntime : (activeThread?.runtime ?? null);
   const hasHeldQueuedRuns =
     isServerThread &&
-    serverProjection?.runs.some((run) => run.status === "queued" && run.queueHeld === true) ===
-      true;
+    serverProjection?.runs.some(
+      (run) => run.status === "queued" && orchestrationV2RunPausesQueue(run),
+    ) === true;
   const resumableRunId =
     !isServerThread || serverProjection === null
       ? null

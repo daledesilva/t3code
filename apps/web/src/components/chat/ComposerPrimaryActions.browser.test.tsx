@@ -217,3 +217,13 @@ it("previews Steer only for the modifier that sends the alternate action on macO
   await expect.element(screen.getByRole("button", { name: "Steer message" })).toBeVisible();
   await press("keyup", "Meta");
 });
+
+it("offers Queue while nothing runs but messages wait in the queue", async () => {
+  const props = { ...setup(), isRunning: false, canInterrupt: false, hasSendableContent: true };
+  await using screen = await render(<ComposerPrimaryActions {...props} sendJoinsQueue />);
+  await expect.element(screen.getByRole("button", { name: "Queue message" })).toBeVisible();
+  await screen.rerender(<ComposerPrimaryActions {...props} />);
+  await expect
+    .element(screen.getByRole("button", { name: "Queue message" }))
+    .not.toBeInTheDocument();
+});

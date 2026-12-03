@@ -1462,6 +1462,8 @@ export function deriveTimelineWorking(input: {
 export function planComposerTurn(input: {
   readonly messageText: string;
   readonly sendQueuesBehindSetup: boolean;
+  /** Nothing runs but messages wait in the queue; the server puts this send at its tail. */
+  readonly sendJoinsStoppedQueue?: boolean;
   readonly isServerThread: boolean;
   readonly activeMessageCount: number;
   readonly sendEnvMode: DraftThreadEnvMode;
@@ -1512,12 +1514,15 @@ export function planComposerTurn(input: {
         : input.plainProjectBaseBranch || "HEAD",
     compactBeforeSend,
     turnDispatchMode:
-      compactBeforeSend || (input.sendQueuesBehindSetup && dispatchMode !== "steer")
+      compactBeforeSend ||
+      input.sendJoinsStoppedQueue ||
+      (input.sendQueuesBehindSetup && dispatchMode !== "steer")
         ? ("queue" as const)
         : dispatchMode,
     shouldQueueBehindActiveRun:
       compactBeforeSend ||
       input.sendQueuesBehindSetup ||
+      Boolean(input.sendJoinsStoppedQueue) ||
       (input.phase === "running" && dispatchMode === "queue"),
   };
 }

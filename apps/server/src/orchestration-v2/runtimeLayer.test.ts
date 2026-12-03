@@ -10085,8 +10085,8 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
     }),
   );
 
-  it.effect.each(["a new message", "the held queue"] as const)(
-    "starts %s in the project checkout after a failed turn whose worktree was set up",
+  it.effect.each(["a new message joins it", "nothing joins it"] as const)(
+    "resumes the held queue in the project checkout after a failed turn whose worktree was set up (%s)",
     (next) =>
       Effect.gen(function* () {
         const orchestrator = yield* Orchestrator.OrchestratorV2;
@@ -10132,10 +10132,11 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
           threadId,
           worktreePath: null,
         });
-        if (next === "a new message") {
+        if (next === "a new message joins it") {
           yield* send("second", "user", true);
-          assert.equal((yield* runFor("second")).status, "starting");
-          return;
+          const second = yield* runFor("second");
+          assert.equal(second.status, "queued");
+          assert.isTrue(second.queueHeld);
         }
         yield* orchestrator.dispatch({
           type: "queue.resume",
@@ -11345,7 +11346,7 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
     }),
   );
 
-  it.effect("places held queued messages after a continuation that started first", () =>
+  it.effect("places a message sent after Stop behind the held queue", () =>
     Effect.gen(function* () {
       const orchestrator = yield* Orchestrator.OrchestratorV2;
       const eventSink = yield* EventSink.EventSinkV2;
@@ -11432,12 +11433,13 @@ it.layer(layerTest)("OrchestrationV2LayerLive lifecycle", (it) => {
           });
         });
 
-      yield* complete("continue");
-      assert.equal(yield* Queue.take(startedRunIds), (yield* runFor("first-queued")).id);
+      assert.equal((yield* runFor("first-queued")).status, "starting");
       yield* complete("first-queued");
       assert.equal(yield* Queue.take(startedRunIds), (yield* runFor("second-queued")).id);
+      yield* complete("second-queued");
+      assert.equal(yield* Queue.take(startedRunIds), (yield* runFor("continue")).id);
 
-      const keys = ["active", "continue", "first-queued", "second-queued"];
+      const keys = ["active", "first-queued", "second-queued", "continue"];
       const runs = yield* Effect.forEach(keys, runFor);
       const ordinals = runs.map((run) => run.ordinal);
       assert.deepEqual(

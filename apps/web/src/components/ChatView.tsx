@@ -957,6 +957,7 @@ export default function ChatView(props: ChatViewProps) {
     !isPausedOnEditingQueuedMessage &&
     headQueuedRun?.queueHoldReasons?.includes("stop_before") === true;
   const hasHeldQueuedRuns = queuedWorkflow?.isHeld === true;
+  const sendJoinsStoppedQueue = queuedWorkflow?.activeRun === null && headQueuedRun !== null;
   const resumableRunId =
     !isServerThread || serverProjection === null
       ? null
@@ -3341,6 +3342,7 @@ export default function ChatView(props: ChatViewProps) {
     activeEnvironmentUnavailable,
     isSendBusy,
     sendQueuesBehindSetup,
+    sendJoinsStoppedQueue,
     isDraftHeroState,
     panelAnimationsActive,
     panelAnimationDurationMs,
@@ -4081,6 +4083,7 @@ export default function ChatView(props: ChatViewProps) {
                                   queuedRunEdit.isSaving ||
                                   isResuming
                                 }
+                                sendJoinsQueue={sendJoinsStoppedQueue}
                                 canResume={
                                   canResume && !queueStoppedAtDivider && missingWorkspace === null
                                 }

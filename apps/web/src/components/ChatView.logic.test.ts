@@ -1491,6 +1491,18 @@ describe("planComposerTurn", () => {
       shouldQueueBehindActiveRun: true,
     });
   });
+
+  it("joins a stopped queue instead of starting a turn", () => {
+    const idle = { ...base, isServerThread: true, activeMessageCount: 3 };
+    expect(planComposerTurn(idle)).toMatchObject({
+      turnDispatchMode: "auto",
+      shouldQueueBehindActiveRun: false,
+    });
+    expect(planComposerTurn({ ...idle, sendJoinsStoppedQueue: true })).toMatchObject({
+      turnDispatchMode: "queue",
+      shouldQueueBehindActiveRun: true,
+    });
+  });
 });
 
 describe("withMessageContext", () => {

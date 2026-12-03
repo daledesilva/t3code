@@ -293,6 +293,7 @@ export const AntigravityDriver: ProviderDriver<
       accentColor,
       continuationGroupKey: continuationIdentity.continuationKey,
     });
+    const runtimePaths = { homePath: profileDirectory, shadowHomePath: null };
     // A custom executable path takes precedence over the managed runtime.
     const managedRuntimeState = installation.state.pipe(
       Effect.map((state) => (settings.binaryPath.trim() === "" ? state : undefined)),
@@ -336,7 +337,7 @@ export const AntigravityDriver: ProviderDriver<
       Effect.all([currentCatalog, managedRuntimeState, updateChecksEnabled]).pipe(
         Effect.map(([catalog, state, checksEnabled]) =>
           withVersionAdvisory(
-            stampIdentity(ModelCatalog.applyModelCatalog(draft, catalog)),
+            stampIdentity({ ...ModelCatalog.applyModelCatalog(draft, catalog), runtimePaths }),
             checksEnabled ? state : undefined,
             updateManagedRuntime,
           ),

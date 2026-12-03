@@ -1146,3 +1146,131 @@ it("overlaps the Stop here row with the previous item's footer without doubling 
     },
   });
 });
+
+it("centers the Stops here divider evenly between adjacent queued bubbles", async () => {
+  setup();
+  state.workflow = {
+    activeRun: { id: "run:active" },
+    canPromoteToSteer: true,
+    queuedRuns: [
+      {
+        run: { id: "run:first", userMessageId: "message:first" },
+        text: "First queued prompt",
+        attachments: [],
+      },
+      {
+        run: {
+          id: "run:second",
+          userMessageId: "message:second",
+          queueHeld: true,
+          queueHoldReasons: ["stop_before"],
+        },
+        text: "Second queued prompt",
+        attachments: [],
+      },
+    ],
+  };
+  await using screen = await renderUi(<QueuedRunsControl {...baseProps} />);
+
+  const listItems = Array.from(
+    screen.container.querySelectorAll(":scope [data-thread-queue] > ol > li"),
+  );
+  expect(listItems).toHaveLength(3);
+  const firstBubble = listItems[0]!.querySelector('[role="button"]')!;
+  const dividerLine = listItems[1]!.querySelector("span.h-px")!;
+  const secondBubble = listItems[2]!.querySelector('[role="button"]')!;
+
+  const spaceAbove =
+    dividerLine.getBoundingClientRect().top - firstBubble.getBoundingClientRect().bottom;
+  const spaceBelow =
+    secondBubble.getBoundingClientRect().top - dividerLine.getBoundingClientRect().bottom;
+  expect(Math.abs(spaceAbove - spaceBelow)).toBeLessThanOrEqual(1);
+});
+
+it("keeps queue chrome and the Stops here divider stable across drag release and multi-step hold updates", async () => {
+  setup();
+  let holdResolvers: Array<() => void> = [];
+  state.commands.mockImplementation(
+    () =>
+      new Promise<void>((resolve) => {
+        holdResolvers.push(resolve);
+      }),
+  );
+  const buildWorkflow = (stopRunId: string | null) => ({
+    activeRun: { id: "run:active" },
+    canPromoteToSteer: true,
+    queuedRuns: ["first", "second", "third"].map((id) => ({
+      run: {
+        id: `run:${id}`,
+        userMessageId: `message:${id}`,
+        ...(stopRunId === `run:${id}`
+          ? { queueHeld: true, queueHoldReasons: ["stop_before"] as const }
+          : {}),
+      },
+      text: `${id} queued prompt`,
+      attachments: [],
+    })),
+  });
+  state.workflow = buildWorkflow("run:second");
+  const ui = () => <QueuedRunsControl {...baseProps} />;
+  await using screen = await renderUi(ui());
+
+  const queue = screen.container.querySelector('[data-thread-queue="true"]')!;
+  const stopHandle = queue.querySelector<HTMLElement>('button[aria-label="Reorder queue stop"]')!;
+  const thirdHandle = queue.querySelectorAll<HTMLElement>(
+    'button[aria-label="Reorder queued message"]',
+  )[2]!;
+  const from = stopHandle.getBoundingClientRect();
+  const to = thirdHandle.getBoundingClientRect();
+  const x = from.left + from.width / 2;
+  const startY = from.top + from.height / 2;
+  const endY = to.top + to.height / 2;
+  const pointer = (target: EventTarget, type: string, y: number) =>
+    target.dispatchEvent(
+      new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        pointerId: 1,
+        pointerType: "mouse",
+        isPrimary: true,
+        button: 0,
+        buttons: type === "pointerup" ? 0 : 1,
+        clientX: x,
+        clientY: y,
+      }),
+    );
+
+  await act(async () => {
+    pointer(stopHandle, "pointerdown", startY);
+  });
+  for (let step = 1; step <= 10; step += 1) {
+    await act(async () => {
+      pointer(document, "pointermove", startY + ((endY - startY) * step) / 10);
+    });
+  }
+  await act(async () => {
+    pointer(document, "pointerup", endY);
+  });
+
+  // Dropping must not unmount drag grips or disable message buttons while the hold RPCs run.
+  expect(queue.querySelectorAll('button[aria-label="Reorder queued message"]')).toHaveLength(3);
+  expect(queue.querySelectorAll('button[aria-label="Reorder queue stop"]')).toHaveLength(1);
+  expect(
+    queue.querySelectorAll('div[role="button"][aria-label="Edit queued message"]'),
+  ).toHaveLength(3);
+
+  // Intermediate server projection after the first hold(false) clears must not drop the optimistic divider.
+  state.workflow = buildWorkflow(null);
+  await screen.rerender(ui());
+  expect(queue.querySelectorAll('[data-slot="queue-stop-divider"]')).toHaveLength(1);
+
+  holdResolvers.shift()?.();
+  await vi.waitFor(() => {
+    expect(holdResolvers).toHaveLength(1);
+  });
+  state.workflow = buildWorkflow("run:third");
+  await screen.rerender(ui());
+  holdResolvers.shift()?.();
+  expect(queue.querySelectorAll('[data-slot="queue-stop-divider"]')).toHaveLength(1);
+});

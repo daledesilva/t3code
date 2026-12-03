@@ -202,7 +202,6 @@
   "d07e2b7e8fb4477a": "Não foi possível carregar o arquivo. Reconecte e tente novamente.",
   "efae3b7c2acd13c8": "Pré-visualização cancelada.",
   "3e707505cd7d6d4c": "As pré-visualizações de arquivos por streaming não estão disponíveis neste runtime.",
-  "ecc6d3027eee509d": "Normal",
   "f2fb5b61a63f3149": "Aceito",
   "883d489d2c10e9c0": ["Aceito para ", ["machine"]],
   "9438f05ee269d191": "Recusado",
@@ -298,6 +297,7 @@
   "961568ec31c542e9": [["first"], " e ", ["second"]],
   "ece098da718ddc46": [["first"], " e ", ["last"]],
   "4a6cef2560bb9a7d": [["first"], ", ", ["rest"]],
+  "ecc6d3027eee509d": "Normal",
   "4d4fa2e9cff279f9": [["label"], " ativado"],
   "c3ebf54d06929c29": [["label"], " desativado"],
   "a4656c0da1840e7b": [
@@ -6378,7 +6378,6 @@
   "04c97ae61f290b83": "Os chats paralelos começam após a primeira mensagem.",
   "48b6684ebd5e0190": "Disponível quando o worktree da thread estiver configurado.",
   "f8abce94738017ae": "Falha ao compactar o contexto.",
-  "e45dcf348dd8213e": "Esta conexão não pode alterar threads.",
   "a4207f6bc2774754": [
     [
       "count",
@@ -6389,7 +6388,7 @@
       }
     ]
   ],
-  "4cf9f622f256004d": "Pasta de trabalho ausente",
+  "e45dcf348dd8213e": "Esta conexão não pode alterar threads.",
   "4a57287a5c4bd4c6": "Preparando a máquina",
   "0d6d366bbbfd7ebe": "Voltando a conversa",
   "5fe8a6634a3529f6": "Enviando feedback",
@@ -6474,9 +6473,6 @@
   "e4bcec8832791e02": "Falha ao abrir o projeto",
   "2ec3448d40aa5a90": "Não é possível adicionar o projeto",
   "5082405bb2a3d920": "Esta conexão não pode adicionar projetos.",
-  "fcd156036dc2d6e9": "Não foi possível alterar o espaço de trabalho.",
-  "a4c53bf5d0a7ed47": "Pasta do projeto atualizada",
-  "89b07083f1587c13": "Espaço de trabalho da conversa atualizado",
   "e6aeb62f76f62ea7": "Nome do repositório incompleto",
   "981cff7e9d5799b3": "Falha ao procurar o repositório",
   "24f2dbfdf9fed41a": "Clone indisponível",
@@ -6489,8 +6485,6 @@
   "ad9786acbc987855": "Criar repositório privado",
   "6e384a750c45e36f": ["Criar repositório privado no ", ["host"]],
   "8fba2e6a4e322633": ["Sua conta do ", ["host"]],
-  "e7bd97e7e42f893c": "Escolher uma pasta de trabalho",
-  "39db243430e8a76e": "Usar pasta",
   "afeb64b247fd2852": "Criar e clonar",
   "5af4328e261126f1": "Clonar",
   "81afb4e119ef782b": "Criar e adicionar",
@@ -6501,7 +6495,6 @@
   "e830dd7964291ac8": "Atualize o servidor para ativá-la.",
   "e42d269c5e4530d6": "Não foi possível executar o comando",
   "e0e454ea066773e1": "Ocorreu um erro inesperado.",
-  "58dcadb35e8e5fce": "Escolha uma pasta na máquina da conversa.",
   "cf90179b9f9ca510": "Não foi possível adicionar o projeto do WSL",
   "8d2f1c8737f1706f": "Inicie o backend do WSL correspondente e escolha a pasta novamente.",
   "8d74df14454ea6d5": "Escolha uma pasta no ambiente em que o repositório foi clonado.",
@@ -6509,7 +6502,6 @@
   "50438f6f8c6a1bfd": "Criar",
   "034129c5fe38c1ab": ["Criar (", ["shortcut"], ")"],
   "b3c32a92bdd14224": [["action"], " (Enter)"],
-  "3d7f0127e2fee356": "Salvando…",
   "3de978c3bdd21ee5": "Clonando",
   "a43f59dc4c63b58f": "Alternar",
   "31b2ff2fd55d999b": "Selecionar",
@@ -8373,7 +8365,6 @@
   "3c857a9759c68dc6": "Gerando novamente…",
   "a63790d180d14271": "Gerar título novamente",
   "9d28d58651b90271": "Marcar como não lida",
-  "37217296b2d03faf": "Mover para projeto…",
   "73b1134b02efda15": "Continuar em outra máquina…",
   "c3f232dde5df8094": "Mostrar todos os projetos",
   "67e4f470a455ad23": ["Filtrar por ", ["project"]],
@@ -9176,8 +9167,6 @@
   "10f20fe7ed18a8e2": "Cancelar resposta",
   "182c64ae061c044a": "The thread is paused until you save, cancel, or reorder this prompt.",
   "d79e6c9768a2b5a7": "The AI will pause once it reaches this prompt if it is still being edited.",
-  "916d94493a523a44": "Cancelar a edição da mensagem na fila",
-  "74986395dafe43f4": "Cancel editing",
   "c2ed9fa66ed5d5c6": ["Não foi possível obter o caminho de \"", ["name"], "\""],
   "b5971dabf86941ef": "Digite o caminho da pasta com @.",
   "bbe74fb72b580e54": "Não foi possível adicionar a pasta",
@@ -10093,8 +10082,6 @@
   "cca1b18e73991009": ["Subagente ", ["model"], ": ", ["status"]],
   "ae51240f58f43cb1": "Roda por conta própria",
   "6e213186f9f6f071": "Abrir thread pai",
-  "84c79b5ed7054100": "Mensagem na fila não atualizada",
-  "e18c29458a24c692": "Uma mensagem na fila não pode ir para um chat paralelo. Remova /side ou /btw para salvá-la.",
   "660cc8dae49b790d": "Não foi possível enviar a mensagem na fila",
   "118eda18a7f1ecff": "Could not stop queue here",
   "e35abb38f83618eb": "Could not cancel queue stop",
@@ -10108,6 +10095,7 @@
       }
     ]
   ],
+  "6b837ae5c11a4055": ["Mensagem ", ["position"], " de ", ["total"], " na fila, não enviada"],
   "6c0182b471cc57c5": ["Iniciar um turno com esta mensagem (", ["shortcut"], ")"],
   "26b4f468ec940d81": ["Pular a compactação e enviar esta mensagem (", ["shortcut"], ")"],
   "bba3fea528c14d4f": ["Mover este comando para o início da fila (", ["shortcut"], ")"],
@@ -10116,25 +10104,25 @@
   "181c55b9cc91f9b9": "Pular a compactação e enviar esta mensagem",
   "145ee126152c5479": "Mover este comando para o início da fila",
   "e22cc8c6ea3fcab1": "Enviar para o turno atual",
-  "2dc9aa6d357cd5bd": "Remover mensagem da fila",
-  "140976c244e4d99a": ["Edit queued message (", ["shortcut"], ")"],
-  "d636ea8968d17cf4": "Editar mensagem na fila",
+  "916d94493a523a44": "Cancelar a edição da mensagem na fila",
+  "74986395dafe43f4": "Cancel editing",
   "e4b2c52a5ab2fcf9": "Queue interrupted",
   "b710ac00f0196d8c": "Stops here",
   "02fcf54c16fbf66b": "Reorder queue stop",
-  "6b837ae5c11a4055": ["Mensagem ", ["position"], " de ", ["total"], " na fila, não enviada"],
+  "d636ea8968d17cf4": "Editar mensagem na fila",
+  "831ea314000b73be": "Reorder queued message",
+  "2dc9aa6d357cd5bd": "Remover mensagem da fila",
+  "140976c244e4d99a": ["Edit queued message (", ["shortcut"], ")"],
+  "c40dd083ef2241c1": "Mostrar menos",
   "5d10a3131a8d5949": "Automação",
   "5582011065039481": "Agente",
-  "831ea314000b73be": "Reorder queued message",
   "d506b798402041ab": "Enviar agora",
+  "0a390286be34ef82": "Salvando",
   "49414ffb9aed57ab": "Remover da fila",
   "f6d95832e6e94fec": "Mesclar com a próxima mensagem na fila",
   "6b76aed521a09798": "Mesclar",
   "7668a232243dd4f9": "Stop the queue before this message",
   "fd6dff86c8b42044": "Stop here",
-  "0a390286be34ef82": "Salvando",
-  "3d9761e81798fcd8": "Retomar",
-  "2b33bc0dc42e40c0": "Arraste para reordenar",
   "de5c52c3f47ff209": "Enviado pelo T3 Code",
   "ded43a280aed9f20": "Abrir thread",
   "7635dd64bbbe10ec": "Abrir automação",
@@ -10631,7 +10619,6 @@
   "b4f7b1026cc9d789": "Carregando repositórios...",
   "649cf2b56d20bc6c": "Os repositórios aparecem aqui quando esta thread os altera.",
   "712008dc3d24f18f": "Esta thread ainda não tem worktrees de repositório.",
-  "c40dd083ef2241c1": "Mostrar menos",
   "97979066245a093e": ["Mostrar mais ", ["count"]],
   "04abeda4a56d909d": "Outros repositórios...",
   "320889a026aa8c2a": ["Adicionando um worktree de ", ["name"], "..."],
@@ -10665,20 +10652,6 @@
   ],
   "92347683e33e9f02": "Encaminhar para esta máquina, para qualquer app aqui",
   "3c7763243445b28d": "Parar servidor",
-  "98221e86b713e652": "Verificando…",
-  "82bae19370780d87": "Verificar novamente",
-  "16a8dea865f34121": "Projeto de destino",
-  "0ee67c40e79362f8": "Pasta de trabalho ausente",
-  "32cfc1bf9dd250a7": "Alterar pasta do projeto",
-  "23e7449cfd05fb45": "Escolher pasta",
-  "9f7c800f44d9f94c": "Continuar sem projeto",
-  "8c9cb890056dbc1b": "Mover conversa para projeto",
-  "2df76011417604dd": "Esta conversa continuará em uma pasta vazia. O histórico permanece aqui.",
-  "9ed416604a3e6a5f": "O histórico da conversa é mantido. Os arquivos ficam na pasta atual.",
-  "6837963e9a802a65": "Pasta atual",
-  "cf13d3cec58613fb": "Nenhum projeto",
-  "7ac4455553fe632a": "Continuar",
-  "dbdefddd97dbdbac": "Mover thread",
   "2eb5dc55455e0d27": "(resposta vazia)",
   "afe99176d9110617": "Criar fork a partir desta resposta",
   "11fc20f20336b19a": "Responder a esta resposta",
@@ -11265,6 +11238,8 @@
   "1bd98f59414358a4": "Atualize este servidor antes de iniciar vários modelos.",
   "98ff6ffef110f33d": "Escolha os modelos e um branch base",
   "7c4076aaba473d60": "Vários modelos exigem uma nova thread em um projeto Git. Cada um ganha o próprio worktree.",
+  "84c79b5ed7054100": "Mensagem na fila não atualizada",
+  "e18c29458a24c692": "Uma mensagem na fila não pode ir para um chat paralelo. Remova /side ou /btw para salvá-la.",
   "592397da9be96acd": "Inicie uma thread no Codex primeiro",
   "bae08e8a0a01c39a": "Envie uma mensagem antes de enviar feedback.",
   "7d90f8c7db46c3e9": "Escolha um projeto primeiro",
@@ -11624,6 +11599,7 @@
   "0ed43d49be8a8631": "Status do relay indisponível",
   "2972f2817ea47c52": "Conectando…",
   "8ac7383058617d75": "Disponível",
+  "98221e86b713e652": "Verificando…",
   "4e2581faaf504db5": "Verificando o status do relay",
   "26f1c8878ff5e122": "Adicionando…",
   "b7839c9072cf0aa7": "Adicionar rota",
@@ -11738,6 +11714,7 @@
     ". O T3 Code repassa sua resposta ao processo SSH local e a mantém na memória para reutilizar com este host. O T3 Code não a grava no disco."
   ],
   "1c26f62937f27d39": "Chaves SSH podem substituir uma senha, mas seu servidor ainda pode exigir um código de verificação.",
+  "7ac4455553fe632a": "Continuar",
   "542ef10ed251b050": "O comando de dobrar atingiu o tempo limite.",
   "f3e4e502366e1243": "Não foi possível mudar a posição da dobra.",
   "0529864c1b04faee": "Controles de dobra do Android",
@@ -11860,11 +11837,13 @@
   "fe07417ad744e88c": "Acesso dos agentes",
   "aef0117743a4cfda": "Ativar o device hub",
   "3e49cb6102c735e1": "Permitir que os agentes controlem dispositivos",
+  "3d7f0127e2fee356": "Salvando…",
   "bb13948928f4ce11": "Instalando…",
   "f2a8281b4b9a0ea7": "Instalando o device hub…",
   "6167b12a3a0fa3de": "Iniciando o device hub…",
   "ddca2d2d63ab2f5e": "Atualizando o device hub…",
   "c56f3a08b145b57d": "O device hub está pronto.",
+  "82bae19370780d87": "Verificar novamente",
   "991c8c9cf2049469": "Instalando as ferramentas do agente…",
   "d29cec697cb73237": "Iniciando as ferramentas do agente…",
   "ac676312546f0910": "Atualizando o acesso dos agentes…",
@@ -15216,7 +15195,16 @@
   "739c6af9b23c2762": "Não foi possível desativar o merge automático",
   "4567f447ab644255": "O host recusou. Verifique se você tem acesso de gravação e se o branch base não divergiu de um jeito que o host não consegue mesclar.",
   "5aeab156de5a401f": "O host recusou. Verifique se o merge automático está ativado neste repositório e se você tem acesso de gravação.",
-  "359ab84295216d99": [["closed"], " de ", ["total"], " pull requests fechados"],
+  "7d63b633f9abbc41": [
+    [
+      "total",
+      "plural",
+      {
+        "one": [["closed"], " de ", ["total"], " pull request fechado"],
+        "other": [["closed"], " de ", ["total"], " pull requests fechados"]
+      }
+    ]
+  ],
   "57ea90f3b2eb4784": [
     [
       "closed",
@@ -21112,7 +21100,6 @@
       }
     ]
   ],
-  "05c953d942199bee": "Atualização pronta para baixar",
   "bf9b64067962d8fa": "O que mudou",
   "bfb881c6040ecffa": [
     "Alterações em ",
@@ -21827,6 +21814,7 @@
   "e9fa2a9e07bc739a": "Abrir na própria página",
   "8d190462c2dd9550": "Fechar o painel",
   "c39d3d15fe08b066": "Esta execução não o lista mais.",
+  "cfb5a6c51e948b3f": "Este link não diz de qual execução isto vem.",
   "115c69de3202f664": "Abrir",
   "a7cada74ffde72c4": [
     [
@@ -22007,6 +21995,8 @@
       "v": "v"
     }
   ],
+  "3d9761e81798fcd8": "Retomar",
+  "2b33bc0dc42e40c0": "Arraste para reordenar",
   "8cebd63fc4c967d5": "Só a etapa que falhou é executada de novo; o que terminou antes dela é mantido.",
   "bc1e0a2a0f1e9552": "Precisam de você",
   "5ff658b6115e1070": [
@@ -22275,5 +22265,38 @@
   "8a7fde7c3ead39fc": "Guia de revisão pronto",
   "6d7f7e9d1c304fbf": "O guia de revisão falhou",
   "3c0251c48f1b09b1": "Abrir guia",
-  "f105ebba00bd4f07": "Não foi possível iniciar um guia de revisão"
+  "f105ebba00bd4f07": "Não foi possível iniciar um guia de revisão",
+  "4cf9f622f256004d": "Pasta de trabalho ausente",
+  "fcd156036dc2d6e9": "Não foi possível alterar o espaço de trabalho.",
+  "a4c53bf5d0a7ed47": "Pasta do projeto atualizada",
+  "89b07083f1587c13": "Espaço de trabalho da conversa atualizado",
+  "e7bd97e7e42f893c": "Escolher uma pasta de trabalho",
+  "39db243430e8a76e": "Usar pasta",
+  "58dcadb35e8e5fce": "Escolha uma pasta na máquina da conversa.",
+  "37217296b2d03faf": "Mover para projeto…",
+  "16a8dea865f34121": "Projeto de destino",
+  "0ee67c40e79362f8": "Pasta de trabalho ausente",
+  "32cfc1bf9dd250a7": "Alterar pasta do projeto",
+  "23e7449cfd05fb45": "Escolher pasta",
+  "9f7c800f44d9f94c": "Continuar sem projeto",
+  "8c9cb890056dbc1b": "Mover conversa para projeto",
+  "2df76011417604dd": "Esta conversa continuará em uma pasta vazia. O histórico permanece aqui.",
+  "9ed416604a3e6a5f": "O histórico da conversa é mantido. Os arquivos ficam na pasta atual.",
+  "6837963e9a802a65": "Pasta atual",
+  "cf13d3cec58613fb": "Nenhum projeto",
+  "dbdefddd97dbdbac": "Mover thread",
+  "1d45e88138b4a837": "Atualização pronta para baixar",
+  "f44a122983fb1952": "Atualização pronta para instalar",
+  "c8bac68c57d8335f": [
+    "Servidores para",
+    " ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    }
+  ]
 }

@@ -89,7 +89,7 @@ Quoted text and comments count toward the message length limit and are preserved
 
 ## Recall a sent prompt
 
-Press `ArrowUp` in an empty composer to cycle backward through earlier prompts in the thread, and `ArrowDown` to move forward. Only prompt text is restored (not attachments or context chips). Editing a recalled prompt turns it into a normal draft.
+On web and desktop, press `ArrowUp` in an empty composer to recall earlier prompts in the thread. Older prompts load as you reach them. Press `ArrowDown` to move forward. Recall restores prompt text along with thread and machine mentions. Editing a recalled prompt turns it into a normal draft.
 
 ## Suggested next prompt
 
@@ -127,7 +127,7 @@ Queued messages appear at the end of the thread (web/desktop) or above the compo
 - **Edit**: Opens the message and its attachments in the composer without losing your existing draft.
 - **Remove**: Cancels the queued message.
 
-If you stop the agent or the server restarts, queued messages pause in order. Click **Resume** in an empty composer (or send a new message) to continue. When the provider supports native continuation, **Resume** continues without sending a new prompt.
+If you stop the agent or the server restarts, queued messages pause in order. A message you send while the queue is paused joins the end of it. Click **Resume** in an empty composer to continue. When the provider supports native continuation, **Resume** continues without sending a new prompt.
 
 ## Commands and skills
 

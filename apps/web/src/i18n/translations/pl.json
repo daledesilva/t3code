@@ -219,7 +219,6 @@
   "d07e2b7e8fb4477a": "Nie udało się wczytać pliku. Połącz się ponownie i spróbuj jeszcze raz.",
   "efae3b7c2acd13c8": "Anulowano podgląd.",
   "3e707505cd7d6d4c": "Strumieniowe podglądy plików są niedostępne w tym środowisku uruchomieniowym.",
-  "ecc6d3027eee509d": "Normalny",
   "f2fb5b61a63f3149": "Zaakceptowano",
   "883d489d2c10e9c0": ["Zaakceptowano dla ", ["machine"]],
   "9438f05ee269d191": "Odrzucono",
@@ -311,6 +310,7 @@
   "961568ec31c542e9": [["first"], " i ", ["second"]],
   "ece098da718ddc46": [["first"], " i ", ["last"]],
   "4a6cef2560bb9a7d": [["first"], ", ", ["rest"]],
+  "ecc6d3027eee509d": "Normalny",
   "4d4fa2e9cff279f9": [["label"], ": włączone"],
   "c3ebf54d06929c29": [["label"], ": wyłączone"],
   "a4656c0da1840e7b": [
@@ -7088,7 +7088,6 @@
   "04c97ae61f290b83": "Czaty boczne uruchamiają się po pierwszej wiadomości.",
   "48b6684ebd5e0190": "Dostępne po skonfigurowaniu worktree wątku.",
   "f8abce94738017ae": "Nie udało się skompaktować kontekstu.",
-  "e45dcf348dd8213e": "To połączenie nie może zmieniać wątków.",
   "a4207f6bc2774754": [
     [
       "count",
@@ -7101,7 +7100,7 @@
       }
     ]
   ],
-  "4cf9f622f256004d": "Brak folderu roboczego",
+  "e45dcf348dd8213e": "To połączenie nie może zmieniać wątków.",
   "4a57287a5c4bd4c6": "Przygotowywanie komputera",
   "0d6d366bbbfd7ebe": "Cofanie rozmowy",
   "5fe8a6634a3529f6": "Wysyłanie opinii",
@@ -7186,9 +7185,6 @@
   "e4bcec8832791e02": "Nie udało się otworzyć projektu",
   "2ec3448d40aa5a90": "Nie można dodać projektu",
   "5082405bb2a3d920": "To połączenie nie może dodawać projektów.",
-  "fcd156036dc2d6e9": "Nie udało się zmienić obszaru roboczego.",
-  "a4c53bf5d0a7ed47": "Zaktualizowano folder projektu",
-  "89b07083f1587c13": "Zaktualizowano obszar roboczy wątku",
   "e6aeb62f76f62ea7": "Niekompletna nazwa repozytorium",
   "981cff7e9d5799b3": "Wyszukanie repozytorium nie powiodło się",
   "24f2dbfdf9fed41a": "Klonowanie niedostępne",
@@ -7201,8 +7197,6 @@
   "ad9786acbc987855": "Utwórz prywatne repozytorium",
   "6e384a750c45e36f": ["Utwórz prywatne repozytorium na ", ["host"]],
   "8fba2e6a4e322633": ["Twoje konto ", ["host"]],
-  "e7bd97e7e42f893c": "Wybierz folder roboczy",
-  "39db243430e8a76e": "Użyj folderu",
   "afeb64b247fd2852": "Utwórz i sklonuj",
   "5af4328e261126f1": "Klonuj",
   "81afb4e119ef782b": "Utwórz i dodaj",
@@ -7213,7 +7207,6 @@
   "e830dd7964291ac8": "Zaktualizuj serwer, aby je włączyć.",
   "e42d269c5e4530d6": "Nie można uruchomić polecenia",
   "e0e454ea066773e1": "Wystąpił nieoczekiwany błąd.",
-  "58dcadb35e8e5fce": "Wybierz folder na komputerze, na którym działa wątek.",
   "cf90179b9f9ca510": "Nie udało się dodać projektu WSL",
   "8d2f1c8737f1706f": "Uruchom pasujący backend WSL, a następnie wybierz folder ponownie.",
   "8d74df14454ea6d5": "Wybierz folder w środowisku, do którego sklonowano repozytorium.",
@@ -7221,7 +7214,6 @@
   "50438f6f8c6a1bfd": "Utwórz",
   "034129c5fe38c1ab": ["Utwórz (", ["shortcut"], ")"],
   "b3c32a92bdd14224": [["action"], " (Enter)"],
-  "3d7f0127e2fee356": "Zapisywanie…",
   "3de978c3bdd21ee5": "Klonowanie",
   "a43f59dc4c63b58f": "Przełącz",
   "31b2ff2fd55d999b": "Wybierz",
@@ -9230,7 +9222,6 @@
   "3c857a9759c68dc6": "Ponowne generowanie…",
   "a63790d180d14271": "Wygeneruj ponownie tytuł",
   "9d28d58651b90271": "Oznacz jako nieprzeczytane",
-  "37217296b2d03faf": "Przenieś do projektu…",
   "73b1134b02efda15": "Kontynuuj na innym komputerze…",
   "c3f232dde5df8094": "Pokaż wszystkie projekty",
   "67e4f470a455ad23": ["Filtruj według ", ["project"]],
@@ -10077,8 +10068,6 @@
   "10f20fe7ed18a8e2": "Anuluj odpowiedź",
   "182c64ae061c044a": "The thread is paused until you save, cancel, or reorder this prompt.",
   "d79e6c9768a2b5a7": "The AI will pause once it reaches this prompt if it is still being edited.",
-  "916d94493a523a44": "Anuluj edycję wiadomości w kolejce",
-  "74986395dafe43f4": "Cancel editing",
   "c2ed9fa66ed5d5c6": ["Nie udało się uzyskać ścieżki \\\"", ["name"], "\\\""],
   "b5971dabf86941ef": "Wpisz zamiast tego ścieżkę folderu ze znakiem @.",
   "bbe74fb72b580e54": "Nie udało się dodać folderu",
@@ -11023,8 +11012,6 @@
   "cca1b18e73991009": ["Subagent ", ["model"], ": ", ["status"]],
   "ae51240f58f43cb1": "Działa samodzielnie",
   "6e213186f9f6f071": "Otwórz element nadrzędny",
-  "84c79b5ed7054100": "Wiadomość w kolejce nie została zaktualizowana",
-  "e18c29458a24c692": "Wiadomość w kolejce nie może przejść do czatu bocznego. Usuń /side lub /btw, aby ją zapisać.",
   "660cc8dae49b790d": "Nie udało się wysłać wiadomości z kolejki",
   "118eda18a7f1ecff": "Could not stop queue here",
   "e35abb38f83618eb": "Could not cancel queue stop",
@@ -11040,6 +11027,7 @@
       }
     ]
   ],
+  "6b837ae5c11a4055": ["Wiadomość w kolejce ", ["position"], " z ", ["total"], ", niewysłana"],
   "6c0182b471cc57c5": ["Rozpocznij turę tą wiadomością (", ["shortcut"], ")"],
   "26b4f468ec940d81": ["Pomiń kompaktowanie i wyślij tę wiadomość (", ["shortcut"], ")"],
   "bba3fea528c14d4f": ["Przenieś to polecenie na początek kolejki (", ["shortcut"], ")"],
@@ -11048,25 +11036,25 @@
   "181c55b9cc91f9b9": "Pomiń kompaktowanie i wyślij tę wiadomość",
   "145ee126152c5479": "Przenieś to polecenie na początek kolejki",
   "e22cc8c6ea3fcab1": "Wyślij do bieżącej tury",
-  "2dc9aa6d357cd5bd": "Usuń wiadomość z kolejki",
-  "140976c244e4d99a": ["Edit queued message (", ["shortcut"], ")"],
-  "d636ea8968d17cf4": "Edytuj wiadomość w kolejce",
+  "916d94493a523a44": "Anuluj edycję wiadomości w kolejce",
+  "74986395dafe43f4": "Cancel editing",
   "e4b2c52a5ab2fcf9": "Queue interrupted",
   "b710ac00f0196d8c": "Stops here",
   "02fcf54c16fbf66b": "Reorder queue stop",
-  "6b837ae5c11a4055": ["Wiadomość w kolejce ", ["position"], " z ", ["total"], ", niewysłana"],
+  "d636ea8968d17cf4": "Edytuj wiadomość w kolejce",
+  "831ea314000b73be": "Reorder queued message",
+  "2dc9aa6d357cd5bd": "Usuń wiadomość z kolejki",
+  "140976c244e4d99a": ["Edit queued message (", ["shortcut"], ")"],
+  "c40dd083ef2241c1": "Pokaż mniej",
   "5d10a3131a8d5949": "Automatyzacja",
   "5582011065039481": "Agent",
-  "831ea314000b73be": "Reorder queued message",
   "d506b798402041ab": "Wyślij teraz",
+  "0a390286be34ef82": "Zapisywanie",
   "49414ffb9aed57ab": "Usuń z kolejki",
   "f6d95832e6e94fec": "Merge with next queued message",
   "6b76aed521a09798": "Merge",
   "7668a232243dd4f9": "Stop the queue before this message",
   "fd6dff86c8b42044": "Stop here",
-  "0a390286be34ef82": "Zapisywanie",
-  "3d9761e81798fcd8": "Wznów",
-  "2b33bc0dc42e40c0": "Drag to reorder",
   "de5c52c3f47ff209": "Wysłane przez T3 Code",
   "ded43a280aed9f20": "Otwórz wątek",
   "7635dd64bbbe10ec": "Otwórz automatyzację",
@@ -11572,7 +11560,6 @@
   "b4f7b1026cc9d789": "Wczytywanie repozytoriów...",
   "649cf2b56d20bc6c": "Repozytoria pojawią się tutaj, gdy ten wątek je zmieni.",
   "712008dc3d24f18f": "Ten wątek nie ma jeszcze worktree repozytoriów.",
-  "c40dd083ef2241c1": "Pokaż mniej",
   "97979066245a093e": ["Pokaż ", ["count"], " więcej"],
   "04abeda4a56d909d": "Inne repozytoria...",
   "320889a026aa8c2a": ["Dodawanie worktree repozytorium ", ["name"], "..."],
@@ -11606,20 +11593,6 @@
   ],
   "92347683e33e9f02": "Przekieruj na ten komputer, dla dowolnej aplikacji tutaj",
   "3c7763243445b28d": "Zatrzymaj serwer",
-  "98221e86b713e652": "Sprawdzanie…",
-  "82bae19370780d87": "Sprawdź ponownie",
-  "16a8dea865f34121": "Projekt docelowy",
-  "0ee67c40e79362f8": "Brak folderu roboczego",
-  "32cfc1bf9dd250a7": "Zmień folder projektu",
-  "23e7449cfd05fb45": "Wybierz folder",
-  "9f7c800f44d9f94c": "Kontynuuj bez projektu",
-  "8c9cb890056dbc1b": "Przenieś wątek do projektu",
-  "2df76011417604dd": "Ten wątek będzie kontynuowany w pustym folderze. Historia rozmowy zostanie tutaj.",
-  "9ed416604a3e6a5f": "Historia rozmowy zostanie w wątku. Pliki pozostaną w bieżącym folderze.",
-  "6837963e9a802a65": "Bieżący folder",
-  "cf13d3cec58613fb": "Brak projektu",
-  "7ac4455553fe632a": "Kontynuuj",
-  "dbdefddd97dbdbac": "Przenieś wątek",
   "2eb5dc55455e0d27": "(pusta odpowiedź)",
   "afe99176d9110617": "Forkuj z tej odpowiedzi",
   "11fc20f20336b19a": "Odpowiedz na tę odpowiedź",
@@ -12238,6 +12211,8 @@
   "1bd98f59414358a4": "Zaktualizuj ten serwer przed uruchomieniem wielu modeli.",
   "98ff6ffef110f33d": "Wybierz modele i gałąź bazową",
   "7c4076aaba473d60": "Wiele modeli wymaga nowego wątku w projekcie Git. Każdy dostanie własny worktree.",
+  "84c79b5ed7054100": "Wiadomość w kolejce nie została zaktualizowana",
+  "e18c29458a24c692": "Wiadomość w kolejce nie może przejść do czatu bocznego. Usuń /side lub /btw, aby ją zapisać.",
   "592397da9be96acd": "Najpierw uruchom wątek Codex",
   "bae08e8a0a01c39a": "Wyślij wiadomość przed przesłaniem opinii.",
   "7d90f8c7db46c3e9": "Najpierw wybierz projekt",
@@ -12619,6 +12594,7 @@
   "0ed43d49be8a8631": "Status Relay niedostępny",
   "2972f2817ea47c52": "Łączenie…",
   "8ac7383058617d75": "Dostępne",
+  "98221e86b713e652": "Sprawdzanie…",
   "4e2581faaf504db5": "Sprawdzanie statusu Relay",
   "26f1c8878ff5e122": "Dodawanie…",
   "b7839c9072cf0aa7": "Dodaj trasę",
@@ -12729,6 +12705,7 @@
     ". T3 Code przekazuje Twoją odpowiedź do lokalnego procesu SSH i trzyma ją w pamięci, aby ponownie użyć dla tego hosta. T3 Code nie zapisuje jej na dysk."
   ],
   "1c26f62937f27d39": "Klucze SSH mogą zastąpić hasło, ale Twój serwer może nadal wymagać kodu weryfikacyjnego.",
+  "7ac4455553fe632a": "Kontynuuj",
   "542ef10ed251b050": "Polecenie składania przekroczyło czas oczekiwania.",
   "f3e4e502366e1243": "Nie udało się zmienić pozycji składania.",
   "0529864c1b04faee": "Sterowanie składaniem Android",
@@ -12854,11 +12831,13 @@
   "fe07417ad744e88c": "Dostęp agenta",
   "aef0117743a4cfda": "Włącz centrum urządzeń",
   "3e49cb6102c735e1": "Zezwól agentom na sterowanie urządzeniami",
+  "3d7f0127e2fee356": "Zapisywanie…",
   "bb13948928f4ce11": "Instalowanie…",
   "f2a8281b4b9a0ea7": "Instalowanie centrum urządzeń…",
   "6167b12a3a0fa3de": "Uruchamianie centrum urządzeń…",
   "ddca2d2d63ab2f5e": "Aktualizowanie centrum urządzeń…",
   "c56f3a08b145b57d": "Centrum urządzeń jest gotowe.",
+  "82bae19370780d87": "Sprawdź ponownie",
   "991c8c9cf2049469": "Instalowanie narzędzi agenta…",
   "d29cec697cb73237": "Uruchamianie narzędzi agenta…",
   "ac676312546f0910": "Aktualizowanie dostępu agenta…",
@@ -16488,7 +16467,16 @@
   "739c6af9b23c2762": "Nie udało się wyłączyć automatycznego scalania",
   "4567f447ab644255": "Host odmówił. Sprawdź, czy masz dostęp do zapisu i czy gałąź bazowa nie rozeszła się w sposób, którego host nie może scalić.",
   "5aeab156de5a401f": "Host odmówił. Sprawdź, czy automatyczne scalanie jest włączone dla tego repozytorium i czy masz dostęp do zapisu.",
-  "359ab84295216d99": ["Zamknięto ", ["closed"], " z ", ["total"], " pull requestów"],
+  "7d63b633f9abbc41": [
+    [
+      "total",
+      "plural",
+      {
+        "one": ["Zamknięto ", ["closed"], " z ", ["total"], " pull requestu"],
+        "other": ["Zamknięto ", ["closed"], " z ", ["total"], " pull requestów"]
+      }
+    ]
+  ],
   "57ea90f3b2eb4784": [
     [
       "closed",
@@ -22647,7 +22635,6 @@
       }
     ]
   ],
-  "05c953d942199bee": "Aktualizacja gotowa do pobrania",
   "bf9b64067962d8fa": "Co się zmieniło",
   "bfb881c6040ecffa": [
     "Zmiany w ",
@@ -23410,6 +23397,7 @@
   "e9fa2a9e07bc739a": "Otwórz na osobnej stronie",
   "8d190462c2dd9550": "Zamknij panel",
   "c39d3d15fe08b066": "To uruchomienie już go nie listuje.",
+  "cfb5a6c51e948b3f": "Ten link nie wskazuje, z którego uruchomienia to pochodzi.",
   "115c69de3202f664": "Otwórz",
   "a7cada74ffde72c4": [
     [
@@ -23590,6 +23578,8 @@
       "v": "v"
     }
   ],
+  "3d9761e81798fcd8": "Wznów",
+  "2b33bc0dc42e40c0": "Drag to reorder",
   "8cebd63fc4c967d5": "Uruchamia się ponownie tylko nieudany krok; to, co zostało zakończone przed nim, jest zachowywane.",
   "bc1e0a2a0f1e9552": "Potrzebuje Ciebie",
   "5ff658b6115e1070": [
@@ -23867,5 +23857,38 @@
   "8a7fde7c3ead39fc": "Przewodnik przeglądu gotowy",
   "6d7f7e9d1c304fbf": "Przewodnik przeglądu nie powiódł się",
   "3c0251c48f1b09b1": "Otwórz przewodnik",
-  "f105ebba00bd4f07": "Nie udało się rozpocząć przewodnika przeglądu"
+  "f105ebba00bd4f07": "Nie udało się rozpocząć przewodnika przeglądu",
+  "4cf9f622f256004d": "Brak folderu roboczego",
+  "fcd156036dc2d6e9": "Nie udało się zmienić obszaru roboczego.",
+  "a4c53bf5d0a7ed47": "Zaktualizowano folder projektu",
+  "89b07083f1587c13": "Zaktualizowano obszar roboczy wątku",
+  "e7bd97e7e42f893c": "Wybierz folder roboczy",
+  "39db243430e8a76e": "Użyj folderu",
+  "58dcadb35e8e5fce": "Wybierz folder na komputerze, na którym działa wątek.",
+  "37217296b2d03faf": "Przenieś do projektu…",
+  "16a8dea865f34121": "Projekt docelowy",
+  "0ee67c40e79362f8": "Brak folderu roboczego",
+  "32cfc1bf9dd250a7": "Zmień folder projektu",
+  "23e7449cfd05fb45": "Wybierz folder",
+  "9f7c800f44d9f94c": "Kontynuuj bez projektu",
+  "8c9cb890056dbc1b": "Przenieś wątek do projektu",
+  "2df76011417604dd": "Ten wątek będzie kontynuowany w pustym folderze. Historia rozmowy zostanie tutaj.",
+  "9ed416604a3e6a5f": "Historia rozmowy zostanie w wątku. Pliki pozostaną w bieżącym folderze.",
+  "6837963e9a802a65": "Bieżący folder",
+  "cf13d3cec58613fb": "Brak projektu",
+  "dbdefddd97dbdbac": "Przenieś wątek",
+  "1d45e88138b4a837": "Aktualizacja gotowa do pobrania",
+  "f44a122983fb1952": "Aktualizacja gotowa do instalacji",
+  "c8bac68c57d8335f": [
+    "Serwery do",
+    " ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    }
+  ]
 }

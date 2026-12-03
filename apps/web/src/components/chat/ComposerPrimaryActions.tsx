@@ -44,6 +44,8 @@ interface ComposerPrimaryActionsProps {
   canOperateThread: boolean;
   pendingAction: PendingActionState | null;
   isRunning: boolean;
+  /** Nothing runs but messages wait in the queue, so a send joins its tail. */
+  sendJoinsQueue?: boolean;
   canInterrupt: boolean;
   runId?: string | null;
   followUpBehavior?: "queue" | "steer";
@@ -237,6 +239,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   canOperateThread,
   pendingAction,
   isRunning,
+  sendJoinsQueue = false,
   canInterrupt,
   runId = null,
   followUpBehavior = "steer",
@@ -271,14 +274,15 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
   const shortcutModifiers = useShortcutModifierState();
   const isQueuing =
     !isEditingQueuedMessage &&
-    resolveComposerDispatchMode({
-      running: isRunning,
-      activeTurnDefault: followUpBehavior,
-      canSteer,
-      alternateModifier: isMacPlatform(navigator.platform)
-        ? shortcutModifiers.metaKey
-        : shortcutModifiers.ctrlKey,
-    }) === "queue";
+    (sendJoinsQueue ||
+      resolveComposerDispatchMode({
+        running: isRunning,
+        activeTurnDefault: followUpBehavior,
+        canSteer,
+        alternateModifier: isMacPlatform(navigator.platform)
+          ? shortcutModifiers.metaKey
+          : shortcutModifiers.ctrlKey,
+      }) === "queue");
   const alternateAction = alternateComposerDispatchAction(followUpBehavior);
   const isSendDisabled = !canOperateThread || sendDisabledReason !== null;
   const stageBackdropVariant = useSidebarStageBackdropVariant(environmentIdentificationMode);
@@ -471,7 +475,7 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
         <PlayIcon className="size-4 fill-current" aria-hidden="true" />
       ) : isEditingQueuedMessage ? (
         <ListPlusIcon className="size-4" aria-hidden="true" />
-      ) : isRunning && isQueuing ? (
+      ) : (isRunning || sendJoinsQueue) && isQueuing ? (
         <ListPlusIcon className="size-4" aria-hidden="true" />
       ) : isRunning ? (
         <CornerUpRightIcon className="size-4" aria-hidden="true" />

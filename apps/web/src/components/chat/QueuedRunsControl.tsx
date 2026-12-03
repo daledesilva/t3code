@@ -85,6 +85,7 @@ import { useEnvironment } from "../../state/environments";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { isImageAttachment, type ChatImageAttachment, type ChatMessage } from "../../types";
 import { cn } from "~/lib/utils";
+import { markdownProseDirection } from "~/textDirection";
 import { Button, InlineButton } from "../ui/button";
 import { toastManager } from "../ui/toast";
 import { m } from "../../i18n/messages";
@@ -178,11 +179,13 @@ export function QueuedRunsControl({
   );
   const queueListId = useId();
   const [busyRunId, setBusyRunId] = useState<RunId | null>(null);
+  const [isDraggingAny, setIsDraggingAny] = useState(false);
   const [optimisticQueue, setOptimisticQueue] = useState<{
-    readonly baseSignature: string;
+    readonly targetSignature: string;
     readonly orderedRunIds: ReadonlyArray<RunId>;
     readonly stopBeforeRunIds: ReadonlySet<RunId>;
   } | null>(null);
+  const dragMutationInFlightRef = useRef(false);
   const steerInFlightRef = useRef(false);
   // Run-only acknowledgements can resurrect pending rows after cancellation or startup.
   const acknowledgedMessageIds = new Set((projection?.messages ?? []).map((message) => message.id));
@@ -199,8 +202,12 @@ export function QueuedRunsControl({
         `${run.id}:${run.queueHoldReasons?.includes("stop_before") === true ? "1" : "0"}`,
     )
     .join("\0");
+  const serverRunIdSet = new Set(serverQueued.map(({ run }) => run.id));
   const activeOptimisticQueue =
-    optimisticQueue !== null && optimisticQueue.baseSignature === serverQueueSignature
+    optimisticQueue !== null &&
+    serverQueueSignature !== optimisticQueue.targetSignature &&
+    optimisticQueue.orderedRunIds.length === serverQueued.length &&
+    optimisticQueue.orderedRunIds.every((id) => serverRunIdSet.has(id))
       ? optimisticQueue
       : null;
   const queued = (() => {
@@ -360,6 +367,7 @@ export function QueuedRunsControl({
   if (items.length === 0) return null;
 
   const remove = async (runId: RunId) => {
+    setOptimisticQueue(null);
     setBusyRunId(runId);
     await cancel({
       environmentId: props.environmentId,
@@ -369,6 +377,7 @@ export function QueuedRunsControl({
   };
 
   const mergeQueuedMessages = async (targetRunId: RunId, sourceRunId: RunId) => {
+    setOptimisticQueue(null);
     setBusyRunId(targetRunId);
     await merge({
       environmentId: props.environmentId,
@@ -378,6 +387,7 @@ export function QueuedRunsControl({
   };
 
   const setStopBeforeQueuedRun = async (queuedRunId: RunId, held: boolean) => {
+    setOptimisticQueue(null);
     setBusyRunId(queuedRunId);
     const result = await hold({
       environmentId: props.environmentId,
@@ -406,7 +416,14 @@ export function QueuedRunsControl({
   const sortableIds = queueEntries.map((entry) => entry.id);
 
   const handleDragEnd = (event: DragEndEvent) => {
-    if (event.over === null || event.active.id === event.over.id || busyRunId !== null) return;
+    if (
+      event.over === null ||
+      event.active.id === event.over.id ||
+      busyRunId !== null ||
+      dragMutationInFlightRef.current
+    ) {
+      return;
+    }
     const plan = planQueueDragEnd({
       entries: queueEntries,
       activeId: String(event.active.id),
@@ -414,17 +431,19 @@ export function QueuedRunsControl({
     });
     if (plan === null) return;
 
+    const stopBeforeRunIds = new Set(plan.stopBeforeRunIds);
+    const targetSignature = plan.orderedRunIds
+      .map((runId) => `${runId}:${stopBeforeRunIds.has(runId) ? "1" : "0"}`)
+      .join("\0");
     const optimisticNext = {
-      baseSignature: serverQueueSignature,
+      targetSignature,
       orderedRunIds: plan.orderedRunIds,
-      stopBeforeRunIds: new Set(plan.stopBeforeRunIds),
+      stopBeforeRunIds,
     };
     setOptimisticQueue(optimisticNext);
 
+    dragMutationInFlightRef.current = true;
     void (async () => {
-      const targetBusyId =
-        plan.reorderRun?.runId ?? plan.stopChanges[0]?.runId ?? plan.orderedRunIds[0] ?? null;
-      if (targetBusyId !== null) setBusyRunId(targetBusyId);
       let failed = false;
       if (plan.reorderRun !== null) {
         const result = await reorder({
@@ -458,7 +477,7 @@ export function QueuedRunsControl({
           }
         }
       }
-      setBusyRunId((current) => (current === targetBusyId ? null : current));
+      dragMutationInFlightRef.current = false;
       if (failed) {
         setOptimisticQueue((current) => (current === optimisticNext ? null : current));
       }
@@ -491,7 +510,12 @@ export function QueuedRunsControl({
         sensors={sensors}
         collisionDetection={closestCenter}
         modifiers={[restrictToVerticalAxis]}
-        onDragEnd={handleDragEnd}
+        onDragStart={() => setIsDraggingAny(true)}
+        onDragEnd={(event) => {
+          setIsDraggingAny(false);
+          handleDragEnd(event);
+        }}
+        onDragCancel={() => setIsDraggingAny(false)}
       >
         <SortableContext items={sortableIds} strategy={verticalListSortingStrategy}>
           <ol className="flex flex-col items-end gap-0.5" id={queueListId}>
@@ -504,6 +528,7 @@ export function QueuedRunsControl({
                     stoppedAtDivider={entry.stoppedAtDivider}
                     canReorder={canReorder && !entry.stoppedAtDivider}
                     disabled={busyRunId !== null}
+                    isDragActive={isDraggingAny}
                     canResume={props.canResume}
                     isResuming={props.isResuming}
                     onResume={props.onResume}
@@ -644,12 +669,7 @@ export function QueuedRunsControl({
                   </Button>
                 </SharedTooltipTrigger>
               ) : null;
-              const previousItem = items[position - 1];
-              const canStopHere =
-                previousItem !== undefined &&
-                previousItem.runId !== null &&
-                item.runId !== null &&
-                !item.stopsBefore;
+              const canStopHere = item.runId !== null && !item.stopsBefore;
               const stopHereControl = canStopHere ? (
                 <SharedTooltipTrigger
                   render={<span className="flex shrink-0" />}
@@ -683,6 +703,7 @@ export function QueuedRunsControl({
                   isEditing={isEditing}
                   canReorder={canReorder}
                   disabled={item.runId === null || busyRunId !== null || isEditing}
+                  isDragActive={isDraggingAny}
                   reserveStopHereRow={canReorder}
                   stopHereControl={isEditing ? null : stopHereControl}
                 >
@@ -792,6 +813,7 @@ function SortableQueueStopDivider(props: {
   readonly stoppedAtDivider: boolean;
   readonly canReorder: boolean;
   readonly disabled: boolean;
+  readonly isDragActive: boolean;
   readonly canResume?: boolean | undefined;
   readonly isResuming?: boolean | undefined;
   readonly onResume?: (() => void) | undefined;
@@ -842,53 +864,56 @@ function SortableQueueStopDivider(props: {
       ref={setNodeRef}
       style={{
         transform: CSS.Translate.toString(transform),
-        transition: isDragging ? undefined : transition,
+        transition: isDragging || !props.isDragActive ? undefined : transition,
       }}
       data-slot="queue-stop-divider"
       className={cn(
-        "relative w-full pb-2.5",
+        "group/stop-divider relative w-full pb-2.5",
         !sortableDisabled && "touch-none cursor-grab active:cursor-grabbing",
         isDragging && "z-10 opacity-90",
       )}
       {...(sortableDisabled ? {} : listeners)}
     >
-      <TimelineSystemDivider
-        label={gt`Stops here`}
-        icon={CircleStopIcon}
-        iconClassName="text-destructive"
-        detail={
-          <InlineButton
-            tone="muted"
-            disabled={props.disabled}
-            onPointerDown={(event) => event.stopPropagation()}
-            onClick={props.onCancel}
-          >
-            <T>Cancel</T>
-          </InlineButton>
-        }
-      />
-      {!sortableDisabled ? (
-        <div className="absolute start-full top-1/2 ms-1.5 -translate-y-1/2 pb-2.5">
-          <SharedTooltipTrigger
-            render={<span className="flex size-6 cursor-grab active:cursor-grabbing" />}
-            label={
-              <>
-                <T>Drag to reorder</T>
-              </>
-            }
-          >
-            <button
-              type="button"
-              aria-label={gt`Reorder queue stop`}
-              className="flex size-6 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground active:cursor-grabbing"
-              {...attributes}
-              {...listeners}
+      {/* Shift visually up by 8px without changing li box height or margin, so the line sits midway between bubbles and dnd-kit drop geometry stays exact. */}
+      <div className="relative group-not-first/stop-divider:-translate-y-2">
+        <TimelineSystemDivider
+          label={gt`Stops here`}
+          icon={CircleStopIcon}
+          iconClassName="text-destructive"
+          detail={
+            <InlineButton
+              tone="muted"
+              disabled={props.disabled}
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={props.onCancel}
             >
-              <QueueDragGrip />
-            </button>
-          </SharedTooltipTrigger>
-        </div>
-      ) : null}
+              <T>Cancel</T>
+            </InlineButton>
+          }
+        />
+        {!sortableDisabled ? (
+          <div className="absolute start-full top-1/2 ms-1.5 -translate-y-1/2">
+            <SharedTooltipTrigger
+              render={<span className="flex size-6 cursor-grab active:cursor-grabbing" />}
+              label={
+                <>
+                  <T>Drag to reorder</T>
+                </>
+              }
+            >
+              <button
+                type="button"
+                aria-label={gt`Reorder queue stop`}
+                className="flex size-6 cursor-grab touch-none items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground active:cursor-grabbing"
+                {...attributes}
+                {...listeners}
+              >
+                <QueueDragGrip />
+              </button>
+            </SharedTooltipTrigger>
+          </div>
+        ) : null}
+      </div>
     </li>
   );
 }
@@ -900,6 +925,7 @@ function SortableQueuedMessageItem(props: {
   readonly isEditing: boolean;
   readonly canReorder: boolean;
   readonly disabled: boolean;
+  readonly isDragActive: boolean;
   /** Sits above the message; stopping here puts the queue divider before it. */
   readonly stopHereControl: ReactNode;
   /** Every item keeps the row's height, so a drag release never swaps item heights between slots. */
@@ -924,25 +950,32 @@ function SortableQueuedMessageItem(props: {
       ref={setNodeRef}
       style={{
         transform: CSS.Translate.toString(transform),
-        transition: isDragging ? undefined : transition,
+        transition: isDragging || !props.isDragActive ? undefined : transition,
       }}
       aria-label={gt`Queued message ${{ position: props.position + 1 }} of ${{ total: props.total }}, not sent`}
       aria-posinset={props.position + 1}
       aria-setsize={props.total}
       aria-current={props.isEditing ? "true" : undefined}
       className={cn(
-        "group/queued flex w-full flex-col items-end",
-        isDragging && "relative z-10 opacity-90",
+        "relative flex w-full flex-col items-end",
+        !props.isDragActive && "group/queued hover:z-10 focus-within:z-10",
+        isDragging && "z-20 opacity-90",
       )}
     >
-      {props.reserveStopHereRow ? (
-        // Reserved height keeps hovering from shifting neighbours, as the message footer does.
+      {props.stopHereControl ? (
+        // Overlays the previous item's footer on pointer-fine hover; coarse pointers keep it in flow since both rows stay visible.
         <div
           data-slot="queued-message-stop-here"
-          className="pointer-events-none mb-0.5 flex h-6 w-full items-center justify-end opacity-0 transition-opacity duration-150 focus-within:pointer-events-auto focus-within:opacity-100 group-hover/queued:pointer-events-auto group-hover/queued:opacity-100 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100 motion-reduce:transition-none"
+          className="pointer-events-none absolute inset-x-0 bottom-full flex h-6.5 items-center justify-end pb-0.5 opacity-0 transition-opacity duration-150 focus-within:pointer-events-auto focus-within:opacity-100 group-hover/queued:pointer-events-auto group-hover/queued:opacity-100 pointer-coarse:static pointer-coarse:mb-0.5 pointer-coarse:h-6 pointer-coarse:w-full pointer-coarse:pb-0 pointer-coarse:pointer-events-auto pointer-coarse:opacity-100 motion-reduce:transition-none"
         >
           {props.stopHereControl}
         </div>
+      ) : props.reserveStopHereRow ? (
+        <div
+          aria-hidden
+          data-slot="queued-message-stop-here"
+          className="mb-0.5 hidden h-6 w-full pointer-coarse:block"
+        />
       ) : null}
       {props.children({
         reorder: sortableDisabled ? null : { attributes, listeners },
@@ -970,8 +1003,9 @@ function QueuedMessageText({
     cursor = end;
   }
   parts.push(text.slice(cursor));
+  const prose = parts.filter((part) => typeof part === "string").join(" ");
   return (
-    <p className="whitespace-pre-wrap wrap-anywhere">
+    <p className="whitespace-pre-wrap wrap-anywhere" dir={markdownProseDirection(prose)}>
       {parts}
       {children}
     </p>

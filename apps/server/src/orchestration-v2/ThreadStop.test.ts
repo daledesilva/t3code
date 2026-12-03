@@ -829,7 +829,7 @@ it.effect.each(["thread.stop", "run.interrupt"] as const)(
     }).pipe(Effect.provide(layerTest)),
 );
 
-it.effect("a message the user sends after Stop releases the held queue; an agent's does not", () =>
+it.effect("a message the user sends after Stop joins the held queue; an agent's starts", () =>
   Effect.gen(function* () {
     const orchestrator = yield* Orchestrator.OrchestratorV2;
     const projections = yield* ProjectionStore.ProjectionStoreV2;
@@ -903,18 +903,34 @@ it.effect("a message the user sends after Stop releases the held queue; an agent
       payload: { ...scheduled, status: "completed", completedAt: now },
     });
 
-    // The user is back: the held message follows their run, and a wake that
-    // queues behind it is not held by the old Stop.
+    // The user's message waits at the tail of their stopped queue instead of overtaking it.
     yield* send(threadId, "back", "start_immediately");
-    yield* agentSend("task finished");
+    const afterBack = yield* orchestrator.getThreadProjection(threadId);
     assert.deepEqual((yield* threadState(threadId)).runs, [
       "interrupted",
-      "queued",
+      "queued:held",
       "completed",
       "completed",
-      "starting",
-      "queued",
+      "queued:held",
     ]);
+    assert.isAbove(afterBack.runs[4]!.queuePosition!, afterBack.runs[1]!.queuePosition!);
+
+    // Resume runs the queue in order.
+    yield* orchestrator.dispatch({
+      type: "queue.resume",
+      commandId: CommandId.make("stop-release:resume"),
+      threadId,
+    });
+    const resumed = (yield* orchestrator.getThreadProjection(threadId)).runs;
+    assert.deepEqual(
+      resumed
+        .filter((run) => run.status === "starting" || run.status === "queued")
+        .map((run) => [run.status, run.userMessageId]),
+      [
+        ["queued", afterBack.runs[4]!.userMessageId],
+        ["starting", afterBack.runs[1]!.userMessageId],
+      ],
+    );
   }).pipe(Effect.provide(layerTest)),
 );
 
@@ -1251,7 +1267,18 @@ it.effect.each(["thread.stop", "run.interrupt"] as const)(
               : { ...run, queueHeld: true },
         });
       }
-      yield* send(threadId, "restart source", "start_immediately");
+      // An agent's send starts past the held queue, where a user's would join it.
+      yield* orchestrator.dispatch({
+        type: "message.dispatch",
+        commandId: CommandId.make("send:stop-resumed-queue:restart-source"),
+        threadId,
+        messageId: MessageId.make("message:stop-resumed-queue:restart-source"),
+        text: "restart source",
+        attachments: [],
+        dispatchMode: { type: "start_immediately" },
+        createdBy: "agent",
+        creationSource: "mcp",
+      });
       const source = (yield* orchestrator.getThreadProjection(threadId)).runs.at(-1)!;
       yield* projections.apply({
         id: EventId.make("event:stop-resumed-queue:restart-cancelled"),

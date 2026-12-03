@@ -145,6 +145,29 @@ async function renderQueue(props: Partial<ComponentProps<typeof QueuedRunsContro
   return renderUi(<QueuedRunsControl {...baseProps} {...props} />);
 }
 
+it("lays out mixed Hebrew and English queued text from right to left", async () => {
+  setup();
+  const text = "PR נפתח עם תיקון חשוב.";
+  state.workflow = {
+    activeRun: null,
+    queuedRuns: [
+      { run: { id: "run:queued", userMessageId: "message:queued" }, text, attachments: [] },
+    ],
+  };
+
+  await using _screen = await renderQueue();
+
+  const preview = page.getByText(text, { exact: true }).element();
+  const textNode = preview.firstChild!;
+  const range = document.createRange();
+  range.setStart(textNode, 0);
+  range.setEnd(textNode, 2);
+  const openingWord = range.getBoundingClientRect();
+  range.setStart(textNode, text.length - 1);
+  range.setEnd(textNode, text.length);
+  expect(range.getBoundingClientRect().right).toBeLessThan(openingWord.left);
+});
+
 it.each([false, true])(
   "opens queued images in the existing gallery, pending=%s",
   async (pending) => {
@@ -827,14 +850,27 @@ it("adds and cancels a Stops here divider between queued items", async () => {
   );
   stack.use(screen);
 
-  // Stop here sits above every item but the first, which has nothing before it to stop after.
+  // Stop here sits above every queued item, including the first.
   const stopAfterButtons = screen.container.querySelectorAll("button");
   const stopAfter = Array.from(stopAfterButtons).filter(
     (button) => button.textContent?.trim() === "Stop here",
   );
-  expect(stopAfter).toHaveLength(1);
+  expect(stopAfter).toHaveLength(2);
+  await page.getByText("First queued prompt", { exact: true }).hover();
+  await page.getByRole("button", { name: "Stop here", exact: true }).first().click();
+  expect(state.commands).toHaveBeenCalledWith({
+    environmentId: baseProps.environmentId,
+    input: {
+      threadId: baseProps.threadId,
+      runId: "run:first",
+      reason: "stop_before",
+      held: true,
+    },
+  });
+
+  state.commands.mockClear();
   await page.getByText("Second queued prompt", { exact: true }).hover();
-  await page.getByRole("button", { name: "Stop here", exact: true }).click();
+  await page.getByRole("button", { name: "Stop here", exact: true }).nth(1).click();
   expect(state.commands).toHaveBeenCalledWith({
     environmentId: baseProps.environmentId,
     input: {
@@ -879,7 +915,7 @@ it("adds and cancels a Stops here divider between queued items", async () => {
     Array.from(screen.container.querySelectorAll("button")).filter(
       (button) => button.textContent?.trim() === "Stop here",
     ),
-  ).toHaveLength(0);
+  ).toHaveLength(1);
 
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
   expect(state.commands).toHaveBeenCalledWith({
@@ -1116,7 +1152,7 @@ it("turns a clicked queued item into a full-width inline composer with save, can
               latestRun: null,
             } as never,
             activeThreadRuns: base.runs,
-            promptHistoryEntries: [],
+            readPromptHistory: () => ({ entries: [], earlier: null }),
             activeRuntime: null,
             activeProjectId: base.thread.projectId,
             activeProjectName: "Test project",
@@ -1326,12 +1362,15 @@ it("keeps every queue item where it was shown when a drag is released", async ()
       ]),
     );
   const slotTopsByOrder = tops();
-  const handle = queue.querySelector<HTMLElement>('button[aria-label="Reorder queued message"]')!;
-  const last = queue.querySelectorAll("li")[3]!.getBoundingClientRect();
+  const handles = queue.querySelectorAll<HTMLElement>(
+    'button[aria-label="Reorder queued message"]',
+  );
+  const handle = handles[0]!;
+  const lastHandle = handles[3]!.getBoundingClientRect();
   const from = handle.getBoundingClientRect();
   const x = from.left + from.width / 2;
   const startY = from.top + from.height / 2;
-  const endY = last.top + last.height / 2;
+  const endY = lastHandle.top + lastHandle.height / 2;
   const pointer = (target: EventTarget, type: string, y: number) =>
     target.dispatchEvent(
       new PointerEvent(type, {
@@ -1374,4 +1413,216 @@ it("keeps every queue item where it was shown when a drag is released", async ()
   state.workflow = buildWorkflow();
   await screen.rerender(ui());
   expect(tops()).toEqual(beforeRelease);
+});
+
+it("overlaps the Stop here row with the previous item's footer without doubling item spacing", async () => {
+  setup();
+  state.workflow = {
+    activeRun: { id: "run:active" },
+    canPromoteToSteer: true,
+    queuedRuns: [
+      {
+        run: { id: "run:first", userMessageId: "message:first" },
+        text: "First queued prompt",
+        attachments: [],
+      },
+      {
+        run: { id: "run:second", userMessageId: "message:second" },
+        text: "Second queued prompt",
+        attachments: [],
+      },
+    ],
+  };
+  await using screen = await renderUi(<QueuedRunsControl {...baseProps} />);
+
+  const listItems = Array.from(screen.container.querySelectorAll("li"));
+  expect(listItems).toHaveLength(2);
+  const firstFooter = listItems[0]!.querySelector('[data-slot="queued-message-footer"]')!;
+  const stopHereRow = listItems[1]!.querySelector('[data-slot="queued-message-stop-here"]')!;
+
+  const firstItemRect = listItems[0]!.getBoundingClientRect();
+  const secondItemRect = listItems[1]!.getBoundingClientRect();
+  const firstFooterRect = firstFooter.getBoundingClientRect();
+  const stopHereRowRect = stopHereRow.getBoundingClientRect();
+
+  // Only the small list gap separates consecutive items; Stop here takes no extra flow height.
+  expect(secondItemRect.top - firstItemRect.bottom).toBeLessThanOrEqual(4);
+  expect(Math.abs(stopHereRowRect.top - firstFooterRect.top)).toBeLessThanOrEqual(1);
+  // Extends down to the second item's top edge so moving the pointer up to Stop here keeps hover active.
+  expect(Math.abs(stopHereRowRect.bottom - secondItemRect.top)).toBeLessThanOrEqual(1);
+
+  // Hovering the first item keeps its footer actions clickable despite the overlapping Stop here row.
+  await page.getByText("First queued prompt", { exact: true }).hover();
+  await page.getByRole("button", { name: "Merge", exact: true }).click();
+  expect(state.commands).toHaveBeenCalledTimes(1);
+
+  // Hovering the second item reveals and allows clicking Stop here in that same vertical band.
+  state.commands.mockClear();
+  await page.getByText("Second queued prompt", { exact: true }).hover();
+  await page.getByRole("button", { name: "Stop here", exact: true }).nth(1).click();
+  expect(state.commands).toHaveBeenCalledWith({
+    environmentId: baseProps.environmentId,
+    input: {
+      threadId: baseProps.threadId,
+      runId: "run:second",
+      reason: "stop_before",
+      held: true,
+    },
+  });
+});
+
+it("offers Stop here above a single queued item", async () => {
+  setup();
+  state.workflow = {
+    activeRun: { id: "run:active" },
+    canPromoteToSteer: true,
+    queuedRuns: [
+      {
+        run: { id: "run:only", userMessageId: "message:only" },
+        text: "Only queued prompt",
+        attachments: [],
+      },
+    ],
+  };
+  await using _screen = await renderUi(<QueuedRunsControl {...baseProps} />);
+
+  await page.getByText("Only queued prompt", { exact: true }).hover();
+  await page.getByRole("button", { name: "Stop here", exact: true }).click();
+  expect(state.commands).toHaveBeenCalledWith({
+    environmentId: baseProps.environmentId,
+    input: {
+      threadId: baseProps.threadId,
+      runId: "run:only",
+      reason: "stop_before",
+      held: true,
+    },
+  });
+});
+
+it("centers the Stops here divider evenly between adjacent queued bubbles", async () => {
+  setup();
+  state.workflow = {
+    activeRun: { id: "run:active" },
+    canPromoteToSteer: true,
+    queuedRuns: [
+      {
+        run: { id: "run:first", userMessageId: "message:first" },
+        text: "First queued prompt",
+        attachments: [],
+      },
+      {
+        run: {
+          id: "run:second",
+          userMessageId: "message:second",
+          queueHeld: true,
+          queueHoldReasons: ["stop_before"],
+        },
+        text: "Second queued prompt",
+        attachments: [],
+      },
+    ],
+  };
+  await using screen = await renderUi(<QueuedRunsControl {...baseProps} />);
+
+  const listItems = Array.from(
+    screen.container.querySelectorAll(":scope [data-thread-queue] > ol > li"),
+  );
+  expect(listItems).toHaveLength(3);
+  const firstBubble = listItems[0]!.querySelector('[role="button"]')!;
+  const dividerLine = listItems[1]!.querySelector("span.h-px")!;
+  const secondBubble = listItems[2]!.querySelector('[role="button"]')!;
+
+  const spaceAbove =
+    dividerLine.getBoundingClientRect().top - firstBubble.getBoundingClientRect().bottom;
+  const spaceBelow =
+    secondBubble.getBoundingClientRect().top - dividerLine.getBoundingClientRect().bottom;
+  expect(Math.abs(spaceAbove - spaceBelow)).toBeLessThanOrEqual(1);
+});
+
+it("keeps queue chrome and the Stops here divider stable across drag release and multi-step hold updates", async () => {
+  setup();
+  let holdResolvers: Array<() => void> = [];
+  state.commands.mockImplementation(
+    () =>
+      new Promise<void>((resolve) => {
+        holdResolvers.push(resolve);
+      }),
+  );
+  const buildWorkflow = (stopRunId: string | null) => ({
+    activeRun: { id: "run:active" },
+    canPromoteToSteer: true,
+    queuedRuns: ["first", "second", "third"].map((id) => ({
+      run: {
+        id: `run:${id}`,
+        userMessageId: `message:${id}`,
+        ...(stopRunId === `run:${id}`
+          ? { queueHeld: true, queueHoldReasons: ["stop_before"] as const }
+          : {}),
+      },
+      text: `${id} queued prompt`,
+      attachments: [],
+    })),
+  });
+  state.workflow = buildWorkflow("run:second");
+  const ui = () => <QueuedRunsControl {...baseProps} />;
+  await using screen = await renderUi(ui());
+
+  const queue = screen.container.querySelector('[data-thread-queue="true"]')!;
+  const stopHandle = queue.querySelector<HTMLElement>('button[aria-label="Reorder queue stop"]')!;
+  const thirdHandle = queue.querySelectorAll<HTMLElement>(
+    'button[aria-label="Reorder queued message"]',
+  )[2]!;
+  const from = stopHandle.getBoundingClientRect();
+  const to = thirdHandle.getBoundingClientRect();
+  const x = from.left + from.width / 2;
+  const startY = from.top + from.height / 2;
+  const endY = to.top + to.height / 2;
+  const pointer = (target: EventTarget, type: string, y: number) =>
+    target.dispatchEvent(
+      new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        pointerId: 1,
+        pointerType: "mouse",
+        isPrimary: true,
+        button: 0,
+        buttons: type === "pointerup" ? 0 : 1,
+        clientX: x,
+        clientY: y,
+      }),
+    );
+
+  await act(async () => {
+    pointer(stopHandle, "pointerdown", startY);
+  });
+  for (let step = 1; step <= 10; step += 1) {
+    await act(async () => {
+      pointer(document, "pointermove", startY + ((endY - startY) * step) / 10);
+    });
+  }
+  await act(async () => {
+    pointer(document, "pointerup", endY);
+  });
+
+  // Dropping must not unmount drag grips or disable message buttons while the hold RPCs run.
+  expect(queue.querySelectorAll('button[aria-label="Reorder queued message"]')).toHaveLength(3);
+  expect(queue.querySelectorAll('button[aria-label="Reorder queue stop"]')).toHaveLength(1);
+  expect(
+    queue.querySelectorAll('div[role="button"][aria-label="Edit queued message"]'),
+  ).toHaveLength(3);
+
+  // Intermediate server projection after the first hold(false) clears must not drop the optimistic divider.
+  state.workflow = buildWorkflow(null);
+  await screen.rerender(ui());
+  expect(queue.querySelectorAll('[data-slot="queue-stop-divider"]')).toHaveLength(1);
+
+  holdResolvers.shift()?.();
+  await vi.waitFor(() => {
+    expect(holdResolvers).toHaveLength(1);
+  });
+  state.workflow = buildWorkflow("run:third");
+  await screen.rerender(ui());
+  holdResolvers.shift()?.();
+  expect(queue.querySelectorAll('[data-slot="queue-stop-divider"]')).toHaveLength(1);
 });

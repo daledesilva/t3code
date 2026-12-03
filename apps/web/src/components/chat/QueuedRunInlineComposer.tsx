@@ -45,10 +45,11 @@ import {
 } from "../../lib/composerContextReferences";
 import type { TerminalContextDraft } from "../../lib/terminalContext";
 import { providerInstanceEntriesFor } from "../../providerInstances";
-import type { PendingApproval, PendingUserInput, TimelineEntry } from "../../session-logic";
+import type { PendingApproval, PendingUserInput } from "../../session-logic";
 import type { SessionPhase } from "../../types";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { ChatComposer, type ChatComposerHandle } from "./ChatComposer";
+import type { ComposerPromptHistory } from "./composerPromptHistory";
 import type { ComposerBannerStackItem } from "./ComposerBannerStack";
 import type { QueuedAttachmentContextBinding } from "./composerContextUndo";
 import { ComposerSurface } from "./ComposerSurface";
@@ -110,7 +111,7 @@ export interface QueuedRunInlineEditorContext {
   readonly routeThreadRef: ScopedThreadRef;
   readonly activeThread: EnvironmentThreadShell | undefined;
   readonly activeThreadRuns: ReadonlyArray<OrchestrationV2Run>;
-  readonly promptHistoryEntries: ReadonlyArray<TimelineEntry>;
+  readonly readPromptHistory: () => ComposerPromptHistory;
   readonly activeRuntime: ReturnType<typeof deriveThreadStructureRuntime>;
   readonly activeProjectId: ProjectId | null;
   readonly activeProjectName: string | undefined;
@@ -167,7 +168,7 @@ export function QueuedRunInlineComposer(props: {
     routeThreadRef,
     activeThread,
     activeThreadRuns,
-    promptHistoryEntries,
+    readPromptHistory,
     activeRuntime,
     activeProjectId,
     activeProjectName,
@@ -379,7 +380,7 @@ export function QueuedRunInlineComposer(props: {
               activeThread={activeThread}
               activeThreadRuns={activeThreadRuns}
               onSteerNextQueuedMessage={onSteerNextQueuedMessage ?? (() => false)}
-              promptHistoryEntries={promptHistoryEntries}
+              readPromptHistory={readPromptHistory}
               forceExpandedOnMobile
               projectSelectionRequired={false}
               phase={phase}

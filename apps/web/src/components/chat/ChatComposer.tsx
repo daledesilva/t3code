@@ -135,7 +135,7 @@ import {
   useRetainedContextPayloads,
 } from "./composerContextUndo";
 import { ComposerBanner } from "./ComposerBanner";
-import { ComposerSurface } from "./ComposerSurface";
+import { composerMainSurfaceClassName } from "./ComposerSurface";
 import { CollapsedComposerPromptPreview } from "./CollapsedComposerPromptPreview";
 import { ComposerBannerStack, type ComposerBannerStackItem } from "./ComposerBannerStack";
 import {
@@ -257,6 +257,13 @@ import {
 } from "./composerSubmission";
 import { ComposerPromptLengthValidation } from "./ComposerPromptLengthValidation";
 import { pendingDraftWork } from "./pendingDraftWork";
+import { resolveExhaustedModelUsageLimit } from "@t3tools/client-runtime/state/thread-execution";
+import {
+  exhaustedModelUsageLimitBannerItem,
+  isUsageLimitRecoveryBannerItem,
+} from "./UsageLimitRecoveryBanner";
+import { formatModelSelectionTriggerLabel } from "./TimelineRunModelChip";
+import { useNowMinute } from "../../hooks/useNowMinute";
 import { importComposerThreadAttachment } from "./composerThreadImport";
 import { observeResize } from "~/lib/observeResize";
 
@@ -2958,14 +2965,44 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 }),
           },
         ];
+  const nowMinute = useNowMinute();
+  // Each composer warns about its own selected model, including one editing a queued message.
+  const exhaustedModelLimit = bannerItems.some(isUsageLimitRecoveryBannerItem)
+    ? null
+    : resolveExhaustedModelUsageLimit({
+        selectedModelSelections:
+          multipleModelSelections && multipleModelSelections.length > 0
+            ? multipleModelSelections
+            : [selectedModelSelection],
+        providers: providerStatuses,
+        now: Date.parse(`${nowMinute}:00Z`),
+      });
+  const modelLimitBannerItems: readonly ComposerBannerStackItem[] =
+    exhaustedModelLimit === null
+      ? bannerItems
+      : [
+          ...bannerItems,
+          exhaustedModelUsageLimitBannerItem({
+            instanceId: exhaustedModelLimit.modelSelection.instanceId,
+            model: exhaustedModelLimit.modelSelection.model,
+            modelLabel: formatModelSelectionTriggerLabel(
+              exhaustedModelLimit.modelSelection,
+              providerStatuses,
+              m,
+            ),
+            resetAt: exhaustedModelLimit.resetsAt,
+            timestampFormat: settings.timestampFormat,
+            resolve: m,
+          }),
+        ];
   const shelfItems = hasBlockingComposerTopDrawer
-    ? bannerItems.filter(
+    ? modelLimitBannerItems.filter(
         (item) =>
           item.id === HELD_COMPOSER_SEND_BANNER_ID ||
           (item.group === "environment" &&
             (item.variant === "error" || item.variant === "warning")),
       )
-    : bannerItems;
+    : modelLimitBannerItems;
 
   const canInsertComposerText =
     !activePendingIsResponding &&
@@ -3886,6 +3923,19 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       onPickFolder={canPickLocalFolder ? pickComposerFolderStable : undefined}
     />
   ) : null;
+  // Resolved outside the footer's JSX: inline, the prompt becomes a dependency of the whole footer and every typed character rebuilds it.
+  const alternateSendShortcutLabel = shortcutLabelForCommand(
+    keybindings,
+    "composer.sendAlternate",
+    {
+      context: {
+        composerFocus: true,
+        draftThreadRoute: routeKind === "draft",
+        turnRunning: true,
+        composerRequiresModifier: composerRequiresModifier(settings.sendShortcut, prompt),
+      },
+    },
+  );
   return (
     <form
       ref={composerFormRef}
@@ -3993,10 +4043,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         />
       ) : null}
       <div className="relative">
-        <ComposerSurface.Main
+        <div
+          data-chat-composer-main-surface="true"
+          className={composerMainSurfaceClassName(composerProviderState.composerFrameClassName)}
           ref={composerMainSurfaceRef}
           data-inline-resting-controls="true"
-          className={composerProviderState.composerFrameClassName}
         >
           <div
             ref={composerSurfaceRef}
@@ -4348,21 +4399,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     runId={activeThread?.runtime?.activeRunId ?? null}
                     followUpBehavior={followUpBehavior}
                     canSteer={canSteer}
-                    alternateShortcutLabel={shortcutLabelForCommand(
-                      keybindings,
-                      "composer.sendAlternate",
-                      {
-                        context: {
-                          composerFocus: true,
-                          draftThreadRoute: routeKind === "draft",
-                          turnRunning: true,
-                          composerRequiresModifier: composerRequiresModifier(
-                            settings.sendShortcut,
-                            prompt,
-                          ),
-                        },
-                      },
-                    )}
+                    alternateShortcutLabel={alternateSendShortcutLabel}
                     voiceInputActive={voiceInputActive}
                     isSendBusy={isSendBusy}
                     isSendHeld={composerSendHeld}
@@ -4446,7 +4483,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               </div>
             ) : null}
           </div>
-        </ComposerSurface.Main>
+        </div>
       </div>
     </form>
   );

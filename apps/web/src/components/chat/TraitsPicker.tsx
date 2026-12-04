@@ -63,11 +63,31 @@ const SAVED_OPTION_LABELS: Readonly<Record<string, string | Msg>> = {
   variant: msg({ context: "model option name" })`Reasoning`,
 };
 
+const SAVED_OPTION_VALUE_LABELS: Readonly<Record<string, string | Msg>> = {
+  minimal: msg({ context: "reasoning level" })`Minimal`,
+  low: msg({ context: "reasoning level" })`Low`,
+  medium: msg({ context: "reasoning level" })`Medium`,
+  high: msg({ context: "reasoning level" })`High`,
+  xhigh: msg({ context: "reasoning level" })`Extra High`,
+  max: msg({ context: "reasoning level" })`Max`,
+  off: msg({ context: "reasoning level" })`Off`,
+  none: msg({ context: "reasoning level" })`None`,
+};
+
 function savedOptionLabel(id: string, resolve: MessageResolver): string {
   const saved = SAVED_OPTION_LABELS[id];
   return saved !== undefined
     ? resolve(saved)
     : id
+        .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+        .replace(/^./, (character) => character.toUpperCase());
+}
+
+function savedOptionValueLabel(value: string, resolve: MessageResolver): string {
+  const saved = SAVED_OPTION_VALUE_LABELS[value];
+  return saved !== undefined
+    ? resolve(saved)
+    : value
         .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
         .replace(/^./, (character) => character.toUpperCase());
 }
@@ -88,7 +108,9 @@ function buildUnavailableModelOptionDescriptors(
           id: selection.id,
           label: savedOptionLabel(selection.id, resolve),
           type: "select" as const,
-          options: [{ id: selection.value, label: selection.value }],
+          options: [
+            { id: selection.value, label: savedOptionValueLabel(selection.value, resolve) },
+          ],
           currentValue: selection.value,
         },
   );

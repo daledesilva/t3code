@@ -10773,7 +10773,7 @@
   "46119b67f9a0235a": ["Återupptas ", ["time"]],
   "d476966d0432c477": ["Återställdes ", ["time"]],
   "48ccf4190b671dc7": ["Återställs ", ["time"]],
-  "d4111b58decfa721": "Reset time unavailable",
+  "d4111b58decfa721": "Återställningstiden är inte tillgänglig",
   "80dfbd830cae1af9": "Återställningstiden är inte tillgänglig; försök igen manuellt",
   "79a3055f03746fc2": "Användningsgränsen för ChatGPT har nåtts",
   "17c5901350cb0438": "Du har nått arbetsytans gräns för att använda ditt ChatGPT-abonnemang i andra appar.",
@@ -15110,14 +15110,28 @@
     "+ resultat i ",
     ["files"],
     " ",
-    ["fileCount", "plural", { "one": "fil", "other": "filer" }]
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "fil",
+        "other": "filer"
+      }
+    ]
   ],
   "3a11ba8042e776cd": [
     ["results"],
     " resultat i ",
     ["files"],
     " ",
-    ["fileCount", "plural", { "one": "fil", "other": "filer" }]
+    [
+      "fileCount",
+      "plural",
+      {
+        "one": "fil",
+        "other": "filer"
+      }
+    ]
   ],
   "3f7cc599f76d9a2b": "Kontrollerar filåtkomst…",
   "1dba319be363366f": "Inga resultat hittades.",
@@ -20347,7 +20361,7 @@
   "21c4783f565470ea": "Snabbläge",
   "6c454ad3dfb0f8f3": "Tänkande",
   "3b240ec4e6df5717": "Av",
-  "1320172e4fca1d88": "None",
+  "1320172e4fca1d88": "Ingen",
   "a520461deea14bce": "Minimal",
   "9c53bd6985434b6b": "Build",
   "6ed51e90d2c55baf": "Plan",

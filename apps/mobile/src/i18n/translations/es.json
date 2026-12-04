@@ -11455,7 +11455,7 @@
   "d78f456d2f703d4b": ["Se reanuda ", ["date"], "."],
   "d9bd02973d2041d5": ["Se restableció ", ["date"], "."],
   "08dda9f2f412fd4b": ["Se restablece ", ["date"], "."],
-  "3d4dcb61f4ade3a5": ["Usage limit reached for ", ["model"], "."],
+  "3d4dcb61f4ade3a5": ["Se alcanzó el límite de uso para ", ["model"], "."],
   "c91d9833437dbf90": "La hora de restablecimiento ya pasó. Vuelve a intentar el hilo manualmente.",
   "830ed4961b01d18e": "No se pudo cambiar la recuperación tras el límite.",
   "50a3c440d5b8a97c": "Copiar solicitud para el administrador",

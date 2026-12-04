@@ -11501,7 +11501,7 @@
   "d78f456d2f703d4b": ["Reprise le ", ["date"], "."],
   "d9bd02973d2041d5": ["Réinitialisé le ", ["date"], "."],
   "08dda9f2f412fd4b": ["Réinitialisation le ", ["date"], "."],
-  "3d4dcb61f4ade3a5": ["Usage limit reached for ", ["model"], "."],
+  "3d4dcb61f4ade3a5": ["Limite d’utilisation atteinte pour ", ["model"], "."],
   "c91d9833437dbf90": "L’heure de réinitialisation est passée. Relancez le fil manuellement.",
   "830ed4961b01d18e": "Impossible de modifier la récupération après limite.",
   "50a3c440d5b8a97c": "Copier la demande pour l’administrateur",

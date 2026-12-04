@@ -11494,7 +11494,7 @@
   "d78f456d2f703d4b": ["Wird am ", ["date"], " fortgesetzt."],
   "d9bd02973d2041d5": ["Wurde am ", ["date"], " zurückgesetzt."],
   "08dda9f2f412fd4b": ["Wird am ", ["date"], " zurückgesetzt."],
-  "3d4dcb61f4ade3a5": ["Usage limit reached for ", ["model"], "."],
+  "3d4dcb61f4ade3a5": ["Nutzungslimit für ", ["model"], " erreicht."],
   "c91d9833437dbf90": "Der Zeitpunkt der Zurücksetzung ist vorbei. Versuche den Thread manuell erneut.",
   "830ed4961b01d18e": "Wiederherstellung nach Limit konnte nicht geändert werden.",
   "50a3c440d5b8a97c": "Anfrage für Admin kopieren",

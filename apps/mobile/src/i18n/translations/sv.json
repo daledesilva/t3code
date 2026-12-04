@@ -11362,7 +11362,7 @@
   "d78f456d2f703d4b": ["Återupptas ", ["date"], "."],
   "d9bd02973d2041d5": ["Återställdes ", ["date"], "."],
   "08dda9f2f412fd4b": ["Återställs ", ["date"], "."],
-  "3d4dcb61f4ade3a5": ["Usage limit reached for ", ["model"], "."],
+  "3d4dcb61f4ade3a5": ["Användningsgränsen har nåtts för ", ["model"], "."],
   "c91d9833437dbf90": "Återställningstiden har passerat. Försök med tråden igen manuellt.",
   "830ed4961b01d18e": "Kunde inte ändra återhämtning efter gräns.",
   "50a3c440d5b8a97c": "Kopiera begäran till administratören",

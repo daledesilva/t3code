@@ -260,6 +260,8 @@ interface ComposerSendInput {
   readonly activeEnvironmentUnavailable: boolean;
   readonly isSendBusy: boolean;
   readonly sendQueuesBehindSetup: boolean;
+  /** Nothing runs but messages wait in the queue, so a send joins its tail. */
+  readonly sendJoinsStoppedQueue: boolean;
   readonly isDraftHeroState: boolean;
   readonly panelAnimationsActive: boolean;
   readonly panelAnimationDurationMs: number;
@@ -360,6 +362,7 @@ export function useComposerSend(input: ComposerSendInput) {
     activeEnvironmentUnavailable,
     isSendBusy,
     sendQueuesBehindSetup,
+    sendJoinsStoppedQueue,
     isDraftHeroState,
     panelAnimationsActive,
     panelAnimationDurationMs,
@@ -1073,6 +1076,7 @@ export function useComposerSend(input: ComposerSendInput) {
       isServerThread,
       activeMessageCount,
       sendEnvMode,
+      sendJoinsStoppedQueue,
       worktreePath: activeThread.worktreePath,
       activeThreadBranch,
       projectIsGitRepo,
@@ -1431,9 +1435,11 @@ export function useComposerSend(input: ComposerSendInput) {
         return;
       }
     }
+    // Merge note: each reason a send waits in the queue instead of dispatching locally (the
+    // `else if` below) is one `&& !reason` term. On conflict, keep every side's terms.
     if (sendQueuesBehindSetup) {
       setSetupQueueSendThreadKey(activeThreadKey);
-    } else if (isCurrentRouteThread()) {
+    } else if (isCurrentRouteThread() && !sendJoinsStoppedQueue) {
       beginLocalDispatch({
         providerInstanceId: ctxSelectedModelSelection.instanceId,
         preparingWorktree: multipleModelSelections !== null || Boolean(baseBranchForWorktree),

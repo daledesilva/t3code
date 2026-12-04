@@ -16,14 +16,17 @@ import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import { AsyncResult, type Atom, AtomRegistry } from "effect/reactivity";
-import { createRef, Profiler, useState, type ComponentProps } from "react";
+import { Profiler, useState, type ComponentProps } from "react";
 import { expect, it, vi } from "vite-plus/test";
-import { page, userEvent } from "vite-plus/test/browser";
+import { page } from "vite-plus/test/browser";
 
 const state = vi.hoisted(() => ({
   threadState: null as unknown as Atom.Writable<AsyncResult.AsyncResult<EnvironmentThreadState>>,
+  providers: null as unknown as Atom.Writable<ReadonlyArray<unknown>>,
+  settings: null as unknown as Atom.Writable<unknown>,
   workflow: null as unknown,
   commandResult: undefined as unknown,
+  commands: vi.fn<(value: unknown) => Promise<unknown>>(async () => undefined),
   commandCalls: 0,
 }));
 
@@ -54,6 +57,21 @@ vi.mock(import("../../state/query"), async (importOriginal) => ({
   })) as never,
 }));
 
+vi.mock(import("../../state/server"), async (importOriginal) => {
+  const actual = await importOriginal();
+  const { Atom } = await import("effect/reactivity");
+  state.providers = Atom.make<ReadonlyArray<unknown>>([]).pipe(Atom.keepAlive);
+  state.settings = Atom.make<unknown>(null).pipe(Atom.keepAlive);
+  return {
+    ...actual,
+    serverEnvironment: {
+      ...actual.serverEnvironment,
+      providersValueAtom: () => state.providers,
+      settingsValueAtom: () => state.settings,
+    } as never,
+  };
+});
+
 // The thread detail atoms are real, fed by one state atom the test writes.
 vi.mock(import("../../state/threads"), async (importOriginal) => {
   const { createEnvironmentThreadDetailAtoms, EMPTY_ENVIRONMENT_THREAD_STATE } =
@@ -75,9 +93,10 @@ vi.mock(import("../../state/threads"), async (importOriginal) => {
 
 vi.mock(import("../../state/use-atom-command"), async (importOriginal) => ({
   ...(await importOriginal()),
-  useAtomCommand: (() => async () => {
+  useAtomCommand: (() => async (value: unknown) => {
     state.commandCalls += 1;
-    return state.commandResult;
+    const result = await state.commands(value);
+    return state.commandResult !== undefined ? state.commandResult : result;
   }) as never,
 }));
 
@@ -90,9 +109,8 @@ vi.mock(import("../../assets/assetUrls"), async (importOriginal) => ({
 import "~/index.css";
 import { EMPTY_ENVIRONMENT_THREAD_STATE } from "@t3tools/client-runtime/state/threads";
 
-import { act, fakeTimers, render as renderUi } from "../../../test/render";
+import { act, render as renderUi } from "../../../test/render";
 import { makeStreamingTimelineFixture, makeThreadProjectionFixture } from "../../test-fixtures";
-import { SharedTooltipProvider } from "../ui/shared-tooltip";
 import { ToastProvider } from "../ui/toast";
 import { QueuedRunsControl, type QueuedRunsControlHandle } from "./QueuedRunsControl";
 import { ExpandedImageDialog } from "./ExpandedImageDialog";
@@ -100,6 +118,8 @@ import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 
 function setup() {
   state.workflow = null;
+  state.commands.mockReset();
+  state.commands.mockImplementation(async () => state.commandResult);
   state.commandResult = undefined;
   state.commandCalls = 0;
 }
@@ -111,7 +131,6 @@ const baseProps = {
   editingRunId: null,
   editBlockedReason: null,
   onEditQueuedRun: () => undefined,
-  onCancelEdit: () => undefined,
   timestampFormat: "locale",
   onOpenThread: () => undefined,
   onImageExpand: () => undefined,
@@ -270,10 +289,32 @@ it("links queued assistant quotes to their source and preserves the citation whe
     )
     .toBeVisible();
 
-  await page.getByRole("button", { name: "Edit queued message", exact: true }).nth(0).click();
+  await page
+    .getByText("About this decision:", { exact: false })
+    .click({ position: { x: 4, y: 4 } });
   expect(onEditQueuedRun).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ text: quoteAndText }),
   );
+
+  await expect
+    .element(page.getByRole("button", { name: "Reorder queued message", exact: true }).first())
+    .toBeVisible();
+  await expect
+    .element(page.getByRole("button", { name: "Copy message", exact: true }).first())
+    .toBeInTheDocument();
+  await expect
+    .element(page.getByRole("button", { name: "Copy prompt link", exact: true }).first())
+    .toBeInTheDocument();
+  await page.getByRole("button", { name: "Edit queued message", exact: true }).first().hover();
+  await page.getByRole("button", { name: "Merge", exact: true }).first().click();
+  expect(state.commands).toHaveBeenCalledExactlyOnceWith({
+    environmentId: "environment:test",
+    input: {
+      threadId: "thread:test",
+      targetRunId: "run:quote-and-text",
+      sourceRunId: "run:inline-image",
+    },
+  });
 });
 
 it("shows who sent a queued message and folds automation and agent prompts", async () => {
@@ -335,8 +376,10 @@ it("shows who sent a queued message and folds automation and agent prompts", asy
   };
   const onOpenThread = vi.fn();
   await using _screen = await renderQueue({ onOpenThread });
-  // Four rows collapse the queue.
-  await page.getByRole("button", { name: "Show all 4 queued" }).click();
+  // All queued rows remain visible without collapsing behind a show-all button.
+  await expect
+    .element(page.getByRole("button", { name: "Show all 4 queued" }))
+    .not.toBeInTheDocument();
 
   const automation = page.getByRole("button", { name: /PR dispatcher/ });
   await expect.element(automation).toHaveAttribute("aria-expanded", "false");
@@ -345,12 +388,16 @@ it("shows who sent a queued message and folds automation and agent prompts", asy
   await expect.element(page.getByText(/Follow the runbook/)).toBeVisible();
   await expect.element(page.getByRole("link", { name: "Open automation" })).toBeInTheDocument();
 
-  await expect.element(page.getByRole("button", { name: /Release lead/ })).toBeVisible();
-  await page.getByRole("button", { name: "Open thread" }).nth(0).click({ force: true });
+  const releaseLead = page.getByRole("button", { name: /Release lead/ });
+  await expect.element(releaseLead).toBeVisible();
+  await releaseLead.hover();
+  await page.getByRole("button", { name: "Open thread" }).nth(0).click();
   expect(onOpenThread).toHaveBeenCalledExactlyOnceWith("thread:lead", "environment:test");
   // A sender in a connected linked environment keeps the title it sent and opens there.
-  await expect.element(page.getByRole("button", { name: /Title when sent/ })).toBeVisible();
-  await page.getByRole("button", { name: "Open thread" }).nth(1).click({ force: true });
+  const linkedSender = page.getByRole("button", { name: /Title when sent/ });
+  await expect.element(linkedSender).toBeVisible();
+  await linkedSender.hover();
+  await page.getByRole("button", { name: "Open thread" }).nth(1).click();
   expect(onOpenThread).toHaveBeenLastCalledWith("thread:linked-lead", "environment:linked");
 
   await expect.element(page.getByText("Sent by T3 Code")).toBeVisible();
@@ -480,6 +527,503 @@ it("tells the user why Send now was rejected", async () => {
   await vi.waitFor(() => expect(page.getByText(reason).element()).toBeVisible());
 });
 
+it("shows minimal top-left model diff badges and context implications only when relevant", async () => {
+  setup();
+  const { ProviderInstanceId } = await import("@t3tools/contracts");
+  const codex = ProviderInstanceId.make("codex");
+  const claude = ProviderInstanceId.make("claudeAgent");
+  const base = makeThreadProjectionFixture();
+  const registry = AtomRegistry.make();
+  await using stack = new AsyncDisposableStack();
+  stack.defer(() => registry.dispose());
+  registry.set(
+    state.threadState,
+    AsyncResult.success<EnvironmentThreadState>({
+      ...EMPTY_ENVIRONMENT_THREAD_STATE,
+      data: Option.some({
+        ...base,
+        thread: {
+          ...base.thread,
+          modelSelection: { instanceId: codex, model: "gpt-5.4" },
+        },
+        runs: [
+          {
+            id: "run:active" as never,
+            threadId: base.thread.id,
+            ordinal: 1,
+            providerInstanceId: codex,
+            modelSelection: { instanceId: codex, model: "gpt-5.4" },
+            providerThreadId: null,
+            userMessageId: MessageId.make("message:active"),
+            rootNodeId: null,
+            activeAttemptId: null,
+            status: "running",
+            queuePosition: null,
+            requestedAt: DateTime.makeUnsafe("2026-10-27T12:00:00.000Z"),
+            startedAt: DateTime.makeUnsafe("2026-10-27T12:00:00.000Z"),
+            completedAt: null,
+            checkpointId: null,
+            contextHandoffId: null,
+          },
+        ],
+        providerThreads: [],
+      }),
+    }),
+  );
+  registry.set(state.providers, [
+    {
+      instanceId: codex,
+      driver: "codex",
+      displayName: "Codex",
+      enabled: true,
+      models: [
+        {
+          slug: "gpt-5.4",
+          name: "GPT-5.4",
+          isCustom: false,
+          capabilities: {
+            optionDescriptors: [
+              {
+                id: "reasoningEffort",
+                label: "Reasoning effort",
+                type: "select",
+                role: "reasoning",
+                options: [
+                  { id: "medium", label: "Medium", isDefault: true },
+                  { id: "high", label: "High" },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+    },
+    {
+      instanceId: claude,
+      driver: "claudeAgent",
+      displayName: "Claude",
+      enabled: true,
+      models: [
+        {
+          slug: "claude-opus-4-6",
+          name: "Claude Opus 4.6",
+          shortName: "Opus 4.6",
+          isCustom: false,
+          capabilities: null,
+        },
+      ],
+    },
+  ]);
+  state.workflow = {
+    activeRun: { id: "run:active" },
+    canPromoteToSteer: true,
+    queuedRuns: [
+      {
+        run: {
+          id: "run:effort-only",
+          userMessageId: "message:effort-only",
+          modelSelection: {
+            instanceId: codex,
+            model: "gpt-5.4",
+            options: [{ id: "reasoningEffort", value: "high" }],
+          },
+        },
+        text: "Think harder",
+        attachments: [],
+      },
+      {
+        run: {
+          id: "run:handoff",
+          userMessageId: "message:handoff",
+          modelSelection: { instanceId: claude, model: "claude-opus-4-6" },
+        },
+        text: "Switch to Claude",
+        attachments: [],
+      },
+    ],
+  };
+  const onEditQueuedRun = vi.fn();
+  await using screen = await renderUi(
+    <RegistryContext.Provider value={registry}>
+      <QueuedRunsControl {...baseProps} onEditQueuedRun={onEditQueuedRun} />
+    </RegistryContext.Provider>,
+  );
+
+  // First queued item changed only thinking level: shows just "High" and no context info badge.
+  const badges = screen.container.querySelectorAll('[data-slot="queued-model-badge"]');
+  expect(badges).toHaveLength(2);
+  expect(badges[0]?.textContent).toBe("High");
+  expect(badges[1]?.textContent).toContain("Opus 4.6");
+
+  // Only the cross-provider handoff item renders the hover-only Context chip.
+  const infoChips = screen.container.querySelectorAll('[data-slot="queued-context-info"]');
+  expect(infoChips).toHaveLength(1);
+  expect(infoChips[0]?.textContent).toContain("Context");
+
+  // Hovering the Context chip shows the context implications tooltip without triggering edit mode.
+  const infoChip = page.getByLabelText("Context implications", { exact: true });
+  await infoChip.hover();
+  await expect.element(page.getByText("Context handoff", { exact: true })).toBeVisible();
+  await expect
+    .element(
+      page.getByText(/Will summarize the conversation up to this point to hand off to Claude/),
+    )
+    .toBeVisible();
+  expect(onEditQueuedRun).not.toHaveBeenCalled();
+
+  // Clicking the bubble passes its modelSelection into edit mode.
+  await page.getByText("Switch to Claude", { exact: true }).click();
+  expect(onEditQueuedRun).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      runId: "run:handoff",
+      modelSelection: { instanceId: claude, model: "claude-opus-4-6" },
+    }),
+  );
+});
+
+it("hides the Context handoff chip on the first queued item when no prior turn has run", async () => {
+  setup();
+  const { ProviderInstanceId } = await import("@t3tools/contracts");
+  const claude = ProviderInstanceId.make("claudeAgent");
+  const cursor = ProviderInstanceId.make("cursor");
+  const firstRunId = "run:first-queued" as never;
+  const base = makeThreadProjectionFixture();
+  const registry = AtomRegistry.make();
+  await using stack = new AsyncDisposableStack();
+  stack.defer(() => registry.dispose());
+
+  registry.set(
+    state.threadState,
+    AsyncResult.success<EnvironmentThreadState>({
+      ...EMPTY_ENVIRONMENT_THREAD_STATE,
+      data: Option.some({
+        ...base,
+        thread: {
+          ...base.thread,
+          modelSelection: { instanceId: claude, model: "claude-sonnet-5-5" },
+        },
+        runs: [
+          {
+            id: firstRunId,
+            threadId: base.thread.id,
+            ordinal: 1,
+            providerInstanceId: cursor,
+            modelSelection: { instanceId: cursor, model: "claude-sonnet-4-5" },
+            providerThreadId: null,
+            userMessageId: MessageId.make("message:first-queued"),
+            rootNodeId: null,
+            activeAttemptId: null,
+            status: "queued",
+            queuePosition: 1,
+            requestedAt: DateTime.makeUnsafe("2026-10-27T12:00:00.000Z"),
+            startedAt: null,
+            completedAt: null,
+            checkpointId: null,
+            contextHandoffId: null,
+          },
+        ],
+        visibleTurnItems: [
+          {
+            position: 0,
+            visibility: "local",
+            sourceThreadId: base.thread.id,
+            sourceItemId: "item:first-queued" as never,
+            item: {
+              id: "item:first-queued" as never,
+              threadId: base.thread.id,
+              runId: firstRunId,
+              nodeId: null,
+              providerTurnId: null,
+              nativeItemRef: null,
+              parentItemId: null,
+              ordinal: 1,
+              status: "completed",
+              title: null,
+              startedAt: null,
+              completedAt: DateTime.makeUnsafe("2026-10-27T12:00:00.000Z"),
+              updatedAt: DateTime.makeUnsafe("2026-10-27T12:00:00.000Z"),
+              type: "user_message",
+              createdBy: "user",
+              creationSource: "web",
+              providerThreadId: null,
+              messageId: MessageId.make("message:first-queued"),
+              inputIntent: "turn_start",
+              text: "First prompt after prerequisite",
+              attachments: [],
+            },
+          },
+        ],
+        providerThreads: [],
+      }),
+    }),
+  );
+  registry.set(state.providers, [
+    {
+      instanceId: claude,
+      driver: "claudeAgent",
+      displayName: "Claude",
+      enabled: true,
+      models: [
+        {
+          slug: "claude-sonnet-5-5",
+          name: "Claude Sonnet 5.5",
+          shortName: "Sonnet 5.5",
+          isCustom: false,
+          capabilities: null,
+        },
+      ],
+    },
+    {
+      instanceId: cursor,
+      driver: "cursor",
+      displayName: "Cursor",
+      enabled: true,
+      models: [
+        {
+          slug: "claude-sonnet-4-5",
+          name: "Claude Sonnet 4.5",
+          shortName: "Sonnet 4.5",
+          isCustom: false,
+          capabilities: null,
+        },
+      ],
+    },
+  ]);
+  state.workflow = {
+    activeRun: null,
+    canPromoteToSteer: false,
+    queuedRuns: [
+      {
+        run: {
+          id: firstRunId,
+          userMessageId: "message:first-queued",
+          modelSelection: { instanceId: cursor, model: "claude-sonnet-4-5" },
+        },
+        text: "First prompt after prerequisite",
+        attachments: [],
+      },
+    ],
+  };
+
+  await using screen = await renderUi(
+    <RegistryContext.Provider value={registry}>
+      <QueuedRunsControl {...baseProps} />
+    </RegistryContext.Provider>,
+  );
+
+  const badges = screen.container.querySelectorAll('[data-slot="queued-model-badge"]');
+  expect(badges).toHaveLength(1);
+  expect(badges[0]?.textContent).toContain("Sonnet 4.5");
+  expect(screen.container.querySelectorAll('[data-slot="queued-context-info"]')).toHaveLength(0);
+});
+
+it("adds and cancels a Stops here divider between queued items", async () => {
+  setup();
+  state.workflow = {
+    activeRun: { id: "run:active" },
+    canPromoteToSteer: true,
+    queuedRuns: [
+      {
+        run: { id: "run:first", userMessageId: "message:first" },
+        text: "First queued prompt",
+        attachments: [],
+      },
+      {
+        run: { id: "run:second", userMessageId: "message:second" },
+        text: "Second queued prompt",
+        attachments: [],
+      },
+    ],
+  };
+  const registry = AtomRegistry.make();
+  await using stack = new AsyncDisposableStack();
+  stack.defer(() => registry.dispose());
+  const screen = await renderUi(
+    <RegistryContext.Provider value={registry}>
+      <QueuedRunsControl {...baseProps} />
+    </RegistryContext.Provider>,
+  );
+  stack.use(screen);
+
+  // Stop here sits above every queued item, including the first.
+  const stopAfterButtons = screen.container.querySelectorAll("button");
+  const stopAfter = Array.from(stopAfterButtons).filter(
+    (button) => button.textContent?.trim() === "Stop here",
+  );
+  expect(stopAfter).toHaveLength(2);
+  await page.getByText("First queued prompt", { exact: true }).hover();
+  await page.getByRole("button", { name: "Stop here", exact: true }).first().click();
+  expect(state.commands).toHaveBeenCalledWith({
+    environmentId: baseProps.environmentId,
+    input: {
+      threadId: baseProps.threadId,
+      runId: "run:first",
+      reason: "stop_before",
+      held: true,
+    },
+  });
+
+  state.commands.mockClear();
+  await page.getByText("Second queued prompt", { exact: true }).hover();
+  await page.getByRole("button", { name: "Stop here", exact: true }).nth(1).click();
+  expect(state.commands).toHaveBeenCalledWith({
+    environmentId: baseProps.environmentId,
+    input: {
+      threadId: baseProps.threadId,
+      runId: "run:second",
+      reason: "stop_before",
+      held: true,
+    },
+  });
+
+  // When the second item carries stop_before, render the Stops here divider with Cancel.
+  state.commands.mockClear();
+  state.workflow = {
+    activeRun: { id: "run:active" },
+    canPromoteToSteer: true,
+    queuedRuns: [
+      {
+        run: { id: "run:first", userMessageId: "message:first" },
+        text: "First queued prompt",
+        attachments: [],
+      },
+      {
+        run: {
+          id: "run:second",
+          userMessageId: "message:second",
+          queueHeld: true,
+          queueHoldReasons: ["stop_before"],
+        },
+        text: "Second queued prompt",
+        attachments: [],
+      },
+    ],
+  };
+  await screen.rerender(
+    <RegistryContext.Provider value={registry}>
+      <QueuedRunsControl {...baseProps} />
+    </RegistryContext.Provider>,
+  );
+
+  await expect.element(page.getByText("Stops here", { exact: true })).toBeVisible();
+  expect(
+    Array.from(screen.container.querySelectorAll("button")).filter(
+      (button) => button.textContent?.trim() === "Stop here",
+    ),
+  ).toHaveLength(1);
+
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  expect(state.commands).toHaveBeenCalledWith({
+    environmentId: baseProps.environmentId,
+    input: {
+      threadId: baseProps.threadId,
+      runId: "run:second",
+      reason: "stop_before",
+      held: false,
+    },
+  });
+
+  // Once earlier items finish and the thread stops at the divider, show Queue interrupted · Stopped by user.
+  state.workflow = {
+    activeRun: null,
+    canSendNow: true,
+    canPromoteToSteer: false,
+    queuedRuns: [
+      {
+        run: {
+          id: "run:second",
+          userMessageId: "message:second",
+          queueHeld: true,
+          queueHoldReasons: ["stop_before"],
+        },
+        text: "Second queued prompt",
+        attachments: [],
+      },
+    ],
+  };
+  const onResume = vi.fn();
+  await screen.rerender(
+    <RegistryContext.Provider value={registry}>
+      <QueuedRunsControl {...baseProps} canResume onResume={onResume} />
+    </RegistryContext.Provider>,
+  );
+
+  await expect.element(page.getByText("Queue interrupted", { exact: true })).toBeVisible();
+  await expect.element(page.getByText(/Stopped by user/)).toBeVisible();
+  await expect.element(page.getByText("Stops here", { exact: true })).not.toBeInTheDocument();
+
+  const resumeButton = screen.container.querySelector<HTMLButtonElement>(
+    '[data-slot="queue-resume-button"]',
+  );
+  expect(resumeButton).not.toBeNull();
+  expect(resumeButton?.className).toContain("bg-info/90");
+  const divider = screen.container.querySelector('[data-slot="queue-stop-divider"]');
+  expect(divider?.contains(resumeButton)).toBe(true);
+  await page.getByRole("button", { name: "Resume", exact: true }).click();
+  expect(onResume).toHaveBeenCalledOnce();
+});
+
+it("keeps queue item positions, height, and scroll offset stable on hover", async () => {
+  setup();
+  state.workflow = {
+    activeRun: { id: "run:active" },
+    canPromoteToSteer: true,
+    queuedRuns: [
+      {
+        run: { id: "run:first", userMessageId: "message:first" },
+        text: "First queued prompt",
+        attachments: [],
+      },
+      {
+        run: { id: "run:second", userMessageId: "message:second" },
+        text: "Second queued prompt",
+        attachments: [],
+      },
+      {
+        run: { id: "run:third", userMessageId: "message:third" },
+        text: "Third queued prompt",
+        attachments: [],
+      },
+    ],
+  };
+  await using screen = await renderUi(
+    <div data-testid="scroller" style={{ height: 480, overflowY: "auto" }}>
+      <div data-testid="above" style={{ height: 220 }}>
+        Above queue
+      </div>
+      <QueuedRunsControl {...baseProps} />
+      <div data-testid="below" style={{ height: 120 }}>
+        Below queue
+      </div>
+    </div>,
+  );
+
+  const scroller = screen.getByTestId("scroller").element();
+  scroller.scrollTop = 40;
+
+  const queueSection = screen.container.querySelector('[data-thread-queue="true"]')!;
+  const items = Array.from(screen.container.querySelectorAll("li"));
+  const above = screen.getByTestId("above").element();
+  const below = screen.getByTestId("below").element();
+
+  const snapshot = () => ({
+    scrollTop: scroller.scrollTop,
+    queueHeight: queueSection.getBoundingClientRect().height,
+    aboveTop: above.getBoundingClientRect().top,
+    belowTop: below.getBoundingClientRect().top,
+    itemTops: items.map((item) => item.getBoundingClientRect().top),
+  });
+
+  const before = snapshot();
+  await page.getByText("Second queued prompt", { exact: true }).hover();
+  const afterHover = snapshot();
+  expect(afterHover).toEqual(before);
+
+  await page.getByText("Second queued prompt", { exact: true }).hover();
+  const afterSwitchHover = snapshot();
+  expect(afterSwitchHover).toEqual(before);
+});
+
 it("keeps the send shortcut from the composer while Stop blocks the queued message", async () => {
   setup();
   state.workflow = {
@@ -494,55 +1038,303 @@ it("keeps the send shortcut from the composer while Stop blocks the queued messa
       },
     ],
   };
-  const ref = createRef<QueuedRunsControlHandle>();
-  await using _screen = await renderQueue({ ref });
-
-  await expect.element(page.getByText("Follow up", { exact: true })).toBeVisible();
-  expect(ref.current?.steerNext(false)).toBe(true);
+  const handleRef = { current: null as QueuedRunsControlHandle | null };
+  await using _screen = await renderUi(<QueuedRunsControl {...baseProps} ref={handleRef} />);
+  expect(page.getByRole("button", { name: "Send now" }).query()).toBeNull();
+  expect(handleRef.current?.steerNext(false)).toBe(true);
   expect(state.commandCalls).toBe(0);
 });
 
-it("shares the hover tooltip between Remove and Edit and keeps it when Edit is disabled", async () => {
+it("keeps every queue item where it was shown when a drag is released", async () => {
   setup();
-  const reason = "Answer the question to edit queued messages";
+  const order = ["first", "second", "third", "fourth"];
+  const buildWorkflow = () => ({
+    activeRun: { id: "run:active" },
+    canPromoteToSteer: true,
+    queuedRuns: order.map((id) => ({
+      run: { id: `run:${id}`, userMessageId: `message:${id}` },
+      text: `${id} queued prompt`,
+      attachments: [],
+    })),
+  });
+  state.workflow = buildWorkflow();
+  const ui = () => (
+    <div style={{ height: 600, overflowY: "auto" }}>
+      <div style={{ height: 100 }}>Above queue</div>
+      <QueuedRunsControl {...baseProps} />
+    </div>
+  );
+  await using screen = await renderUi(ui());
+  const queue = screen.container.querySelector('[data-thread-queue="true"]')!;
+  const tops = () =>
+    Object.fromEntries(
+      Array.from(queue.querySelectorAll(":scope > ol > li")).map((li) => [
+        /first|second|third|fourth/.exec(li.textContent ?? "")?.[0] ?? "?",
+        Math.round(li.getBoundingClientRect().top),
+      ]),
+    );
+  const slotTopsByOrder = tops();
+  const handles = queue.querySelectorAll<HTMLElement>(
+    'button[aria-label="Reorder queued message"]',
+  );
+  const handle = handles[0]!;
+  const lastHandle = handles[3]!.getBoundingClientRect();
+  const from = handle.getBoundingClientRect();
+  const x = from.left + from.width / 2;
+  const startY = from.top + from.height / 2;
+  const endY = lastHandle.top + lastHandle.height / 2;
+  const pointer = (target: EventTarget, type: string, y: number) =>
+    target.dispatchEvent(
+      new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        pointerId: 1,
+        pointerType: "mouse",
+        isPrimary: true,
+        button: 0,
+        buttons: type === "pointerup" ? 0 : 1,
+        clientX: x,
+        clientY: y,
+      }),
+    );
+  await act(async () => {
+    pointer(handle, "pointerdown", startY);
+  });
+  for (let step = 1; step <= 14; step += 1) {
+    await act(async () => {
+      pointer(document, "pointermove", startY + ((endY - startY) * step) / 14);
+    });
+  }
+  // Let the displaced items finish sliding, so the release is the only thing that can move them.
+  const slotTops = Object.values(slotTopsByOrder);
+  await vi.waitFor(() => {
+    const shown = tops();
+    expect([shown.second, shown.third, shown.fourth]).toEqual(slotTops.slice(0, 3));
+  });
+  const beforeRelease = tops();
+  await act(async () => {
+    pointer(document, "pointerup", endY);
+  });
+  const reordered = ["second", "third", "fourth", "first"];
+  expect(Object.keys(tops())).toEqual(reordered);
+  expect(tops()).toEqual(beforeRelease);
+
+  // The server's confirmation of the same order must not move anything either.
+  order.splice(0, order.length, ...reordered);
+  state.workflow = buildWorkflow();
+  await screen.rerender(ui());
+  expect(tops()).toEqual(beforeRelease);
+});
+
+it("overlaps the Stop here row with the previous item's footer without doubling item spacing", async () => {
+  setup();
   state.workflow = {
     activeRun: { id: "run:active" },
     canPromoteToSteer: true,
     queuedRuns: [
       {
-        run: { id: "run:queued", userMessageId: "message:queued" },
-        text: "Follow up",
+        run: { id: "run:first", userMessageId: "message:first" },
+        text: "First queued prompt",
+        attachments: [],
+      },
+      {
+        run: { id: "run:second", userMessageId: "message:second" },
+        text: "Second queued prompt",
         attachments: [],
       },
     ],
   };
-  await using screen = await renderUi(
-    <SharedTooltipProvider>
-      <QueuedRunsControl {...baseProps} editBlockedReason={reason} />
-    </SharedTooltipProvider>,
+  await using screen = await renderUi(<QueuedRunsControl {...baseProps} />);
+
+  const listItems = Array.from(screen.container.querySelectorAll("li"));
+  expect(listItems).toHaveLength(2);
+  const firstFooter = listItems[0]!.querySelector('[data-slot="queued-message-footer"]')!;
+  const stopHereRow = listItems[1]!.querySelector('[data-slot="queued-message-stop-here"]')!;
+
+  const firstItemRect = listItems[0]!.getBoundingClientRect();
+  const secondItemRect = listItems[1]!.getBoundingClientRect();
+  const firstFooterRect = firstFooter.getBoundingClientRect();
+  const stopHereRowRect = stopHereRow.getBoundingClientRect();
+
+  // Only the small list gap separates consecutive items; Stop here takes no extra flow height.
+  expect(secondItemRect.top - firstItemRect.bottom).toBeLessThanOrEqual(4);
+  expect(Math.abs(stopHereRowRect.top - firstFooterRect.top)).toBeLessThanOrEqual(1);
+  // Extends down to the second item's top edge so moving the pointer up to Stop here keeps hover active.
+  expect(Math.abs(stopHereRowRect.bottom - secondItemRect.top)).toBeLessThanOrEqual(1);
+
+  // Hovering the first item keeps its footer actions clickable despite the overlapping Stop here row.
+  await page.getByText("First queued prompt", { exact: true }).hover();
+  await page.getByRole("button", { name: "Merge", exact: true }).click();
+  expect(state.commands).toHaveBeenCalledTimes(1);
+
+  // Hovering the second item reveals and allows clicking Stop here in that same vertical band.
+  state.commands.mockClear();
+  await page.getByText("Second queued prompt", { exact: true }).hover();
+  await page.getByRole("button", { name: "Stop here", exact: true }).nth(1).click();
+  expect(state.commands).toHaveBeenCalledWith({
+    environmentId: baseProps.environmentId,
+    input: {
+      threadId: baseProps.threadId,
+      runId: "run:second",
+      reason: "stop_before",
+      held: true,
+    },
+  });
+});
+
+it("offers Stop here above a single queued item", async () => {
+  setup();
+  state.workflow = {
+    activeRun: { id: "run:active" },
+    canPromoteToSteer: true,
+    queuedRuns: [
+      {
+        run: { id: "run:only", userMessageId: "message:only" },
+        text: "Only queued prompt",
+        attachments: [],
+      },
+    ],
+  };
+  await using _screen = await renderUi(<QueuedRunsControl {...baseProps} />);
+
+  await page.getByText("Only queued prompt", { exact: true }).hover();
+  await page.getByRole("button", { name: "Stop here", exact: true }).click();
+  expect(state.commands).toHaveBeenCalledWith({
+    environmentId: baseProps.environmentId,
+    input: {
+      threadId: baseProps.threadId,
+      runId: "run:only",
+      reason: "stop_before",
+      held: true,
+    },
+  });
+});
+
+it("centers the Stops here divider evenly between adjacent queued bubbles", async () => {
+  setup();
+  state.workflow = {
+    activeRun: { id: "run:active" },
+    canPromoteToSteer: true,
+    queuedRuns: [
+      {
+        run: { id: "run:first", userMessageId: "message:first" },
+        text: "First queued prompt",
+        attachments: [],
+      },
+      {
+        run: {
+          id: "run:second",
+          userMessageId: "message:second",
+          queueHeld: true,
+          queueHoldReasons: ["stop_before"],
+        },
+        text: "Second queued prompt",
+        attachments: [],
+      },
+    ],
+  };
+  await using screen = await renderUi(<QueuedRunsControl {...baseProps} />);
+
+  const listItems = Array.from(
+    screen.container.querySelectorAll(":scope [data-thread-queue] > ol > li"),
   );
-  using _timers = fakeTimers();
+  expect(listItems).toHaveLength(3);
+  const firstBubble = listItems[0]!.querySelector('[role="button"]')!;
+  const dividerLine = listItems[1]!.querySelector("span.h-px")!;
+  const secondBubble = listItems[2]!.querySelector('[role="button"]')!;
 
-  const editButton = screen.getByRole("button", { name: "Edit queued message", exact: true });
-  const removeButton = screen.getByRole("button", { name: "Remove queued message", exact: true });
-  expect(editButton.element()).toBeDisabled();
+  const spaceAbove =
+    dividerLine.getBoundingClientRect().top - firstBubble.getBoundingClientRect().bottom;
+  const spaceBelow =
+    secondBubble.getBoundingClientRect().top - dividerLine.getBoundingClientRect().bottom;
+  expect(Math.abs(spaceAbove - spaceBelow)).toBeLessThanOrEqual(1);
+});
 
-  await userEvent.hover(editButton.element().parentElement!);
-  await act(() => vi.advanceTimersByTime(600));
-  expect(page.getByText(reason).element()).toBeVisible();
-
-  await userEvent.hover(removeButton);
-  await act(() => vi.advanceTimersByTime(1));
-  expect(page.getByText("Remove from queue").element()).toBeVisible();
-  expect(page.getByText(reason).query()).toBeNull();
-
-  await screen.rerender(
-    <SharedTooltipProvider>
-      <QueuedRunsControl {...baseProps} />
-    </SharedTooltipProvider>,
+it("keeps queue chrome and the Stops here divider stable across drag release and multi-step hold updates", async () => {
+  setup();
+  let holdResolvers: Array<() => void> = [];
+  state.commands.mockImplementation(
+    () =>
+      new Promise<void>((resolve) => {
+        holdResolvers.push(resolve);
+      }),
   );
-  await userEvent.hover(editButton);
-  await act(() => vi.advanceTimersByTime(1));
-  expect(page.getByText("Edit in the composer").element()).toBeVisible();
-  expect(page.getByText("Remove from queue").query()).toBeNull();
+  const buildWorkflow = (stopRunId: string | null) => ({
+    activeRun: { id: "run:active" },
+    canPromoteToSteer: true,
+    queuedRuns: ["first", "second", "third"].map((id) => ({
+      run: {
+        id: `run:${id}`,
+        userMessageId: `message:${id}`,
+        ...(stopRunId === `run:${id}`
+          ? { queueHeld: true, queueHoldReasons: ["stop_before"] as const }
+          : {}),
+      },
+      text: `${id} queued prompt`,
+      attachments: [],
+    })),
+  });
+  state.workflow = buildWorkflow("run:second");
+  const ui = () => <QueuedRunsControl {...baseProps} />;
+  await using screen = await renderUi(ui());
+
+  const queue = screen.container.querySelector('[data-thread-queue="true"]')!;
+  const stopHandle = queue.querySelector<HTMLElement>('button[aria-label="Reorder queue stop"]')!;
+  const thirdHandle = queue.querySelectorAll<HTMLElement>(
+    'button[aria-label="Reorder queued message"]',
+  )[2]!;
+  const from = stopHandle.getBoundingClientRect();
+  const to = thirdHandle.getBoundingClientRect();
+  const x = from.left + from.width / 2;
+  const startY = from.top + from.height / 2;
+  const endY = to.top + to.height / 2;
+  const pointer = (target: EventTarget, type: string, y: number) =>
+    target.dispatchEvent(
+      new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        pointerId: 1,
+        pointerType: "mouse",
+        isPrimary: true,
+        button: 0,
+        buttons: type === "pointerup" ? 0 : 1,
+        clientX: x,
+        clientY: y,
+      }),
+    );
+
+  await act(async () => {
+    pointer(stopHandle, "pointerdown", startY);
+  });
+  for (let step = 1; step <= 10; step += 1) {
+    await act(async () => {
+      pointer(document, "pointermove", startY + ((endY - startY) * step) / 10);
+    });
+  }
+  await act(async () => {
+    pointer(document, "pointerup", endY);
+  });
+
+  // Dropping must not unmount drag grips or disable message buttons while the hold RPCs run.
+  expect(queue.querySelectorAll('button[aria-label="Reorder queued message"]')).toHaveLength(3);
+  expect(queue.querySelectorAll('button[aria-label="Reorder queue stop"]')).toHaveLength(1);
+  expect(
+    queue.querySelectorAll('div[role="button"][aria-label="Edit queued message"]'),
+  ).toHaveLength(3);
+
+  // Intermediate server projection after the first hold(false) clears must not drop the optimistic divider.
+  state.workflow = buildWorkflow(null);
+  await screen.rerender(ui());
+  expect(queue.querySelectorAll('[data-slot="queue-stop-divider"]')).toHaveLength(1);
+
+  holdResolvers.shift()?.();
+  await vi.waitFor(() => {
+    expect(holdResolvers).toHaveLength(1);
+  });
+  state.workflow = buildWorkflow("run:third");
+  await screen.rerender(ui());
+  holdResolvers.shift()?.();
+  expect(queue.querySelectorAll('[data-slot="queue-stop-divider"]')).toHaveLength(1);
 });

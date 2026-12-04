@@ -49,6 +49,9 @@ const mocks = await vi.hoisted(async () => {
   const { Atom } = await import("effect/reactivity");
   return {
     editQueuedRun: vi.fn<(value: unknown) => Promise<{ readonly _tag: "Success" | "Failure" }>>(),
+    holdQueuedRun: vi.fn<(value: unknown) => Promise<{ readonly _tag: "Success" | "Failure" }>>(),
+    holdQueuedRunCommand: {},
+    editQueuedRunCommand: {},
     promoteQueuedRun: vi.fn<(value: unknown) => Promise<{ readonly _tag: "Success" }>>(),
     promoteCommand: {},
     cancelQueuedRun: vi.fn<(value: unknown) => Promise<{ readonly _tag: "Success" | "Failure" }>>(),
@@ -62,11 +65,13 @@ const mocks = await vi.hoisted(async () => {
 
 vi.mock("../../state/use-atom-command", () => ({
   useAtomCommand: (command: unknown) =>
-    command === mocks.promoteCommand
-      ? mocks.promoteQueuedRun
-      : command === mocks.cancelCommand
-        ? mocks.cancelQueuedRun
-        : mocks.editQueuedRun,
+    command === mocks.holdQueuedRunCommand
+      ? mocks.holdQueuedRun
+      : command === mocks.promoteCommand
+        ? mocks.promoteQueuedRun
+        : command === mocks.cancelCommand
+          ? mocks.cancelQueuedRun
+          : mocks.editQueuedRun,
 }));
 
 vi.mock("../../hooks/useSettings", () => ({
@@ -81,7 +86,8 @@ vi.mock("../../state/threads", async () => {
   return {
     threadEnvironment: {
       snapshotAtom: () => Atom.make(null),
-      editQueuedRun: {},
+      editQueuedRun: mocks.editQueuedRunCommand,
+      holdQueuedRun: mocks.holdQueuedRunCommand,
       promoteQueuedRun: mocks.promoteCommand,
       cancelQueuedRun: mocks.cancelCommand,
     },
@@ -225,6 +231,8 @@ function view(
 
 function setup() {
   mocks.editQueuedRun.mockReset();
+  mocks.holdQueuedRun.mockReset();
+  mocks.holdQueuedRun.mockResolvedValue({ _tag: "Success" });
   mocks.promoteQueuedRun.mockReset();
   mocks.cancelQueuedRun.mockReset();
   useAttachmentUploadStore.setState({ uploadsByImageId: {} });
@@ -415,6 +423,56 @@ describe("useQueuedRunEdit", () => {
       );
     },
   );
+
+  it("seeds the queued run modelSelection into the edit draft and saves changes", async () => {
+    const { ProviderInstanceId } = await import("@t3tools/contracts");
+    const { hook } = setup();
+    mocks.editQueuedRun.mockResolvedValue({ _tag: "Success" });
+    await using _screen = await render(view(THREAD_A, "queued", hook));
+    const originalSelection = {
+      instanceId: ProviderInstanceId.make("codex"),
+      model: "gpt-5.4",
+    };
+    const nextSelection = {
+      instanceId: ProviderInstanceId.make("claudeAgent"),
+      model: "claude-opus-4-6",
+      options: [{ id: "effort", value: "high" }],
+    };
+
+    await act(() =>
+      requireHook(hook).beginEdit({
+        runId: RUN,
+        messageId: MessageId.make("message-1"),
+        text: "original",
+        attachments: [],
+        modelSelection: originalSelection,
+      }),
+    );
+
+    const editDraft = useComposerDraftStore
+      .getState()
+      .getComposerDraft(requireHook(hook).draftTarget);
+    expect(editDraft?.modelSelectionExplicit).toBe(true);
+    expect(editDraft?.activeProvider).toBe(originalSelection.instanceId);
+    expect(editDraft?.modelSelectionByProvider[originalSelection.instanceId]).toEqual(
+      originalSelection,
+    );
+
+    await act(() =>
+      requireHook(hook).saveEdit(
+        { ...savedContent("original"), modelSelection: nextSelection },
+        () => {},
+      ),
+    );
+    expect(mocks.editQueuedRun).toHaveBeenCalledWith(
+      expect.objectContaining({
+        input: expect.objectContaining({
+          runId: RUN,
+          modelSelection: nextSelection,
+        }),
+      }),
+    );
+  });
 
   it.each([
     // Cmd+Enter or Cmd-click with Queue as the default: save, then steer.
@@ -835,6 +893,15 @@ describe("useQueuedRunEdit", () => {
     const { hook } = setup();
     await using screen = await render(view(THREAD_A, "queued", hook));
     await beginChangedEdit(hook);
+    expect(mocks.holdQueuedRun).toHaveBeenCalledWith({
+      environmentId: ENV,
+      input: {
+        threadId: THREAD_A.threadId,
+        runId: RUN,
+        reason: "edit",
+        held: true,
+      },
+    });
 
     await screen.rerender(view(THREAD_B, "queued", hook));
     expect(requireHook(hook).isEditing).toBe(false);
@@ -844,6 +911,17 @@ describe("useQueuedRunEdit", () => {
     expect(
       useComposerDraftStore.getState().getComposerDraft(requireHook(hook).draftTarget)?.prompt,
     ).toBe("changed");
+
+    await act(() => requireHook(hook).cancelEdit());
+    expect(mocks.holdQueuedRun).toHaveBeenLastCalledWith({
+      environmentId: ENV,
+      input: {
+        threadId: THREAD_A.threadId,
+        runId: RUN,
+        reason: "edit",
+        held: false,
+      },
+    });
   });
 
   it("moves a changed edit into the thread draft when its run starts while the user is away", async () => {

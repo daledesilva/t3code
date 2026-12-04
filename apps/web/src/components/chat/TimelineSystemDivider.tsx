@@ -9,6 +9,7 @@ export function TimelineSystemDivider(props: {
   readonly detail?: ReactNode | null;
   readonly tone?: "neutral" | "danger";
   readonly icon?: LucideIcon;
+  readonly iconClassName?: string;
   readonly showDetailSeparator?: boolean;
   readonly wrapDetail?: boolean;
   readonly actionLabel?: string;
@@ -23,7 +24,7 @@ export function TimelineSystemDivider(props: {
           props.wrapDetail && "shrink-0 whitespace-nowrap",
         )}
       >
-        {Icon ? <Icon className="size-3 shrink-0 self-center" /> : null}
+        {Icon ? <Icon className={cn("size-3 shrink-0 self-center", props.iconClassName)} /> : null}
         {props.label}
       </span>
       {props.detail ? (

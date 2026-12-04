@@ -310,6 +310,60 @@ describe("thread workflows", () => {
     }
   });
 
+  it("only marks stop_before as holding the queue when it reaches the head and is not being edited", () => {
+    const editedHeadWithFutureStop = deriveThreadQueueWorkflowState({
+      thread: { id: "thread", activeProviderThreadId: null },
+      runs: [
+        {
+          id: "run:editing",
+          status: "queued",
+          userMessageId: "m1",
+          ordinal: 1,
+          queuePosition: 1,
+          queueHeld: true,
+          queueHoldReasons: ["edit"],
+        },
+        {
+          id: "run:future-stop",
+          status: "queued",
+          userMessageId: "m2",
+          ordinal: 2,
+          queuePosition: 2,
+          queueHeld: true,
+          queueHoldReasons: ["stop_before"],
+        },
+      ],
+      messages: [
+        { id: "m1", text: "Editing this" },
+        { id: "m2", text: "Stop before this" },
+      ],
+      providerThreads: [],
+      providerTurns: [],
+      providerSessions: [],
+    } as never);
+    expect(editedHeadWithFutureStop.isHeld).toBe(false);
+
+    const stoppedAtHead = deriveThreadQueueWorkflowState({
+      thread: { id: "thread", activeProviderThreadId: null },
+      runs: [
+        {
+          id: "run:stopped",
+          status: "queued",
+          userMessageId: "m2",
+          ordinal: 2,
+          queuePosition: 2,
+          queueHeld: true,
+          queueHoldReasons: ["stop_before"],
+        },
+      ],
+      messages: [{ id: "m2", text: "Stop before this" }],
+      providerThreads: [],
+      providerTurns: [],
+      providerSessions: [],
+    } as never);
+    expect(stoppedAtHead.isHeld).toBe(true);
+  });
+
   it("hides automatic completion delivery from the visible queue", () => {
     const state = deriveThreadQueueWorkflowState({
       thread: { id: "thread", activeProviderThreadId: null },

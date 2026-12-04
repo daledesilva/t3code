@@ -1,8 +1,10 @@
 import {
   type ChatAttachment,
   isCompactionCommandMessage,
+  ORCHESTRATION_V2_QUEUE_HOLD_RULES,
   type OrchestrationV2ProjectedTurnItem,
   type OrchestrationV2ProviderCapabilities,
+  orchestrationV2RunHoldReasons,
   orchestrationV2RunPausesQueue,
 } from "@t3tools/contracts";
 import { copySorted } from "@t3tools/shared/Array";
@@ -224,12 +226,26 @@ export function deriveThreadQueueWorkflowState(
     };
   });
 
+  const headQueuedRun = queuedRuns[0]?.run ?? null;
+  const isHeadHeldForEdit = headQueuedRun?.queueHoldReasons?.includes("edit") === true;
+  // A future `stop_before` barrier does not pause the queue until that item reaches the head,
+  // and a head item held for editing waits on the editor rather than Resume.
+  const isHeld =
+    !isHeadHeldForEdit &&
+    ((headQueuedRun !== null && orchestrationV2RunPausesQueue(headQueuedRun)) ||
+      projection.runs.some(
+        (run) =>
+          run.status === "queued" &&
+          orchestrationV2RunHoldReasons(run).some(
+            (reason) =>
+              reason !== "stop_before" && ORCHESTRATION_V2_QUEUE_HOLD_RULES[reason].pausesQueue,
+          ),
+      ));
+
   return {
     activeRun,
     queuedRuns,
-    isHeld: projection.runs.some(
-      (run) => run.status === "queued" && orchestrationV2RunPausesQueue(run),
-    ),
+    isHeld,
     canSendNow:
       activeRun === null &&
       projection.thread.archivedAt == null &&

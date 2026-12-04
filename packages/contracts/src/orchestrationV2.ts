@@ -887,6 +887,8 @@ export const ORCHESTRATION_V2_WORKSPACE_PREPARATION_FAILURE_CODE = "workspace_pr
 export const OrchestrationV2QueueHoldReason = Schema.Literals([
   // Every reason also needs its rules in ORCHESTRATION_V2_QUEUE_HOLD_RULES.
   "stop",
+  "edit",
+  "stop_before",
   "failure",
   "worktree",
 ]);
@@ -908,6 +910,9 @@ export const ORCHESTRATION_V2_QUEUE_HOLD_RULES: Readonly<
   Record<OrchestrationV2QueueHoldReason, OrchestrationV2QueueHoldRule>
 > = {
   stop: { pausesQueue: true, release: "general" },
+  // Only the edited run waits, and saving or cancelling the edit releases it.
+  edit: { pausesQueue: false, release: "own" },
+  stop_before: { pausesQueue: true, release: "resume-next" },
   failure: { pausesQueue: true, release: "general" },
   worktree: { pausesQueue: true, release: "general" },
 };
@@ -1709,6 +1714,8 @@ export const OrchestrationV2UserInputQuestion = Schema.Struct({
     }),
   ),
   multiSelect: Schema.optional(Schema.Boolean),
+  /** The fewest options a non-empty multi-select answer may check. */
+  minSelections: Schema.optional(PositiveInt),
   allowCustomAnswer: Schema.optional(Schema.Boolean),
   initialAnswer: Schema.optional(Schema.String),
   required: Schema.optional(Schema.Boolean),
@@ -3916,6 +3923,21 @@ export const OrchestrationV2Command = Schema.Union([
     beforeRunId: Schema.NullOr(RunId),
   }),
   Schema.Struct({
+    type: Schema.Literal("queued-run.hold"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    runId: RunId,
+    reason: Schema.optional(OrchestrationV2QueueHoldReason),
+    held: Schema.Boolean,
+  }),
+  Schema.Struct({
+    type: Schema.Literal("queued-run.merge"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    targetRunId: RunId,
+    sourceRunId: RunId,
+  }),
+  Schema.Struct({
     type: Schema.Literal("queued-run.cancel"),
     commandId: CommandId,
     threadId: ThreadId,
@@ -3923,7 +3945,6 @@ export const OrchestrationV2Command = Schema.Union([
   }),
   Schema.Struct({
     type: Schema.Literal("queued-run.edit"),
-    modelSelection: Schema.optional(ModelSelection),
     context: Schema.optional(OrchestrationMessageContext),
     commandId: CommandId,
     threadId: ThreadId,
@@ -3931,6 +3952,8 @@ export const OrchestrationV2Command = Schema.Union([
     text: Schema.String,
     // Replaces all attachments; absent preserves them for older clients editing text.
     attachments: Schema.optional(Schema.Array(ChatAttachment)),
+    // Replaces the queued run's frozen model/provider selection when omitted preserves it.
+    modelSelection: Schema.optional(ModelSelection),
   }),
   Schema.Struct({
     type: Schema.Literal("runtime-request.respond"),
@@ -4638,6 +4661,8 @@ export const OrchestrationV2ThreadHistoryPage = withRecordIdTable(
     subagents: Schema.optionalKey(Schema.Array(OrchestrationV2Subagent)),
     /** The page ends before the request's cursor: rows between them are not in it. */
     detached: Schema.optionalKey(Schema.Literal(true)),
+    /** True when the page lacks a human user turn and an earlier human user message (or human user turn, if the page already includes a human steer) exists before `nextCursor`. */
+    hasEarlierUserMessage: Schema.optionalKey(Schema.Literal(true)),
     idTable: IdTableMarker,
   }),
   () => null,

@@ -1409,6 +1409,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     projectSelectionRequired ||
     environmentUnavailable !== null ||
     (!hasMessageToSend && !showResumeAction);
+  // Merge note: keep the `queueOnSubmit` -> "Queue message" branch. If Resume moved to the
+  // timeline, drop the `showResumeAction` / "Resume thread" branch above it.
   const collapsedComposerPrimaryActionLabel = composerSendHeld
     ? gt`Sending when ready`
     : showResumeAction
@@ -4376,6 +4378,8 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     canResume={showResumeAction}
                     preserveComposerFocusOnPointerDown={isMobileViewport}
                     isEditingQueuedMessage={isEditingQueuedMessage}
+                    // Merge note: keep `queueOnSubmit`. If Stop and Resume moved to the timeline,
+                    // drop `canInterrupt`, `runId`, `canResume`, `onResume`, and `onInterrupt`.
                     queueOnSubmit={queueOnSubmit}
                     onSubmitMessage={handleSubmitMessageStable}
                     onResume={onResume}

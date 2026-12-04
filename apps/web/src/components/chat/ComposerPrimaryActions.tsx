@@ -272,6 +272,8 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
     : undefined;
   const environmentIdentificationMode = useEnvironmentIdentificationMode();
   const shortcutModifiers = useShortcutModifierState();
+  // Merge note: each reason a send joins the queue while nothing runs is one `||` term before
+  // resolveComposerDispatchMode. On conflict, keep every side's terms.
   const isQueuing =
     !isEditingQueuedMessage &&
     (queueOnSubmit ||
@@ -467,6 +469,9 @@ export const ComposerPrimaryActions = memo(function ComposerPrimaryActions({
           <StageBackdropButtonArt variant={stageBackdropVariant} />
         </span>
       ) : null}
+      {/* Merge note: `isQueuing` covers every queuing reason; if the other side requires
+          `hasSendableContent && isQueuing`, take that. Keep the other side's icon for a
+          queued-message edit and drop `showResume` if Resume moved to the timeline. */}
       {isBusyOrHeld ? (
         <Spinner size="sm" aria-hidden="true" />
       ) : showResume ? (

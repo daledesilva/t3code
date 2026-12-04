@@ -701,6 +701,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const isLiteralPendingAnswer = activePendingProgress?.activeQuestion?.initialAnswer !== undefined;
   const isEditingQueuedMessage = editingQueuedAttachments !== null;
   const applyThreadModelPick = useApplyThreadModelPick();
+  const queueOnSubmit = !isEditingQueuedMessage && Boolean(activeThread?.startAfterThreadId);
   const composerDraft = useComposerThreadDraft(composerDraftTarget);
   const composerDraftTargetKeyRef = useRef("");
   const committedComposerDraftTargetRef = useRef(composerDraftTarget);
@@ -1408,13 +1409,17 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     projectSelectionRequired ||
     environmentUnavailable !== null ||
     (!hasMessageToSend && !showResumeAction);
+  // Merge note: keep the `queueOnSubmit` -> "Queue message" branch. If Resume moved to the
+  // timeline, drop the `showResumeAction` / "Resume thread" branch above it.
   const collapsedComposerPrimaryActionLabel = composerSendHeld
     ? gt`Sending when ready`
     : showResumeAction
       ? gt`Resume thread`
       : props.resumeCompactionTokens !== null && !props.keepFullHistory
         ? gt`Open composer to compact and send`
-        : gt`Send message`;
+        : queueOnSubmit
+          ? gt`Queue message`
+          : gt`Send message`;
   const showMobilePendingAnswerActions =
     isMobileViewport && !isComposerCollapsedMobile && pendingPrimaryAction !== null;
 
@@ -4373,6 +4378,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     canResume={showResumeAction}
                     preserveComposerFocusOnPointerDown={isMobileViewport}
                     isEditingQueuedMessage={isEditingQueuedMessage}
+                    // Merge note: keep `queueOnSubmit`. If Stop and Resume moved to the timeline,
+                    // drop `canInterrupt`, `runId`, `canResume`, `onResume`, and `onInterrupt`.
+                    queueOnSubmit={queueOnSubmit}
                     onSubmitMessage={handleSubmitMessageStable}
                     onResume={onResume}
                     onPreviousPendingQuestion={onPreviousActivePendingUserInputQuestion}

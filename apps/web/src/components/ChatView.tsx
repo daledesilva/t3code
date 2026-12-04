@@ -320,6 +320,7 @@ import {
   useThreadHistory,
   useQuietThreadShell,
   useThreadCheckpointSummaries,
+  useVisibleThreadShells,
 } from "../state/entities";
 import { useEnvironmentShellHasSnapshot } from "../state/shell";
 import { ChatComposer, type ChatComposerHandle } from "./chat/ChatComposer";
@@ -328,6 +329,29 @@ import {
   type ComposerPromptHistory,
 } from "./chat/composerPromptHistory";
 import { DraftHeroHeadline } from "./chat/DraftHeroHeadline";
+import {
+  FollowOnQueueSection,
+  FollowOnWaitingDivider,
+  usePendingFirstQueuedRunEdit,
+} from "./chat/FollowOnQueue";
+import {
+  buildFollowOnQueueLists,
+  existingThreadCanQueueBehindPredecessor,
+  type FollowOnQueueServerUpdate,
+  isSidebarThreadEligibleForFollowOnQueue,
+  planFollowOnQueueRemove,
+  planFollowOnQueueReorder,
+  planSidebarDropIntoFollowOnQueue,
+  resolveFollowOnDropSlotIndex,
+  toFollowOnQueueItem,
+} from "./chat/followOnQueue.logic";
+import {
+  getThreadContextDragGhost,
+  threadContextDropTargetProps,
+  useThreadContextDragGhost,
+  useThreadContextDrop,
+  useThreadContextDropAreaSnapshot,
+} from "./chat/threadContextDrag";
 import { ExpandedImageDialogHost, openExpandedImagePreview } from "./chat/ExpandedImageDialog";
 import {
   BranchRestoreConfirmHost,
@@ -3523,6 +3547,193 @@ export default function ChatView(props: ChatViewProps) {
     ]
       .filter((part) => part !== null)
       .join(" · ") || null;
+  const setThreadStartAfter = useOrchestrationCommand(threadEnvironment.setStartAfter, {
+    reportFailure: false,
+  });
+  const reorderThreadStartAfter = useOrchestrationCommand(threadEnvironment.reorderStartAfter, {
+    reportFailure: false,
+  });
+  const clearThreadStartAfter = useOrchestrationCommand(threadEnvironment.clearStartAfter, {
+    reportFailure: false,
+  });
+  const visibleThreadShells = useVisibleThreadShells();
+  const environmentThreads = visibleThreadShells.filter(
+    (candidate) => candidate.environmentId === environmentId,
+  );
+  const activeStartAfterThreadId = activeThread?.startAfterThreadId ?? null;
+  usePendingFirstQueuedRunEdit({
+    routeThreadKey,
+    activeThreadId,
+    serverProjection,
+    beginEdit: queuedRunEdit.beginEdit,
+  });
+  // A queued message shows once, in the queue. A follow-on thread's first message already has a
+  // turn item, which would otherwise reappear as sent once the thread is unqueued and paused.
+  const queuedRunMessageIds =
+    serverProjection !== null
+      ? new Set(getUserQueuedThreadRuns(serverProjection).map((run) => run.userMessageId))
+      : undefined;
+  const { beforeQueue: followOnBeforeQueue, afterQueue: followOnAfterQueue } =
+    buildFollowOnQueueLists({
+      threads: environmentThreads,
+      priorThreadId: activeStartAfterThreadId,
+      currentThreadId: isServerThread ? activeThreadId : null,
+      resolve: messages,
+    });
+  const canQueueExistingThread =
+    isServerThread &&
+    !isProviderSubagent &&
+    canOperateThread &&
+    existingThreadCanQueueBehindPredecessor(activeRuntime?.status);
+  const threadContextDragGhost = useThreadContextDragGhost();
+  const isDraggingEligibleSidebarThread =
+    threadContextDragGhost?.threads?.some((ref) => {
+      if (ref.environmentId !== environmentId || ref.threadId === activeThreadId) return false;
+      const shell = environmentThreads.find((candidate) => candidate.id === ref.threadId);
+      return shell !== undefined && isSidebarThreadEligibleForFollowOnQueue(shell);
+    }) ?? false;
+  const isDraggingWorkingSidebarThread =
+    isDraggingEligibleSidebarThread && (!isServerThread || canQueueExistingThread);
+  const showDockedFollowOnQueue =
+    !isDraftHeroState && (followOnBeforeQueue.length > 0 || isDraggingWorkingSidebarThread);
+  // Each update is planned against the links the previous one leaves, so they run in order
+  // and stop at the first failure.
+  const applyFollowOnServerUpdates = async (updates: ReadonlyArray<FollowOnQueueServerUpdate>) => {
+    for (const update of updates) {
+      let result: { readonly _tag: string } | undefined;
+      if (update.kind === "clear") {
+        result = await clearThreadStartAfter({
+          environmentId,
+          input: { threadId: update.threadId, createdAt: new Date().toISOString() },
+        });
+      } else if (update.kind === "reorder" && update.startAfterThreadId !== null) {
+        result = await reorderThreadStartAfter({
+          environmentId,
+          input: {
+            threadId: update.threadId,
+            startAfterThreadId: update.startAfterThreadId,
+            createdAt: new Date().toISOString(),
+          },
+        });
+      } else if (update.kind === "set" && update.startAfterThreadId !== null) {
+        result = await setThreadStartAfter({
+          environmentId,
+          input: {
+            threadId: update.threadId,
+            startAfterThreadId: update.startAfterThreadId,
+            createdAt: new Date().toISOString(),
+          },
+        });
+      }
+      if (result?._tag === "Failure") return false;
+    }
+    return true;
+  };
+  const handleRemoveFollowOnQueueItem = (removedThreadId: ThreadId) => {
+    const plan = planFollowOnQueueRemove({
+      beforeQueue: followOnBeforeQueue,
+      afterQueue: followOnAfterQueue,
+      removedThreadId,
+      currentThreadId: isServerThread ? activeThreadId : null,
+    });
+    if (!plan) return;
+    void applyFollowOnServerUpdates(plan.serverUpdates);
+    if (!isServerThread) {
+      setDraftThreadContext(composerDraftTarget, {
+        startAfterThreadId: plan.nextPriorThreadId,
+      });
+    }
+  };
+  const handleRemoveFollowOnQueueItemStable = useStableCallback(handleRemoveFollowOnQueueItem);
+  const handleReorderFollowOnQueue = async (input: {
+    readonly movedThreadId: ThreadId;
+    readonly targetList: "before" | "after";
+    readonly targetIndex: number;
+  }) => {
+    const plan = planFollowOnQueueReorder({
+      beforeQueue: followOnBeforeQueue,
+      afterQueue: followOnAfterQueue,
+      ...input,
+      currentThreadId: isServerThread ? activeThreadId : null,
+    });
+    if (!plan) return false;
+    if (!isServerThread) {
+      setDraftThreadContext(composerDraftTarget, {
+        startAfterThreadId: plan.nextPriorThreadId,
+      });
+    }
+    return await applyFollowOnServerUpdates(plan.serverUpdates);
+  };
+  const handleReorderFollowOnQueueStable = useStableCallback(handleReorderFollowOnQueue);
+  const handleDropSidebarThreadIntoQueue = (
+    refs: ReadonlyArray<ScopedThreadRef>,
+    insertIndex: number,
+  ) => {
+    if (isServerThread && !canQueueExistingThread) return;
+    const droppedRef = refs.find((ref) => ref.environmentId === environmentId);
+    if (!droppedRef || droppedRef.threadId === activeThreadId) return;
+    const droppedShell = environmentThreads.find(
+      (candidate) => candidate.id === droppedRef.threadId,
+    );
+    if (!droppedShell || !isSidebarThreadEligibleForFollowOnQueue(droppedShell)) return;
+    const plan = planSidebarDropIntoFollowOnQueue({
+      beforeQueue: followOnBeforeQueue,
+      afterQueue: followOnAfterQueue,
+      droppedThread: toFollowOnQueueItem(droppedShell, messages),
+      insertIndex,
+      currentThreadId: isServerThread ? activeThreadId : null,
+    });
+    void applyFollowOnServerUpdates(plan.serverUpdates);
+    if (!isServerThread) {
+      setDraftThreadContext(composerDraftTarget, {
+        startAfterThreadId: plan.nextPriorThreadId,
+      });
+    }
+  };
+  const handleDropSidebarThreadIntoQueueStable = useStableCallback(
+    handleDropSidebarThreadIntoQueue,
+  );
+  const followOnDropAreaRef = useRef<HTMLDivElement | null>(null);
+  const followOnListRef = useRef<HTMLOListElement | null>(null);
+  const resolveCurrentFollowOnDropSlot = (pointerY: number): number | null => {
+    const itemElements =
+      followOnListRef.current?.querySelectorAll<HTMLElement>(
+        '[data-follow-on-queue-item="true"]',
+      ) ?? [];
+    const itemMidpoints = Array.from(itemElements, (el) => {
+      const rect = el.getBoundingClientRect();
+      return (rect.top + rect.bottom) / 2;
+    });
+    const dropAreaBottom = draftHeroComposerAnchorRef.current?.getBoundingClientRect().top ?? null;
+    return resolveFollowOnDropSlotIndex({
+      pointerY,
+      itemMidpoints,
+      dropAreaBottom,
+    });
+  };
+  const activeFollowOnDropSlotIndex = useThreadContextDropAreaSnapshot<number | null>(
+    followOnDropAreaRef,
+    (ghost) => (isDraggingWorkingSidebarThread ? resolveCurrentFollowOnDropSlot(ghost.y) : null),
+    null,
+  );
+  useThreadContextDrop(
+    followOnDropAreaRef,
+    environmentId,
+    `${displayedTimelineKey}:follow-on-area:${isDraggingWorkingSidebarThread ? "1" : "0"}`,
+    (refs) => {
+      const ghost = getThreadContextDragGhost();
+      const slotIndex =
+        ghost !== null
+          ? resolveCurrentFollowOnDropSlot(ghost.y)
+          : followOnBeforeQueue.length === 0
+            ? 0
+            : null;
+      if (slotIndex === null) return;
+      handleDropSidebarThreadIntoQueueStable(refs, slotIndex);
+    },
+  );
+  // Queued prompts sit under the wait-for list when that list is pinned above the composer.
+  const showQueuedTurnsInTimeline = hasQueuedTurns && !showDockedFollowOnQueue;
   // The end of the timeline holds the thread's present and next turns: what it is doing now,
   // its lifecycle status, guest messages awaiting you, then your queued messages.
   const timelineFooter =
@@ -3530,7 +3741,7 @@ export default function ChatView(props: ChatViewProps) {
     !hasThreadNow &&
     threadStatusLine === null &&
     pendingGuestMessageCount === 0 &&
-    !hasQueuedTurns &&
+    !showQueuedTurnsInTimeline &&
     missingWorkspace === null ? null : (
       <>
         {pendingHandoff === null ? null : (
@@ -3552,7 +3763,7 @@ export default function ChatView(props: ChatViewProps) {
             onFileOpen={openFileAttachmentStable}
           />
         ) : null}
-        {hasQueuedTurns ? queuedRunsControl : null}
+        {showQueuedTurnsInTimeline ? queuedRunsControl : null}
         {missingWorkspace !== null && activeThreadRef !== null ? (
           <MissingWorkspaceWarning
             thread={activeThreadRef}
@@ -3893,6 +4104,7 @@ export default function ChatView(props: ChatViewProps) {
                       <ThreadSyncStatus phase={shownThreadSyncPhase} />
                     )
                   }
+                  hiddenMessageIds={queuedRunMessageIds}
                   listRef={legendListRef}
                   runs={serverProjection?.runs ?? []}
                   latestRun={activeActivityRun}
@@ -3939,7 +4151,11 @@ export default function ChatView(props: ChatViewProps) {
                   onIsAtEndChange={onIsAtEndChangeStable}
                   onViewportAttach={attachTimelineViewport}
                   onFooterGrow={onTimelineFooterGrowStable}
-                  hideEmptyPlaceholder={isDraftHeroState || threadDetailLoading}
+                  hideEmptyPlaceholder={
+                    isDraftHeroState ||
+                    threadDetailLoading ||
+                    (showDockedFollowOnQueue && hasQueuedTurns)
+                  }
                   emptyPlaceholderInset={composerReservedHeight}
                   topFadeEnabled={!hasTimelineTopBanner}
                   {...(threadHistoryControls === undefined
@@ -3956,6 +4172,15 @@ export default function ChatView(props: ChatViewProps) {
                 />
               )}
             </div>
+
+            {isDraggingWorkingSidebarThread ? (
+              <div
+                ref={followOnDropAreaRef}
+                {...threadContextDropTargetProps()}
+                data-testid="follow-on-queue-thread-drop-area"
+                className="pointer-events-auto absolute inset-0 z-15"
+              />
+            ) : null}
 
             <div
               {...workspaceAreaProps(
@@ -3978,8 +4203,37 @@ export default function ChatView(props: ChatViewProps) {
               <div ref={draftHeroTransitionGroupRef} className="chat-composer-lane w-full">
                 <div
                   data-chat-composer-stack="true"
-                  className="group/composer-stack pointer-events-auto relative z-10 mx-auto w-full max-w-(--chat-content-max-width)"
+                  className={cn(
+                    "group/composer-stack relative z-10 mx-auto w-full max-w-(--chat-content-max-width)",
+                    isDraggingWorkingSidebarThread ? "pointer-events-none" : "pointer-events-auto",
+                  )}
                 >
+                  {showDockedFollowOnQueue ? (
+                    <div className="mt-5 mb-4">
+                      <FollowOnQueueSection
+                        section="before"
+                        environmentId={environmentId}
+                        beforeQueue={followOnBeforeQueue}
+                        afterQueue={followOnAfterQueue}
+                        isSidebarDragging={isDraggingWorkingSidebarThread}
+                        activeDropSlotIndex={activeFollowOnDropSlotIndex}
+                        listRef={followOnListRef}
+                        canOperate={canOperateThread}
+                        hasQueuedTurns={hasQueuedTurns}
+                        onRemoveItem={handleRemoveFollowOnQueueItemStable}
+                        onReorderQueue={handleReorderFollowOnQueueStable}
+                        onDropSidebarThread={
+                          !isServerThread || canQueueExistingThread
+                            ? handleDropSidebarThreadIntoQueueStable
+                            : undefined
+                        }
+                      />
+                    </div>
+                  ) : null}
+                  {showDockedFollowOnQueue && followOnBeforeQueue.length > 0 ? (
+                    <FollowOnWaitingDivider />
+                  ) : null}
+                  {showDockedFollowOnQueue && hasQueuedTurns ? queuedRunsControl : null}
                   {isDraftHeroState ? (
                     <div className="absolute inset-x-0 bottom-full">
                       <div
@@ -3990,6 +4244,29 @@ export default function ChatView(props: ChatViewProps) {
                             : undefined
                         }
                       >
+                        {followOnBeforeQueue.length > 0 || isDraggingWorkingSidebarThread ? (
+                          <div className="mb-8">
+                            <FollowOnQueueSection
+                              section="before"
+                              newThread
+                              environmentId={environmentId}
+                              beforeQueue={followOnBeforeQueue}
+                              afterQueue={followOnAfterQueue}
+                              isSidebarDragging={isDraggingWorkingSidebarThread}
+                              activeDropSlotIndex={activeFollowOnDropSlotIndex}
+                              listRef={followOnListRef}
+                              canOperate={canOperateThread}
+                              onRemoveItem={handleRemoveFollowOnQueueItemStable}
+                              onReorderQueue={handleReorderFollowOnQueueStable}
+                              onDropSidebarThread={handleDropSidebarThreadIntoQueueStable}
+                            />
+                            {followOnBeforeQueue.length > 0 ? (
+                              <div className="mt-4">
+                                <FollowOnWaitingDivider />
+                              </div>
+                            ) : null}
+                          </div>
+                        ) : null}
                         <DraftHeroHeadline
                           draftId={draftId}
                           activeProjectRef={activeProjectRef}
@@ -4000,7 +4277,7 @@ export default function ChatView(props: ChatViewProps) {
                   ) : null}
                   <div
                     ref={draftHeroComposerAnchorRef}
-                    className="relative z-10"
+                    className="pointer-events-auto relative z-10"
                     style={
                       forceExpandedMobileComposer
                         ? { viewTransitionName: MOBILE_COMPOSER_VIEW_TRANSITION_NAME }
@@ -4287,11 +4564,26 @@ export default function ChatView(props: ChatViewProps) {
                           </div>
                         </div>
                       </ComposerSurface.Shell>
-                      {isDraftHeroState && composerBannerItems.length > 0 ? (
+                      {isDraftHeroState &&
+                      (composerBannerItems.length > 0 || followOnAfterQueue.length > 0) ? (
                         // Out of flow, like the headline, so a notice never moves the centered composer.
                         // Short windows keep the notice in flow so it can use the space above.
-                        <div className="absolute inset-x-0 top-full flex flex-col gap-1 pt-4 [@media(max-height:34rem)]:static">
-                          <ComposerBannerStack items={composerBannerItems} detached />
+                        <div className="absolute inset-x-0 top-full flex flex-col gap-3 pt-8 [@media(max-height:34rem)]:static">
+                          {followOnAfterQueue.length > 0 ? (
+                            <FollowOnQueueSection
+                              section="after"
+                              newThread
+                              environmentId={environmentId}
+                              beforeQueue={followOnBeforeQueue}
+                              afterQueue={followOnAfterQueue}
+                              canOperate={canOperateThread}
+                              onRemoveItem={handleRemoveFollowOnQueueItemStable}
+                              onReorderQueue={handleReorderFollowOnQueueStable}
+                            />
+                          ) : null}
+                          {composerBannerItems.length > 0 ? (
+                            <ComposerBannerStack items={composerBannerItems} detached />
+                          ) : null}
                         </div>
                       ) : null}
                     </div>

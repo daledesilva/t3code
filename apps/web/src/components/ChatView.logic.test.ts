@@ -350,6 +350,26 @@ describe("hasServerAcknowledgedLocalDispatch", () => {
       }),
     ).toBe(true);
   });
+
+  it("acknowledges a held queued message on an idle follow-on thread", () => {
+    const localDispatch = createLocalDispatchSnapshot(
+      makeThread({ latestRun: null, runtime: readySession }),
+      { latestUserMessageId: null },
+    );
+
+    expect(
+      hasServerAcknowledgedLocalDispatch({
+        localDispatch,
+        phase: "ready",
+        latestRun: null,
+        latestUserMessageId: MessageId.make("message-follow-on"),
+        runtime: readySession,
+        hasPendingApproval: false,
+        hasPendingUserInput: false,
+        threadError: null,
+      }),
+    ).toBe(true);
+  });
 });
 
 describe("deriveCommittedServerUserMessageIds", () => {

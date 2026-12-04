@@ -61,6 +61,9 @@ import {
   setThreadAutoSettle,
   settleThread,
   snoozeThread,
+  setThreadStartAfter,
+  reorderThreadStartAfter,
+  clearThreadStartAfter,
   startThreadTurn,
   stopThreadSession,
   unarchiveThread,
@@ -323,6 +326,24 @@ export function createThreadEnvironmentAtoms<R, E>(
     unsnooze: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:unsnooze",
       execute: withShellReceipt(unsnoozeThread),
+      scheduler,
+      concurrency,
+    }),
+    setStartAfter: createEnvironmentCommand(runtime, {
+      label: "environment-data:commands:thread:set-start-after",
+      execute: withShellReceipt(setThreadStartAfter),
+      scheduler,
+      concurrency,
+    }),
+    reorderStartAfter: createEnvironmentCommand(runtime, {
+      label: "environment-data:commands:thread:reorder-start-after",
+      execute: withShellReceipt(reorderThreadStartAfter),
+      scheduler,
+      concurrency,
+    }),
+    clearStartAfter: createEnvironmentCommand(runtime, {
+      label: "environment-data:commands:thread:clear-start-after",
+      execute: withShellReceipt(clearThreadStartAfter),
       scheduler,
       concurrency,
     }),
@@ -682,6 +703,18 @@ export function createThreadEnvironmentAtoms<R, E>(
       })),
       "snooze",
     ),
+    setStartAfter: optimistic.wrap(commands.setStartAfter, (thread, input) => ({
+      ...thread,
+      startAfterThreadId: input.startAfterThreadId,
+    })),
+    reorderStartAfter: optimistic.wrap(commands.reorderStartAfter, (thread, input) => ({
+      ...thread,
+      startAfterThreadId: input.startAfterThreadId,
+    })),
+    clearStartAfter: optimistic.wrap(commands.clearStartAfter, (thread) => ({
+      ...thread,
+      startAfterThreadId: null,
+    })),
     setAutoSettle: optimistic.wrap(commands.setAutoSettle, (thread, input, now) => ({
       ...thread,
       autoSettleDisabledAt: input.enabled ? null : (thread.autoSettleDisabledAt ?? now),

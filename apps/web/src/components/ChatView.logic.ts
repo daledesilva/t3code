@@ -498,6 +498,7 @@ export function buildLocalDraftThread(
     archivedAt: null,
     settledOverride: null,
     settledAt: null,
+    startAfterThreadId: draftThread.startAfterThreadId ?? null,
     deletedAt: null,
   });
 }
@@ -1164,6 +1165,7 @@ export function hasServerAcknowledgedLocalDispatch(input: {
   }
 
   return (
+    latestUserMessageChanged ||
     latestRunChanged ||
     input.localDispatch.runtimeStatus !== (runtime?.status ?? null) ||
     input.localDispatch.runtimeUpdatedAt !== (runtime?.updatedAt ?? null)
@@ -1466,6 +1468,7 @@ export function deriveTimelineWorking(input: {
 export function planComposerTurn(input: {
   readonly messageText: string;
   readonly sendQueuesBehindSetup: boolean;
+  readonly hasStartAfterTrigger?: boolean;
   readonly isServerThread: boolean;
   readonly activeMessageCount: number;
   readonly sendEnvMode: DraftThreadEnvMode;
@@ -1516,12 +1519,15 @@ export function planComposerTurn(input: {
         : input.plainProjectBaseBranch || "HEAD",
     compactBeforeSend,
     turnDispatchMode:
-      compactBeforeSend || (input.sendQueuesBehindSetup && dispatchMode !== "steer")
+      compactBeforeSend ||
+      input.hasStartAfterTrigger ||
+      (input.sendQueuesBehindSetup && dispatchMode !== "steer")
         ? ("queue" as const)
         : dispatchMode,
     shouldQueueBehindActiveRun:
       compactBeforeSend ||
       input.sendQueuesBehindSetup ||
+      Boolean(input.hasStartAfterTrigger) ||
       (input.phase === "running" && dispatchMode === "queue"),
   };
 }

@@ -1070,6 +1070,7 @@ export function useComposerSend(input: ComposerSendInput) {
     } = planComposerTurn({
       messageText: messageTextForSend,
       sendQueuesBehindSetup,
+      hasStartAfterTrigger: Boolean(activeThread.startAfterThreadId),
       isServerThread,
       activeMessageCount,
       sendEnvMode,
@@ -1431,9 +1432,14 @@ export function useComposerSend(input: ComposerSendInput) {
         return;
       }
     }
+    const queuesBehindStartAfter =
+      Boolean(activeThread.startAfterThreadId) &&
+      !baseBranchForWorktree &&
+      multipleModelSelections === null &&
+      submissionIntent !== "background";
     if (sendQueuesBehindSetup) {
       setSetupQueueSendThreadKey(activeThreadKey);
-    } else if (isCurrentRouteThread()) {
+    } else if (isCurrentRouteThread() && !queuesBehindStartAfter) {
       beginLocalDispatch({
         providerInstanceId: ctxSelectedModelSelection.instanceId,
         preparingWorktree: multipleModelSelections !== null || Boolean(baseBranchForWorktree),
@@ -1605,6 +1611,9 @@ export function useComposerSend(input: ComposerSendInput) {
                       branch: activeThreadBranch,
                       worktreePath: activeThread.worktreePath,
                       createdAt: activeThread.createdAt,
+                      ...(activeThread.startAfterThreadId
+                        ? { startAfterThreadId: activeThread.startAfterThreadId }
+                        : {}),
                     },
                   }
                 : {}),

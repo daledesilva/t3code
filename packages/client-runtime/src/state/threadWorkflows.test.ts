@@ -254,6 +254,28 @@ describe("thread workflows", () => {
     },
   );
 
+  it("does not offer Resume for a follow-on thread waiting on its prior thread", () => {
+    const state = deriveThreadQueueWorkflowState({
+      thread: { id: "thread", activeProviderThreadId: null },
+      runs: [
+        {
+          id: "queued",
+          status: "queued",
+          userMessageId: "message",
+          ordinal: 1,
+          queueHeld: true,
+          queueHoldReasons: ["start_after"],
+        },
+      ],
+      messages: [{ id: "message", text: "Start after the prior thread" }],
+      providerThreads: [],
+      providerTurns: [],
+      providerSessions: [],
+    } as never);
+
+    expect(state.isHeld).toBe(false);
+  });
+
   it.each(["preparing", "starting", "running", "waiting"])(
     "does not offer send now while a turn is %s",
     (status) => {

@@ -87,6 +87,8 @@ import { vcsEnvironment, vcsBranchRevalidation } from "../../state/vcs";
 import { useSidebarLinkedIssueState } from "../../state/issues";
 import { useEnvironmentQuery } from "../../state/query";
 import { threadEnvironment } from "../../state/threads";
+import { useOrchestrationCommand } from "../../state/use-orchestration-command";
+import { requestEditFirstQueuedRun } from "../chat/FollowOnQueue";
 import {
   readEnvironmentScope,
   useEnvironmentScope,
@@ -1072,6 +1074,29 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     event.stopPropagation();
     onSettle(threadRef);
   };
+  const clearThreadStartAfter = useOrchestrationCommand(threadEnvironment.clearStartAfter);
+  const showUnqueueAction =
+    thread.startAfterThreadId != null && variantAction === "settle" && !props.preview;
+  const handleUnqueueClick = (event: ReactMouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    void (async () => {
+      const result = await clearThreadStartAfter({
+        environmentId: threadRef.environmentId,
+        input: {
+          threadId: threadRef.threadId,
+          createdAt: new Date().toISOString(),
+          pauseQueue: true,
+        },
+      });
+      if (result._tag === "Failure") return;
+      requestEditFirstQueuedRun(threadRef);
+      onThreadActivate(threadRef);
+    })();
+  };
+  const handleUnqueuePointerDown = (event: ReactPointerEvent) => {
+    event.stopPropagation();
+  };
   const handleActionPointerDown = (event: ReactPointerEvent) => {
     if (!event.isPrimary || event.button !== 0) return;
     event.stopPropagation();
@@ -1883,6 +1908,29 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                       <AlarmClockOffIcon className="mb-px size-3" />
                     </button>
                   )
+                ) : showUnqueueAction ? (
+                  <SharedTooltipTrigger
+                    side="right"
+                    render={
+                      <button
+                        type="button"
+                        aria-label={gt`Unqueue thread`}
+                        onClick={handleUnqueueClick}
+                        onPointerDown={handleUnqueuePointerDown}
+                        className={cn(
+                          "pointer-events-none absolute inset-y-0 right-0 -mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
+                          isWoke && "group-any-hover/sidebar-row:static",
+                        )}
+                      />
+                    }
+                    label={
+                      <>
+                        <T>Unqueue thread</T>
+                      </>
+                    }
+                  >
+                    <Undo2Icon className="mb-px size-3.5" />
+                  </SharedTooltipTrigger>
                 ) : !props.settlementSupported &&
                   (variantAction === "unsettle" || !showSnoozeButton) ? null : variantAction ===
                   "unsettle" ? (
@@ -2056,7 +2104,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     <RelativeTimeLabel timestamp={resolveThreadActivityTimestamp(thread)} />
                   ) : null}
                 </span>
-                {props.settlementSupported || showSnoozeButton || hasUnsentDraft ? (
+                {showUnqueueAction ||
+                props.settlementSupported ||
+                showSnoozeButton ||
+                hasUnsentDraft ? (
                   <span
                     className={cn(
                       // Mouse clicks leave Settle focused; focus-within would pin controls over
@@ -2093,7 +2144,28 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         environmentId={thread.environmentId}
                       />
                     ) : null}
-                    {props.settlementSupported ? (
+                    {showUnqueueAction ? (
+                      <SharedTooltipTrigger
+                        side="right"
+                        render={
+                          <button
+                            type="button"
+                            aria-label={gt`Unqueue thread`}
+                            onClick={handleUnqueueClick}
+                            onPointerDown={handleUnqueuePointerDown}
+                            className="-mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground hover:text-foreground"
+                          />
+                        }
+                        label={
+                          <>
+                            <T>Unqueue thread</T>
+                          </>
+                        }
+                      >
+                        <Undo2Icon className="size-3.5" />
+                        <T>Unqueue</T>
+                      </SharedTooltipTrigger>
+                    ) : props.settlementSupported ? (
                       <SharedTooltipTrigger
                         side="right"
                         render={

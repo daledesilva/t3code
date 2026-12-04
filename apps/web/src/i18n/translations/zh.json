@@ -8351,8 +8351,8 @@
   "62a79f2a27bb1017": ["回复 ", ["titles"]],
   "4735b9b3b4d00deb": "正在回复",
   "10f20fe7ed18a8e2": "取消回复",
-  "182c64ae061c044a": "The thread is paused until you save, cancel, or reorder this prompt.",
-  "d79e6c9768a2b5a7": "The AI will pause once it reaches this prompt if it is still being edited.",
+  "182c64ae061c044a": "在保存、取消或重新排序此提示词之前，对话将保持暂停。",
+  "d79e6c9768a2b5a7": "如果执行到此提示词时仍在编辑中，AI 将暂停。",
   "c2ed9fa66ed5d5c6": ["无法获取“", ["name"], "”的路径"],
   "b5971dabf86941ef": "请改为用 @ 输入文件夹路径。",
   "bbe74fb72b580e54": "无法添加文件夹",
@@ -8521,7 +8521,7 @@
   "cd358c393d027b01": "未找到技能。试试输入 / 浏览提供方命令。",
   "9b58ae686ab3c847": "没有匹配的文件或文件夹。",
   "c073826b4a985c97": "没有匹配的命令。",
-  "2b9e744bb2c41dcf": ["Revert to ", ["model"]],
+  "2b9e744bb2c41dcf": ["恢复为 ", ["model"]],
   "4d6e99a8f2d89906": "打开提供方设置",
   "4a2910e1cc245da8": "没有可用的提供方",
   "bfe31dadc9126bc6": "复制 Codex 反馈会话 ID 时剪贴板 API 不可用。",
@@ -8688,37 +8688,34 @@
   "5c40f1cc9782862d": "点击显示账户",
   "e8077c880effb48e": "点击隐藏账户",
   "6df4c22a9ae17336": "管理用量",
-  "8f96c1efe4a7bd58": "Context implications",
+  "8f96c1efe4a7bd58": "上下文影响",
   "9d8374ca168bb609": "上下文",
   "8f26e3a2605b17dc": "新会话",
   "0196fa9fb2fd740e": "增量上下文交接",
   "14e5d5233a1a0e42": "上下文交接",
   "ac70fd78e60d9865": "此提示词将开启全新会话，不包含之前的对话上下文。",
   "9f67e8d73a27ab8b": [
-    "Will summarize new additions to this conversation since",
-    " ",
+    "将总结自上次使用 ",
     {
       "i": 1,
       "v": "v"
     },
-    " was last used."
+    " 以来此对话中的新增内容。"
   ],
   "548aa92e2b4db96a": [
-    "Will summarize the conversation up to this point to hand off to",
-    " ",
+    "将总结截至目前的对话内容以交接给 ",
     {
       "i": 1,
       "v": "v"
     },
-    "."
+    "。"
   ],
   "a3aca42dce485f8a": [
-    "Prompt caching will start fresh for ",
     {
       "i": 1,
       "v": "v"
     },
-    "."
+    " 的提示词缓存将重新开始。"
   ],
   "afdcf9a76edcdcff": [["additions"], " 处新增，", ["deletions"], " 处删除"],
   "4c363d865e9f082e": "选择项目",
@@ -9237,8 +9234,8 @@
   "ae51240f58f43cb1": "独立运行",
   "6e213186f9f6f071": "打开父会话",
   "660cc8dae49b790d": "无法发送排队消息",
-  "118eda18a7f1ecff": "Could not stop queue here",
-  "e35abb38f83618eb": "Could not cancel queue stop",
+  "118eda18a7f1ecff": "无法在此处停止队列",
+  "e35abb38f83618eb": "无法取消队列停止",
   "c2d2854c41d42826": [
     [
       "count",
@@ -9260,11 +9257,11 @@
   "916d94493a523a44": "取消编辑排队消息",
   "a9c0add2f73225a3": ["在输入框中编辑 (", ["shortcut"], ")"],
   "36a859115a6595f4": "在输入框中编辑",
-  "e4b2c52a5ab2fcf9": "Queue interrupted",
-  "b710ac00f0196d8c": "Stops here",
-  "02fcf54c16fbf66b": "Reorder queue stop",
+  "e4b2c52a5ab2fcf9": "队列已中断",
+  "b710ac00f0196d8c": "在此停止",
+  "02fcf54c16fbf66b": "调整队列停止位置",
   "d636ea8968d17cf4": "编辑排队消息",
-  "831ea314000b73be": "Reorder queued message",
+  "831ea314000b73be": "重新排序排队消息",
   "2dc9aa6d357cd5bd": "移除排队消息",
   "c40dd083ef2241c1": "收起",
   "5d10a3131a8d5949": "自动化",
@@ -9275,8 +9272,8 @@
   "49414ffb9aed57ab": "从队列中移除",
   "f6d95832e6e94fec": "与下一条队列消息合并",
   "6b76aed521a09798": "合并",
-  "7668a232243dd4f9": "Stop the queue before this message",
-  "fd6dff86c8b42044": "Stop here",
+  "7668a232243dd4f9": "在此消息前停止队列",
+  "fd6dff86c8b42044": "在此停止",
   "de5c52c3f47ff209": "由 T3 Code 发送",
   "ded43a280aed9f20": "打开会话",
   "7635dd64bbbe10ec": "打开自动化",

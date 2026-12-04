@@ -9230,8 +9230,8 @@
   "62a79f2a27bb1017": ["Antwort auf ", ["titles"]],
   "4735b9b3b4d00deb": "Antwort auf",
   "10f20fe7ed18a8e2": "Antwort abbrechen",
-  "182c64ae061c044a": "The thread is paused until you save, cancel, or reorder this prompt.",
-  "d79e6c9768a2b5a7": "The AI will pause once it reaches this prompt if it is still being edited.",
+  "182c64ae061c044a": "Der Thread ist pausiert, bis du diesen Prompt speicherst, abbrichst oder neu anordnest.",
+  "d79e6c9768a2b5a7": "Die KI pausiert, sobald sie diesen Prompt erreicht, falls er dann noch bearbeitet wird.",
   "c2ed9fa66ed5d5c6": ["Der Pfad von „", ["name"], "“ konnte nicht ermittelt werden"],
   "b5971dabf86941ef": "Gib den Ordnerpfad stattdessen mit @ ein.",
   "bbe74fb72b580e54": "Ordner kann nicht hinzugefügt werden",
@@ -9401,7 +9401,7 @@
   "cd358c393d027b01": "Keine Skills gefunden. Mit / kannst du Anbieterbefehle durchsuchen.",
   "9b58ae686ab3c847": "Keine passenden Dateien oder Ordner.",
   "c073826b4a985c97": "Kein passender Befehl.",
-  "2b9e744bb2c41dcf": ["Revert to ", ["model"]],
+  "2b9e744bb2c41dcf": ["Zurücksetzen auf ", ["model"]],
   "4d6e99a8f2d89906": "Anbietereinstellungen öffnen",
   "4a2910e1cc245da8": "Kein Anbieter verfügbar",
   "bfe31dadc9126bc6": "Die Zwischenablage-API ist beim Kopieren der Codex-Feedback-Thread-ID nicht verfügbar.",
@@ -9591,37 +9591,35 @@
   "5c40f1cc9782862d": "Klicken, um das Konto anzuzeigen",
   "e8077c880effb48e": "Klicken, um das Konto auszublenden",
   "6df4c22a9ae17336": "Nutzung verwalten",
-  "8f96c1efe4a7bd58": "Context implications",
+  "8f96c1efe4a7bd58": "Kontextauswirkungen",
   "9d8374ca168bb609": "Kontext",
   "8f26e3a2605b17dc": "Neue Sitzung",
   "0196fa9fb2fd740e": "Delta-Kontextübergabe",
   "14e5d5233a1a0e42": "Kontextübergabe",
   "ac70fd78e60d9865": "Dieser Prompt startet eine neue Sitzung ohne früheren Gesprächskontext.",
   "9f67e8d73a27ab8b": [
-    "Will summarize new additions to this conversation since",
-    " ",
+    "Fasst neue Ergänzungen dieser Unterhaltung zusammen, seit ",
     {
       "i": 1,
       "v": "v"
     },
-    " was last used."
+    " zuletzt verwendet wurde."
   ],
   "548aa92e2b4db96a": [
-    "Will summarize the conversation up to this point to hand off to",
-    " ",
+    "Fasst die Unterhaltung bis zu diesem Punkt für die Übergabe an ",
     {
       "i": 1,
       "v": "v"
     },
-    "."
+    " zusammen."
   ],
   "a3aca42dce485f8a": [
-    "Prompt caching will start fresh for ",
+    "Das Prompt-Caching startet für ",
     {
       "i": 1,
       "v": "v"
     },
-    "."
+    " neu."
   ],
   "afdcf9a76edcdcff": [["additions"], " Hinzufügungen, ", ["deletions"], " Löschungen"],
   "4c363d865e9f082e": "Projekt wählen",
@@ -10155,8 +10153,8 @@
   "ae51240f58f43cb1": "Läuft eigenständig",
   "6e213186f9f6f071": "Übergeordnetes Element öffnen",
   "660cc8dae49b790d": "Eingereihte Nachricht konnte nicht gesendet werden",
-  "118eda18a7f1ecff": "Could not stop queue here",
-  "e35abb38f83618eb": "Could not cancel queue stop",
+  "118eda18a7f1ecff": "Warteschlange konnte hier nicht angehalten werden",
+  "e35abb38f83618eb": "Warteschlangen-Stopp konnte nicht abgebrochen werden",
   "c2d2854c41d42826": [
     [
       "count",
@@ -10193,11 +10191,11 @@
   "916d94493a523a44": "Bearbeiten der eingereihten Nachricht abbrechen",
   "a9c0add2f73225a3": ["Im Eingabefeld bearbeiten (", ["shortcut"], ")"],
   "36a859115a6595f4": "Im Eingabefeld bearbeiten",
-  "e4b2c52a5ab2fcf9": "Queue interrupted",
-  "b710ac00f0196d8c": "Stops here",
-  "02fcf54c16fbf66b": "Reorder queue stop",
+  "e4b2c52a5ab2fcf9": "Warteschlange unterbrochen",
+  "b710ac00f0196d8c": "Stoppt hier",
+  "02fcf54c16fbf66b": "Warteschlangen-Stopp neu anordnen",
   "d636ea8968d17cf4": "Eingereihte Nachricht bearbeiten",
-  "831ea314000b73be": "Reorder queued message",
+  "831ea314000b73be": "Eingereihte Nachricht neu anordnen",
   "2dc9aa6d357cd5bd": "Eingereihte Nachricht entfernen",
   "c40dd083ef2241c1": "Weniger anzeigen",
   "5d10a3131a8d5949": "Automatisierung",
@@ -10208,8 +10206,8 @@
   "49414ffb9aed57ab": "Aus der Warteschlange entfernen",
   "f6d95832e6e94fec": "Mit der nächsten Nachricht in der Warteschlange zusammenführen",
   "6b76aed521a09798": "Zusammenführen",
-  "7668a232243dd4f9": "Stop the queue before this message",
-  "fd6dff86c8b42044": "Stop here",
+  "7668a232243dd4f9": "Warteschlange vor dieser Nachricht anhalten",
+  "fd6dff86c8b42044": "Hier anhalten",
   "de5c52c3f47ff209": "Von T3 Code gesendet",
   "ded43a280aed9f20": "Thread öffnen",
   "7635dd64bbbe10ec": "Automatisierung öffnen",

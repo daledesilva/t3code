@@ -8563,8 +8563,8 @@
   "62a79f2a27bb1017": [["titles"], "에 답장하는 중"],
   "4735b9b3b4d00deb": "답장 대상",
   "10f20fe7ed18a8e2": "답장 취소",
-  "182c64ae061c044a": "The thread is paused until you save, cancel, or reorder this prompt.",
-  "d79e6c9768a2b5a7": "The AI will pause once it reaches this prompt if it is still being edited.",
+  "182c64ae061c044a": "이 프롬프트를 저장, 취소 또는 순서 변경할 때까지 스레드가 일시 중지됩니다.",
+  "d79e6c9768a2b5a7": "이 프롬프트에 도달했을 때 아직 편집 중이면 AI가 일시 중지됩니다.",
   "c2ed9fa66ed5d5c6": ["\"", ["name"], "\"의 경로를 가져올 수 없습니다"],
   "b5971dabf86941ef": "대신 @와 함께 폴더 경로를 입력하세요.",
   "bbe74fb72b580e54": "폴더를 추가할 수 없습니다",
@@ -8729,7 +8729,7 @@
   "cd358c393d027b01": "스킬을 찾을 수 없습니다. 제공자 명령을 둘러보려면 /를 입력하세요.",
   "9b58ae686ab3c847": "일치하는 파일이나 폴더가 없습니다.",
   "c073826b4a985c97": "일치하는 명령이 없습니다.",
-  "2b9e744bb2c41dcf": ["Revert to ", ["model"]],
+  "2b9e744bb2c41dcf": [["model"], "으로 되돌리기"],
   "4d6e99a8f2d89906": "제공자 설정 열기",
   "4a2910e1cc245da8": "사용 가능한 제공자 없음",
   "bfe31dadc9126bc6": "Codex 피드백 스레드 ID를 복사하는 중 클립보드 API를 사용할 수 없습니다.",
@@ -8908,37 +8908,32 @@
   "5c40f1cc9782862d": "클릭하여 계정 표시",
   "e8077c880effb48e": "클릭하여 계정 숨기기",
   "6df4c22a9ae17336": "사용량 관리",
-  "8f96c1efe4a7bd58": "Context implications",
+  "8f96c1efe4a7bd58": "컨텍스트 영향",
   "9d8374ca168bb609": "컨텍스트",
   "8f26e3a2605b17dc": "새 세션",
   "0196fa9fb2fd740e": "델타 컨텍스트 핸드오프",
   "14e5d5233a1a0e42": "컨텍스트 핸드오프",
   "ac70fd78e60d9865": "이 프롬프트는 이전 대화 컨텍스트 없이 새 세션을 시작합니다.",
   "9f67e8d73a27ab8b": [
-    "Will summarize new additions to this conversation since",
-    " ",
     {
       "i": 1,
       "v": "v"
     },
-    " was last used."
+    "이(가) 마지막으로 사용된 이후 이 대화에 추가된 내용을 요약합니다."
   ],
   "548aa92e2b4db96a": [
-    "Will summarize the conversation up to this point to hand off to",
-    " ",
     {
       "i": 1,
       "v": "v"
     },
-    "."
+    "에 전달하기 위해 지금까지의 대화를 요약합니다."
   ],
   "a3aca42dce485f8a": [
-    "Prompt caching will start fresh for ",
     {
       "i": 1,
       "v": "v"
     },
-    "."
+    "의 프롬프트 캐싱이 새로 시작됩니다."
   ],
   "afdcf9a76edcdcff": ["추가 ", ["additions"], "개, 삭제 ", ["deletions"], "개"],
   "4c363d865e9f082e": "프로젝트 선택",
@@ -9453,8 +9448,8 @@
   "ae51240f58f43cb1": "독립적으로 실행",
   "6e213186f9f6f071": "상위 항목 열기",
   "660cc8dae49b790d": "대기 중인 메시지를 보낼 수 없습니다",
-  "118eda18a7f1ecff": "Could not stop queue here",
-  "e35abb38f83618eb": "Could not cancel queue stop",
+  "118eda18a7f1ecff": "여기에서 대기열을 중지할 수 없습니다",
+  "e35abb38f83618eb": "대기열 중지를 취소할 수 없습니다",
   "c2d2854c41d42826": [
     [
       "count",
@@ -9476,11 +9471,11 @@
   "916d94493a523a44": "대기열 메시지 편집 취소",
   "a9c0add2f73225a3": ["입력창에서 편집(", ["shortcut"], ")"],
   "36a859115a6595f4": "입력창에서 편집",
-  "e4b2c52a5ab2fcf9": "Queue interrupted",
-  "b710ac00f0196d8c": "Stops here",
-  "02fcf54c16fbf66b": "Reorder queue stop",
+  "e4b2c52a5ab2fcf9": "대기열이 중단됨",
+  "b710ac00f0196d8c": "여기서 중지",
+  "02fcf54c16fbf66b": "대기열 중지 위치 변경",
   "d636ea8968d17cf4": "대기열 메시지 편집",
-  "831ea314000b73be": "Reorder queued message",
+  "831ea314000b73be": "대기열 메시지 순서 변경",
   "2dc9aa6d357cd5bd": "대기열 메시지 제거",
   "c40dd083ef2241c1": "간략히 보기",
   "5d10a3131a8d5949": "자동화",
@@ -9491,8 +9486,8 @@
   "49414ffb9aed57ab": "대기열에서 제거",
   "f6d95832e6e94fec": "다음 대기열 메시지와 병합",
   "6b76aed521a09798": "병합",
-  "7668a232243dd4f9": "Stop the queue before this message",
-  "fd6dff86c8b42044": "Stop here",
+  "7668a232243dd4f9": "이 메시지 앞에서 대기열 중지",
+  "fd6dff86c8b42044": "여기서 중지",
   "de5c52c3f47ff209": "T3 Code에서 보냄",
   "ded43a280aed9f20": "스레드 열기",
   "7635dd64bbbe10ec": "자동화 열기",

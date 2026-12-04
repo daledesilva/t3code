@@ -9181,8 +9181,8 @@
   "62a79f2a27bb1017": ["Respondendo a ", ["titles"]],
   "4735b9b3b4d00deb": "Respondendo a",
   "10f20fe7ed18a8e2": "Cancelar resposta",
-  "182c64ae061c044a": "The thread is paused until you save, cancel, or reorder this prompt.",
-  "d79e6c9768a2b5a7": "The AI will pause once it reaches this prompt if it is still being edited.",
+  "182c64ae061c044a": "O tópico fica pausado até você salvar, cancelar ou reordenar este prompt.",
+  "d79e6c9768a2b5a7": "A IA pausará ao chegar neste prompt se ele ainda estiver sendo editado.",
   "c2ed9fa66ed5d5c6": ["Não foi possível obter o caminho de \"", ["name"], "\""],
   "b5971dabf86941ef": "Digite o caminho da pasta com @.",
   "bbe74fb72b580e54": "Não foi possível adicionar a pasta",
@@ -9352,7 +9352,7 @@
   "cd358c393d027b01": "Nenhuma skill encontrada. Use / para ver os comandos do provedor.",
   "9b58ae686ab3c847": "Nenhum arquivo ou pasta correspondente.",
   "c073826b4a985c97": "Nenhum comando correspondente.",
-  "2b9e744bb2c41dcf": ["Revert to ", ["model"]],
+  "2b9e744bb2c41dcf": ["Reverter para ", ["model"]],
   "4d6e99a8f2d89906": "Abrir configurações do provedor",
   "4a2910e1cc245da8": "Nenhum provedor disponível",
   "bfe31dadc9126bc6": "A API da área de transferência não está disponível ao copiar o ID da thread de feedback do Codex.",
@@ -9537,24 +9537,22 @@
   "5c40f1cc9782862d": "Clique para revelar a conta",
   "e8077c880effb48e": "Clique para ocultar a conta",
   "6df4c22a9ae17336": "Gerenciar uso",
-  "8f96c1efe4a7bd58": "Context implications",
+  "8f96c1efe4a7bd58": "Implicações de contexto",
   "9d8374ca168bb609": "Contexto",
   "8f26e3a2605b17dc": "Nova sessão",
   "0196fa9fb2fd740e": "Transferência incremental de contexto",
   "14e5d5233a1a0e42": "Transferência de contexto",
   "ac70fd78e60d9865": "Este prompt inicia uma nova sessão sem o contexto anterior da conversa.",
   "9f67e8d73a27ab8b": [
-    "Will summarize new additions to this conversation since",
-    " ",
+    "Resumirá as novas adições desta conversa desde a última vez que ",
     {
       "i": 1,
       "v": "v"
     },
-    " was last used."
+    " foi usado."
   ],
   "548aa92e2b4db96a": [
-    "Will summarize the conversation up to this point to hand off to",
-    " ",
+    "Resumirá a conversa até este ponto para transferir para ",
     {
       "i": 1,
       "v": "v"
@@ -9562,7 +9560,7 @@
     "."
   ],
   "a3aca42dce485f8a": [
-    "Prompt caching will start fresh for ",
+    "O cache de prompts começará do zero para ",
     {
       "i": 1,
       "v": "v"
@@ -10099,8 +10097,8 @@
   "ae51240f58f43cb1": "Roda por conta própria",
   "6e213186f9f6f071": "Abrir thread pai",
   "660cc8dae49b790d": "Não foi possível enviar a mensagem na fila",
-  "118eda18a7f1ecff": "Could not stop queue here",
-  "e35abb38f83618eb": "Could not cancel queue stop",
+  "118eda18a7f1ecff": "Não foi possível parar a fila aqui",
+  "e35abb38f83618eb": "Não foi possível cancelar a parada da fila",
   "c2d2854c41d42826": [
     [
       "count",
@@ -10123,11 +10121,11 @@
   "916d94493a523a44": "Cancelar a edição da mensagem na fila",
   "a9c0add2f73225a3": ["Editar no editor de mensagens (", ["shortcut"], ")"],
   "36a859115a6595f4": "Editar no editor de mensagens",
-  "e4b2c52a5ab2fcf9": "Queue interrupted",
-  "b710ac00f0196d8c": "Stops here",
-  "02fcf54c16fbf66b": "Reorder queue stop",
+  "e4b2c52a5ab2fcf9": "Fila interrompida",
+  "b710ac00f0196d8c": "Para aqui",
+  "02fcf54c16fbf66b": "Reordenar parada da fila",
   "d636ea8968d17cf4": "Editar mensagem na fila",
-  "831ea314000b73be": "Reorder queued message",
+  "831ea314000b73be": "Reordenar mensagem na fila",
   "2dc9aa6d357cd5bd": "Remover mensagem da fila",
   "c40dd083ef2241c1": "Mostrar menos",
   "5d10a3131a8d5949": "Automação",
@@ -10138,8 +10136,8 @@
   "49414ffb9aed57ab": "Remover da fila",
   "f6d95832e6e94fec": "Mesclar com a próxima mensagem na fila",
   "6b76aed521a09798": "Mesclar",
-  "7668a232243dd4f9": "Stop the queue before this message",
-  "fd6dff86c8b42044": "Stop here",
+  "7668a232243dd4f9": "Parar a fila antes desta mensagem",
+  "fd6dff86c8b42044": "Parar aqui",
   "de5c52c3f47ff209": "Enviado pelo T3 Code",
   "ded43a280aed9f20": "Abrir thread",
   "7635dd64bbbe10ec": "Abrir automação",

@@ -9141,8 +9141,8 @@
   "62a79f2a27bb1017": ["Respondiendo a ", ["titles"]],
   "4735b9b3b4d00deb": "Respondiendo a",
   "10f20fe7ed18a8e2": "Cancelar respuesta",
-  "182c64ae061c044a": "The thread is paused until you save, cancel, or reorder this prompt.",
-  "d79e6c9768a2b5a7": "The AI will pause once it reaches this prompt if it is still being edited.",
+  "182c64ae061c044a": "El hilo está en pausa hasta que guardes, canceles o reordenes este prompt.",
+  "d79e6c9768a2b5a7": "La IA se pausará al llegar a este prompt si todavía se está editando.",
   "c2ed9fa66ed5d5c6": ["No se pudo obtener la ruta de \"", ["name"], "\""],
   "b5971dabf86941ef": "Escribe la ruta de la carpeta con @ en su lugar.",
   "bbe74fb72b580e54": "No se puede añadir la carpeta",
@@ -9312,7 +9312,7 @@
   "cd358c393d027b01": "No se encontraron skills. Prueba con / para explorar los comandos del proveedor.",
   "9b58ae686ab3c847": "No hay archivos ni carpetas que coincidan.",
   "c073826b4a985c97": "Ningún comando coincide.",
-  "2b9e744bb2c41dcf": ["Revert to ", ["model"]],
+  "2b9e744bb2c41dcf": ["Revertir a ", ["model"]],
   "4d6e99a8f2d89906": "Abrir ajustes del proveedor",
   "4a2910e1cc245da8": "No hay ningún proveedor disponible",
   "bfe31dadc9126bc6": "La API del portapapeles no está disponible al copiar el ID del hilo de comentarios de Codex.",
@@ -9497,24 +9497,22 @@
   "5c40f1cc9782862d": "Clic para mostrar la cuenta",
   "e8077c880effb48e": "Clic para ocultar la cuenta",
   "6df4c22a9ae17336": "Gestionar uso",
-  "8f96c1efe4a7bd58": "Context implications",
+  "8f96c1efe4a7bd58": "Implicaciones del contexto",
   "9d8374ca168bb609": "Contexto",
   "8f26e3a2605b17dc": "Nueva sesión",
   "0196fa9fb2fd740e": "Transferencia de contexto incremental",
   "14e5d5233a1a0e42": "Transferencia de contexto",
   "ac70fd78e60d9865": "Este prompt inicia una nueva sesión sin el contexto previo de la conversación.",
   "9f67e8d73a27ab8b": [
-    "Will summarize new additions to this conversation since",
-    " ",
+    "Resumirá las novedades de esta conversación desde la última vez que se usó ",
     {
       "i": 1,
       "v": "v"
     },
-    " was last used."
+    "."
   ],
   "548aa92e2b4db96a": [
-    "Will summarize the conversation up to this point to hand off to",
-    " ",
+    "Resumirá la conversación hasta este punto para pasarla a ",
     {
       "i": 1,
       "v": "v"
@@ -9522,7 +9520,7 @@
     "."
   ],
   "a3aca42dce485f8a": [
-    "Prompt caching will start fresh for ",
+    "El almacenamiento en caché de prompts empezará de cero para ",
     {
       "i": 1,
       "v": "v"
@@ -10058,8 +10056,8 @@
   "ae51240f58f43cb1": "Se ejecuta por su cuenta",
   "6e213186f9f6f071": "Abrir el principal",
   "660cc8dae49b790d": "No se pudo enviar el mensaje en cola",
-  "118eda18a7f1ecff": "Could not stop queue here",
-  "e35abb38f83618eb": "Could not cancel queue stop",
+  "118eda18a7f1ecff": "No se pudo detener la cola aquí",
+  "e35abb38f83618eb": "No se pudo cancelar la pausa de la cola",
   "c2d2854c41d42826": [
     [
       "count",
@@ -10082,11 +10080,11 @@
   "916d94493a523a44": "Cancelar la edición del mensaje en cola",
   "a9c0add2f73225a3": ["Editar en el cuadro de mensaje (", ["shortcut"], ")"],
   "36a859115a6595f4": "Editar en el cuadro de mensaje",
-  "e4b2c52a5ab2fcf9": "Queue interrupted",
-  "b710ac00f0196d8c": "Stops here",
-  "02fcf54c16fbf66b": "Reorder queue stop",
+  "e4b2c52a5ab2fcf9": "Cola interrumpida",
+  "b710ac00f0196d8c": "Se detiene aquí",
+  "02fcf54c16fbf66b": "Reordenar parada de la cola",
   "d636ea8968d17cf4": "Editar mensaje en cola",
-  "831ea314000b73be": "Reorder queued message",
+  "831ea314000b73be": "Reordenar mensaje en cola",
   "2dc9aa6d357cd5bd": "Quitar mensaje en cola",
   "c40dd083ef2241c1": "Mostrar menos",
   "5d10a3131a8d5949": "Automatización",
@@ -10097,8 +10095,8 @@
   "49414ffb9aed57ab": "Quitar de la cola",
   "f6d95832e6e94fec": "Combinar con el siguiente mensaje en cola",
   "6b76aed521a09798": "Combinar",
-  "7668a232243dd4f9": "Stop the queue before this message",
-  "fd6dff86c8b42044": "Stop here",
+  "7668a232243dd4f9": "Detener la cola antes de este mensaje",
+  "fd6dff86c8b42044": "Detener aquí",
   "de5c52c3f47ff209": "Enviado por T3 Code",
   "ded43a280aed9f20": "Abrir hilo",
   "7635dd64bbbe10ec": "Abrir automatización",

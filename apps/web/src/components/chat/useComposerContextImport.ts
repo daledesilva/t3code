@@ -44,10 +44,9 @@ import {
 import { assetEnvironment } from "~/state/assets";
 import { copiedComposerAttachmentFile } from "~/lib/copiedComposerAttachments";
 import {
-  changeQuestionAttachmentPreparation,
   countQuestionAttachments,
+  holdQuestionAttachmentPreparation,
   questionAttachmentDraftId,
-  useQuestionAttachmentPreparation,
 } from "../../questionAttachments";
 import { collectInlineContextIds } from "../../lib/composerContextReferences";
 import { elementContextToPreviewAnnotation } from "../../lib/elementContext";
@@ -99,6 +98,7 @@ export function useComposerContextImport(input: {
   readonly attachmentDraftTarget: ChatComposerProps["composerDraftTarget"];
   readonly attachmentTargetKey: string;
   readonly questionAttachmentTarget: DraftId | null;
+  readonly questionRequestKeys?: ReadonlyArray<DraftId> | undefined;
   readonly pendingUserInputs: ReadonlyArray<PendingUserInput>;
   readonly composerContextRecords: ComposerDraftContextRecords;
   readonly composerImages: ReadonlyArray<ComposerImageAttachment>;
@@ -118,6 +118,7 @@ export function useComposerContextImport(input: {
     attachmentDraftTarget,
     attachmentTargetKey,
     questionAttachmentTarget,
+    questionRequestKeys,
     pendingUserInputs,
     composerContextRecords,
     composerImages,
@@ -146,18 +147,20 @@ export function useComposerContextImport(input: {
   const countReservedAttachments = () => {
     const questionRequest = pendingUserInputs[0];
     const otherQuestionKeys =
-      questionAttachmentTarget && questionRequest && activeThreadId
-        ? questionRequest.questions
-            .map((question) =>
-              questionAttachmentDraftId(
-                environmentId,
-                activeThreadId,
-                questionRequest.requestId,
-                question.id,
-              ),
-            )
-            .filter((key) => key !== questionAttachmentTarget)
-        : [];
+      questionAttachmentTarget && questionRequestKeys && questionRequestKeys.length > 0
+        ? questionRequestKeys.filter((key) => key !== questionAttachmentTarget)
+        : questionAttachmentTarget && questionRequest && activeThreadId
+          ? questionRequest.questions
+              .map((question) =>
+                questionAttachmentDraftId(
+                  environmentId,
+                  activeThreadId,
+                  questionRequest.requestId,
+                  question.id,
+                ),
+              )
+              .filter((key) => key !== questionAttachmentTarget)
+          : [];
     const draft = getComposerDraft(attachmentDraftTarget);
     return (
       (draft?.images.length ?? 0) +
@@ -179,7 +182,7 @@ export function useComposerContextImport(input: {
     record: Extract<ComposerContextRecord, { kind: "image" | "file" }>,
     localId: string,
     sourceEnvironmentId: EnvironmentId,
-    releaseQuestionPreparation: () => void,
+    questionPreparation: ReturnType<typeof holdQuestionAttachmentPreparation> | null,
   ) => {
     const fail = (reason: string) => {
       toastManager.add({
@@ -235,10 +238,8 @@ export function useComposerContextImport(input: {
           }
         : null;
     const ownsAttachment = () => {
-      // Resolving the question clears its preparation slot along with its draft.
-      if (questionAttachmentTarget) {
-        return questionAttachmentTarget in useQuestionAttachmentPreparation.getState().counts;
-      }
+      // Resolving the question or setting its attachments aside ends the slot this holds.
+      if (questionPreparation) return questionPreparation.owns();
       // An annotation can own a screenshot without a separate image chip.
       const draft = getComposerDraft(composerDraftTarget);
       const references = new Set(collectInlineContextIds(draft?.prompt ?? ""));
@@ -269,7 +270,7 @@ export function useComposerContextImport(input: {
       fail(m(msg("The attachment limit has been reached.")));
       return;
     }
-    releaseQuestionPreparation();
+    questionPreparation?.release();
     if (stagedImage) {
       const image = { ...stagedImage, previewUrl: URL.createObjectURL(file) };
       const accepted = addComposerDraftImages(attachmentDraftTarget, [image], {
@@ -311,24 +312,16 @@ export function useComposerContextImport(input: {
     const importTargetKey = attachmentTargetKey;
     pendingDraftWork.begin(importTargetKey);
     const releaseRequests = questionRequests ? appAtomRegistry.mount(questionRequests) : undefined;
-    let preparingQuestion = questionAttachmentTarget !== null;
-    if (questionAttachmentTarget) changeQuestionAttachmentPreparation(questionAttachmentTarget, 1);
-    const releaseQuestionPreparation = () => {
-      if (questionAttachmentTarget && preparingQuestion) {
-        preparingQuestion = false;
-        changeQuestionAttachmentPreparation(questionAttachmentTarget, -1);
-      }
-    };
-    await runAttachmentImport(
-      record,
-      localId,
-      sourceEnvironmentId,
-      releaseQuestionPreparation,
-    ).finally(() => {
-      releaseQuestionPreparation();
-      releaseRequests?.();
-      pendingDraftWork.end(importTargetKey);
-    });
+    const questionPreparation = questionAttachmentTarget
+      ? holdQuestionAttachmentPreparation(questionAttachmentTarget)
+      : null;
+    await runAttachmentImport(record, localId, sourceEnvironmentId, questionPreparation).finally(
+      () => {
+        questionPreparation?.release();
+        releaseRequests?.();
+        pendingDraftWork.end(importTargetKey);
+      },
+    );
   };
   const importContextRecords = (
     records: ReadonlyArray<ComposerContextRecord>,

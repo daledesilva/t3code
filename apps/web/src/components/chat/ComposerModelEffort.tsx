@@ -402,6 +402,7 @@ function OptionMenuRow(props: {
   const gt = useGT();
   const { descriptor, traits } = props;
   const [open, setOpen] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const popupRef = useRef<HTMLDivElement>(null);
   const choices = selectableProviderOptionChoices(descriptor);
   const value = traits.selectValue(descriptor);
@@ -425,6 +426,7 @@ function OptionMenuRow(props: {
       <MenuTrigger
         render={
           <button
+            ref={triggerRef}
             type="button"
             data-effort-row
             tabIndex={props.tabStop ? 0 : -1}
@@ -455,6 +457,18 @@ function OptionMenuRow(props: {
         className="max-w-72"
         data-model-picker-option-menu
         {...composerFloatingLayerProps}
+        onBlur={(event) => {
+          // Base UI skips focus-out dismissal when a shortcut moves focus programmatically.
+          // Check the positioner, not the popup, so Tab through its focus guards still works.
+          const container = event.currentTarget.parentElement ?? event.currentTarget;
+          if (
+            event.relatedTarget instanceof Node &&
+            !container.contains(event.relatedTarget) &&
+            !triggerRef.current?.contains(event.relatedTarget)
+          ) {
+            setOpen(false);
+          }
+        }}
         onKeyDown={(event) => {
           if (event.key !== "ArrowLeft") return;
           event.preventDefault();
@@ -741,19 +755,34 @@ function PermissionsMenu(props: {
 /** The model picker's footer: speed stays one click away, permissions sit one menu deeper. */
 export function ComposerPickerFooter(props: {
   traits: TraitsSelectionInput | null;
-  runtimeMode: RuntimeMode;
-  runtimeModeOptions: ReadonlyArray<RuntimeModeOption>;
-  onRuntimeModeChange: (mode: RuntimeMode) => void;
+  permissions?:
+    | {
+        readonly runtimeMode: RuntimeMode;
+        readonly options: ReadonlyArray<RuntimeModeOption>;
+        readonly onChange: (mode: RuntimeMode) => void;
+      }
+    | undefined;
 }) {
+  const visibility = props.traits ? getTraitsSectionVisibility({ ...props.traits }) : null;
+  const { speedSelect, fastToggle, ultracodeToggle } = visibility
+    ? splitSpeed(visibility.selectDescriptors, visibility.booleanDescriptors)
+    : { speedSelect: null, fastToggle: null, ultracodeToggle: null };
+  const hasTraitFooterControls =
+    visibility !== null &&
+    !visibility.modelIsUnavailable &&
+    (speedSelect !== null || fastToggle !== null || ultracodeToggle !== null);
+  if (!props.permissions && !hasTraitFooterControls) return null;
   return (
     <div className="flex flex-wrap items-center gap-2 border-t border-border/70 bg-muted/40 px-3 py-2">
       {props.traits ? <SpeedControl traits={props.traits} /> : null}
       {props.traits ? <UltracodeControl traits={props.traits} /> : null}
-      <PermissionsMenu
-        runtimeMode={props.runtimeMode}
-        options={props.runtimeModeOptions}
-        onChange={props.onRuntimeModeChange}
-      />
+      {props.permissions ? (
+        <PermissionsMenu
+          runtimeMode={props.permissions.runtimeMode}
+          options={props.permissions.options}
+          onChange={props.permissions.onChange}
+        />
+      ) : null}
     </div>
   );
 }

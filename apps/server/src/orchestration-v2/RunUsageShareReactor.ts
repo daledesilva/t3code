@@ -179,7 +179,11 @@ export function providerTurnTokens(
   if (usage === undefined) return undefined;
   const own = (usage.inputTokens ?? 0) + (usage.outputTokens ?? 0);
   // Claude reports its native sub-agents' tokens on the root turn; Codex reports child turns.
-  const other = (usage.otherUsage?.inputTokens ?? 0) + (usage.otherUsage?.outputTokens ?? 0);
+  // Its ledger remainder also holds compaction and other background calls, so without
+  // sub-agents it is not sub-agent work.
+  const other = usage.hasSubagents
+    ? (usage.otherUsage?.inputTokens ?? 0) + (usage.otherUsage?.outputTokens ?? 0)
+    : 0;
   return nativeChild
     ? { main: 0, nativeSubagents: own + other }
     : { main: own, nativeSubagents: other };

@@ -163,6 +163,23 @@ describe("nativeSubagentFraction", () => {
     assert.strictEqual(nativeSubagentFraction(tokens), 0.4);
     assert.strictEqual(nativeSubagentFraction([]), undefined);
   });
+
+  it("does not count Claude's other usage as sub-agent work when the turn has no sub-agents", () => {
+    const turn = providerTurnTokens(
+      {
+        turnTokenUsage: {
+          usageStatus: "complete",
+          usageScope: "main_agent",
+          hasSubagents: false,
+          inputTokens: 500,
+          outputTokens: 100,
+          otherUsage: { inputTokens: 200, outputTokens: 0 },
+        },
+      },
+      false,
+    );
+    assert.strictEqual(nativeSubagentFraction(turn ? [turn] : []), 0);
+  });
 });
 
 const parentThreadId = ThreadId.make("parent");

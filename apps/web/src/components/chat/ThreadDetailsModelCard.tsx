@@ -1633,7 +1633,7 @@ export function ThreadDetailsModelCard({
 
           {isSelected ? (
             <>
-              {subagentCount > 0 || subagentPools.length > 0 ? (
+              {subagentCount > 0 ? (
                 <SubagentUsageSection
                   environmentId={environmentId}
                   subagentCount={subagentCount}

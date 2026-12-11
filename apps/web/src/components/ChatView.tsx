@@ -280,6 +280,8 @@ import {
   type ComposerImageAttachment,
   type DraftThreadEnvMode,
   composerTargetKey,
+  deriveEffectiveComposerModelState,
+  useComposerDraftModelState,
   useComposerDraftStore,
   DraftId,
 } from "../composerDraftStore";
@@ -323,6 +325,10 @@ import {
 import { useEnvironmentShellHasSnapshot } from "../state/shell";
 import { ChatComposer, type ChatComposerHandle } from "./chat/ChatComposer";
 import {
+  lastInteractedComposerTargetAtom,
+  useTrackQueuedEditTarget,
+} from "./chat/activeComposerTarget";
+import {
   buildComposerPromptHistoryEntries,
   type ComposerPromptHistory,
 } from "./chat/composerPromptHistory";
@@ -359,6 +365,7 @@ import {
 } from "./chat/PanelLayoutControls";
 import type { ExpandedImagePreview } from "./chat/ExpandedImagePreview";
 import { ThreadDetailsPanel } from "./chat/ThreadDetailsPanel";
+import { countThreadSubagents } from "./chat/ThreadDetailsUsage.logic";
 import { NoActiveThreadState } from "./NoActiveThreadState";
 import {
   offersWorkspaceModes,
@@ -743,6 +750,17 @@ export default function ChatView(props: ChatViewProps) {
   const { resolvedTheme } = useTheme();
   const composerRuntimeMode = useComposerDraftStore(
     (store) => store.getComposerDraft(composerDraftTarget)?.runtimeMode ?? null,
+  );
+  useTrackQueuedEditTarget(queuedRunEdit.isEditing, queuedRunEdit.draftTarget);
+  const lastInteractedComposerTargetKey = useAtomValue(lastInteractedComposerTargetAtom);
+  const mainComposerTargetKey = composerTargetKey(composerDraftTarget);
+  const queuedEditTargetKey = composerTargetKey(queuedRunEdit.draftTarget);
+  const modelCardFollowsQueuedEdit =
+    queuedRunEdit.isEditing &&
+    (queuedEditTargetKey === mainComposerTargetKey ||
+      lastInteractedComposerTargetKey !== mainComposerTargetKey);
+  const modelCardDraftModelState = useComposerDraftModelState(
+    modelCardFollowsQueuedEdit ? queuedRunEdit.draftTarget : composerDraftTarget,
   );
   const composerActiveProvider = useComposerDraftStore(
     (store) => store.getComposerDraft(composerDraftTarget)?.activeProvider ?? null,
@@ -1586,6 +1604,38 @@ export default function ChatView(props: ChatViewProps) {
       composerModelSelectionApplies ? composerSelectedModelSelection : null,
       activeThread?.modelSelection,
     ].find((selection) => selection?.instanceId === activeProviderInstanceId)?.model ?? null;
+  const modelCardSelection = resolveComposerProviderSelection({
+    entries: providerInstanceEntries,
+    candidateInstanceIds: [
+      modelCardFollowsQueuedEdit
+        ? modelCardDraftModelState.activeProvider
+        : selectedProviderByThreadId,
+      activeRuntime?.providerInstanceId,
+      activeThreadModelInstanceId,
+      activeProjectDefaultModelSelection?.instanceId,
+    ],
+    lockedProvider: modelPickerLockedProvider,
+    lockedInstanceId: activeRuntime?.providerInstanceId ?? activeThreadModelInstanceId,
+  });
+  const modelCardProviderEntry =
+    modelCardSelection.selectedProviderEntry ??
+    (modelCardSelection.unavailableProviderInstanceId
+      ? (providerInstanceEntries.find(
+          (entry) => entry.instanceId === modelCardSelection.unavailableProviderInstanceId,
+        ) ?? null)
+      : null);
+  const modelCardEffectiveModelState = deriveEffectiveComposerModelState({
+    draft: modelCardDraftModelState,
+    threadStarted: threadHasStarted(activeThread),
+    providers: providerStatuses,
+    selectedProvider: modelCardProviderEntry?.driverKind ?? modelCardSelection.requestedDriverKind,
+    selectedInstanceId:
+      modelCardProviderEntry?.instanceId ?? NO_PROVIDER_MODEL_SELECTION.instanceId,
+    requestedInstanceId: modelCardSelection.requestedInstanceId,
+    threadModelSelection: activeThread?.modelSelection,
+    projectModelSelection: activeProjectDefaultModelSelection,
+    settings,
+  });
   const conversationProviderStatus =
     providerStatuses.find((status) => status.instanceId === activeRuntime?.providerInstanceId) ??
     activeProviderStatus;
@@ -4391,6 +4441,19 @@ export default function ChatView(props: ChatViewProps) {
                     providers: providerStatuses,
                     sources: serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES,
                     contextWindow: activeContextWindow,
+                  }}
+                  modelCard={{
+                    providerEntry: modelCardProviderEntry,
+                    selectedModel: modelCardEffectiveModelState.selectedModel || null,
+                    providers: providerStatuses,
+                    providerInstanceEntries,
+                    sources: serverConfig?.usageLimitSources ?? EMPTY_USAGE_LIMIT_SOURCES,
+                    threadRuns: serverProjection?.runs ?? EMPTY_RUNS,
+                    subagentCount: countThreadSubagents(serverProjection),
+                    isEditingQueuedRun: modelCardFollowsQueuedEdit,
+                    threadModelSelection: activeThread?.modelSelection ?? null,
+                    threadRuntimeProviderInstanceId: activeRuntime?.providerInstanceId ?? null,
+                    onOpenProviderSetup: openProviderSetupStable,
                   }}
                   taskList={findLatestTaskList(serverProjection)}
                 />

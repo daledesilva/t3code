@@ -16,7 +16,7 @@ import { type EnvMode, type EnvironmentOption } from "../BranchToolbar.logic";
 import { BranchToolbar } from "../BranchToolbar";
 import GitActionsControl from "../GitActionsControl";
 import ProjectScriptsControl, { type ProjectScriptActionResult } from "../ProjectScriptsControl";
-import { T } from "gt-react";
+import { T, useGT } from "gt-react";
 import { useState, type ComponentProps, type ReactNode } from "react";
 import { ThreadDetailsCard } from "./ThreadDetailsCard";
 import { OpenInPicker } from "./OpenInPicker";
@@ -30,6 +30,11 @@ import {
   ThreadDetailsUsage,
   type ThreadDetailsUsageInput,
 } from "./ThreadDetailsUsage";
+import { ThreadDetailsMcpSection, ThreadDetailsModeLimitsSection } from "./ThreadDetailsMcpRows";
+import {
+  ThreadDetailsPoolCardList,
+  type ThreadDetailsModelCardProps,
+} from "./ThreadDetailsModelCard";
 import { ThreadDetailsTasks } from "./ThreadDetailsTasks";
 import type { TaskListPlan } from "../../session-logic";
 import { ThreadDetailsItemsMenuItems } from "./ThreadDetailsItemsMenu";
@@ -43,7 +48,12 @@ import { ThreadDetailsBlocks } from "./ThreadDetailsBlocks";
 import { useClientSettings } from "../../hooks/useSettings";
 import { useProject, useServerConfigs } from "../../state/entities";
 import { filesystemEnvironment } from "../../state/filesystem";
+import { providerMcpServersTarget, useProviderMcpServers } from "../../state/providerMcpServers";
 import { useEnvironmentQuery } from "../../state/query";
+import {
+  runtimeModeLimitsTarget,
+  useProviderRuntimeModeLimits,
+} from "../../state/runtimeModeLimits";
 import { ThreadDetailsThreadPrRows } from "./ThreadDetailsPrRows";
 import { cn } from "../../lib/utils";
 import { SlidersHorizontalIcon } from "lucide-react";
@@ -97,13 +107,32 @@ interface ThreadDetailsPanelProps extends Pick<
   onUpdateProjectScript: ComponentProps<typeof ProjectScriptsControl>["onUpdateScript"];
   onDeleteProjectScript: (scriptId: string) => Promise<ProjectScriptActionResult>;
   usage: ThreadDetailsUsageInput;
+  modelCard?: Omit<
+    ThreadDetailsModelCardProps,
+    "environmentId" | "mcpServers" | "runtimeModeLimits" | "cwd" | "isServerThread"
+  >;
   taskList: TaskListPlan | null;
 }
 
 export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
+  const gt = useGT();
   const visible = useClientSettings(resolveThreadDetailsVisibility);
   const order = useClientSettings(resolveThreadDetailsOrder);
   const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null);
+  const activeModelProviderInstanceId =
+    props.modelCard?.providerEntry?.instanceId ?? props.usage.providerInstanceId ?? null;
+  const mcpServers = useProviderMcpServers(
+    providerMcpServersTarget(props.environmentId, activeModelProviderInstanceId, props.gitCwd),
+  );
+  const runtimeModeLimits = useProviderRuntimeModeLimits(
+    runtimeModeLimitsTarget(
+      props.environmentId,
+      activeModelProviderInstanceId ?? undefined,
+      props.gitCwd,
+    ),
+  );
+  const repoMcpServers = mcpServers.filter((server) => server.scope === "repo");
+  const repoModeLimits = runtimeModeLimits.filter((limit) => limit.reason === "project-settings");
   const t3File = useT3ProjectFileState(
     props.environmentId,
     props.activeProjectScripts && visible.scripts ? props.gitCwd : null,
@@ -158,11 +187,25 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
       : {}),
   };
 
+  const secondaryCard =
+    props.modelCard &&
+    (props.modelCard.providerEntry || (props.modelCard.threadRuns?.length ?? 0) > 0) ? (
+      <ThreadDetailsPoolCardList
+        {...props.modelCard}
+        environmentId={props.environmentId}
+        isServerThread={props.isServerThread}
+        mcpServers={mcpServers}
+        runtimeModeLimits={runtimeModeLimits}
+        cwd={props.gitCwd}
+      />
+    ) : null;
+
   return (
     <ThreadDetailsCard
       threadRef={{ environmentId: props.environmentId, threadId: props.threadId }}
       anchor={props.anchor}
       handle={props.handle}
+      secondaryCard={secondaryCard}
       contentKey={`${order.join()}:${THREAD_DETAILS_ITEMS.filter((item) => visible[item.id])
         .map((item) => item.id)
         .join()}`}
@@ -311,9 +354,10 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
             visible.tasks && props.taskList ? (
               <ThreadDetailsTasks plan={props.taskList} compact={density !== "full"} />
             ) : null,
-          usage: visible.usage ? (
-            <ThreadDetailsUsage {...props.usage} environmentId={props.environmentId} />
-          ) : null,
+          usage:
+            !secondaryCard && visible.usage ? (
+              <ThreadDetailsUsage {...props.usage} environmentId={props.environmentId} />
+            ) : null,
           context:
             visible.context && props.usage.contextWindow ? (
               <ThreadDetailsContext usage={props.usage.contextWindow} />
@@ -326,6 +370,23 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
           <>
             <div className="group/details-items">
               <ThreadDetailsBlocks order={order} blocks={blocks} density={density} />
+
+              {repoMcpServers.length > 0 ? (
+                <ThreadDetailsMcpSection
+                  headingId="thread-details-repo-mcp-heading"
+                  title={gt`Repo MCPs`}
+                  servers={repoMcpServers}
+                  showSource
+                />
+              ) : null}
+
+              {repoModeLimits.length > 0 ? (
+                <ThreadDetailsModeLimitsSection
+                  headingId="thread-details-repo-mode-limits-heading"
+                  title={gt`Repo restrictions`}
+                  limits={repoModeLimits}
+                />
+              ) : null}
 
               {/* Shown only when no section above has content, so an emptied card can be refilled. */}
               <div className="p-2 group-has-[[data-thread-details-block]:not(:empty)]/details-items:hidden">

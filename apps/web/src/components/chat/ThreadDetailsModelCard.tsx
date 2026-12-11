@@ -897,11 +897,9 @@ function SubagentUsageSection({
           expanded={expanded}
           onClick={() => setExpanded((current) => !current)}
           accessory={
-            subagentCount > 0 ? (
-              <span className="shrink-0 font-normal text-muted-foreground tabular-nums">
-                {subagentCount}
-              </span>
-            ) : undefined
+            <span className="shrink-0 font-normal text-muted-foreground tabular-nums">
+              {subagentCount}
+            </span>
           }
         >
           {gt`Subagents`}

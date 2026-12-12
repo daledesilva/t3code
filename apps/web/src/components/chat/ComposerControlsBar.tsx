@@ -31,6 +31,8 @@ import {
 } from "./ComposerModelEffort";
 import type { useComposerProviderModel } from "./useComposerProviderModel";
 import { resolveComposerControlsOwnership } from "./composerControlsOwnership";
+import type { ModelPin } from "@t3tools/contracts/settings";
+import { ComposerPinnedModelPicker } from "./ComposerPinnedModelsRow";
 
 /**
  * The composer footer controls: the model picker (which also holds effort, speed and
@@ -68,6 +70,7 @@ export function ComposerControlsBar(props: {
   showProviderUnavailable: boolean;
   providerSetupInstanceId: ProviderInstanceId | undefined;
   onOpenProviderSetup: ChatComposerProps["onOpenProviderSetup"];
+  onAddProvider: (() => void) | undefined;
   providerCatalogPending: boolean;
   isSendBusy: boolean;
   multipleModelsEnabled: boolean;
@@ -87,6 +90,7 @@ export function ComposerControlsBar(props: {
   onModelPickerOpenChange: (open: boolean) => void;
   modelPickerIconClassName: string | undefined;
   getModelDisabledReason: ChatComposerProps["getModelDisabledReason"];
+  onPinModel?: (pin: ModelPin) => void;
 }) {
   const {
     environmentId,
@@ -112,6 +116,7 @@ export function ComposerControlsBar(props: {
     showProviderUnavailable,
     providerSetupInstanceId,
     onOpenProviderSetup,
+    onAddProvider,
     providerCatalogPending,
     isSendBusy,
     multipleModelsEnabled,
@@ -131,6 +136,7 @@ export function ComposerControlsBar(props: {
     onModelPickerOpenChange,
     modelPickerIconClassName,
     getModelDisabledReason,
+    onPinModel,
   } = props;
   const accessMatchesDefault = compatibleRuntimeMode === defaultRuntimeMode;
   const {
@@ -184,7 +190,7 @@ export function ComposerControlsBar(props: {
       ]
     : [];
   // Its own element, so typing (which rebuilds the controls around it) leaves it cached.
-  const composerModelPicker = (
+  let composerModelPicker = (
     <ComposerModelPicker
       environmentId={environmentId}
       workspaceCwd={props.workspaceCwd}
@@ -215,7 +221,7 @@ export function ComposerControlsBar(props: {
       modelOptionsByInstance={modelOptionsByInstance}
       size={controlSize}
       triggerClassName={cn(
-        "group/model-trigger",
+        "group/model-trigger h-full rounded-none border-0",
         MODEL_TRIGGER_STATES,
         composerControlsCollapsed ? "min-w-13 shrink text-xs!" : "min-w-13",
       )}
@@ -246,7 +252,25 @@ export function ComposerControlsBar(props: {
       onOpenChange={onModelPickerOpenChange}
       getModelDisabledReason={getModelDisabledReason}
       onOpenProviderSetup={onOpenProviderSetup}
+      {...(onAddProvider ? { onAddProvider } : {})}
     />
+  );
+  composerModelPicker = (
+    <ComposerPinnedModelPicker
+      environmentId={environmentId}
+      controlSize={controlSize}
+      selectedProvider={selectedProvider}
+      selectedInstanceId={selectedInstanceId}
+      selectedModel={selectedModel}
+      selectedProviderModels={selectedProviderModels}
+      traitsInput={traitsInput}
+      multipleModelSelections={multipleModelSelections}
+      providerCatalogPending={providerCatalogPending}
+      isSendBusy={isSendBusy}
+      {...(onPinModel ? { onPinModel } : {})}
+    >
+      {composerModelPicker}
+    </ComposerPinnedModelPicker>
   );
   return showProviderUnavailable ? (
     <ComposerControl

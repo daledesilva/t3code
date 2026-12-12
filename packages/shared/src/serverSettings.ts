@@ -1,4 +1,4 @@
-import type { ModelPreferences } from "@t3tools/contracts/settings";
+import type { ModelPin, ModelPreferences } from "@t3tools/contracts/settings";
 import {
   DEFAULT_MODEL_BY_PROVIDER,
   DEFAULT_TEXT_GENERATION_MODEL,
@@ -29,13 +29,23 @@ import * as Predicate from "effect/Predicate";
 import * as Schema from "effect/Schema";
 import { deepMerge } from "./Struct.ts";
 import { fromLenientJson } from "./schemaJson.ts";
-import { createModelSelection, readCustomModelEntries } from "./model.ts";
+import { createModelSelection, modelSelectionsEqual, readCustomModelEntries } from "./model.ts";
 import {
   getBackgroundActivityBaseProfile,
   normalizeBackgroundActivitySettings,
   normalizeServerBackgroundActivitySettings,
   resolveBackgroundActivitySettings,
 } from "./backgroundActivitySettings.ts";
+
+export function modelPinsEqual(left: ModelPin, right: ModelPin): boolean {
+  if (left.id !== undefined || right.id !== undefined) {
+    return left.id !== undefined && left.id === right.id;
+  }
+  return modelSelectionsEqual(
+    createModelSelection(left.provider, left.model, left.options),
+    createModelSelection(right.provider, right.model, right.options),
+  );
+}
 
 // Only observability: a value the server migrates on load elsewhere in the file must not drop it.
 const ServerObservabilitySettingsJson = fromLenientJson(
@@ -393,6 +403,8 @@ export function applyServerSettingsPatch(
   const {
     migrateModelPreferences,
     setModelFavorites,
+    setModelPins,
+    setModelPinOrder,
     setModelsHidden,
     setProviderModelOrder,
     providerModelPreferences,
@@ -469,6 +481,59 @@ export function applyServerSettingsPatch(
       },
       [...(initialFavorites ?? [])],
     ) ?? initialFavorites;
+  const initialPins = patch.pins ?? current.pins ?? migrateModelPreferences?.pins ?? null;
+  const pinsAfterMutations =
+    setModelPins?.reduce(
+      (current, change) => {
+        const normalizedOptions =
+          change.options && change.options.length > 0 ? [...change.options] : undefined;
+        const normalizedLabel =
+          typeof change.label === "string" && change.label.trim().length > 0
+            ? change.label.trim()
+            : undefined;
+        const normalizedId =
+          typeof change.id === "string" && change.id.trim().length > 0
+            ? change.id.trim()
+            : undefined;
+        const targetPin: ModelPin = {
+          ...(normalizedId ? { id: normalizedId } : {}),
+          provider: change.provider,
+          model: change.model,
+          ...(normalizedOptions ? { options: normalizedOptions } : {}),
+          ...(normalizedLabel ? { label: normalizedLabel } : {}),
+        };
+        const existingIndex = current.findIndex((pin) => modelPinsEqual(pin, targetPin));
+        if (change.pin) {
+          if (existingIndex === -1) {
+            if (!change.renameOnly) current.push(targetPin);
+          } else if (change.label !== undefined) {
+            const existing = current[existingIndex]!;
+            const { label: _existingLabel, ...restExisting } = existing;
+            current[existingIndex] = normalizedLabel
+              ? { ...restExisting, label: normalizedLabel }
+              : restExisting;
+          }
+          return current;
+        }
+        return current.filter((pin) => !modelPinsEqual(pin, targetPin));
+      },
+      [...(initialPins ?? [])],
+    ) ?? initialPins;
+  const pins =
+    setModelPinOrder !== undefined && pinsAfterMutations !== null
+      ? (() => {
+          const remaining = [...pinsAfterMutations];
+          const ordered: ModelPin[] = [];
+          for (const target of setModelPinOrder) {
+            const matchIndex = remaining.findIndex((pin) => modelPinsEqual(pin, target));
+            if (matchIndex !== -1) {
+              ordered.push(remaining.splice(matchIndex, 1)[0]!);
+            }
+          }
+          ordered.push(...remaining);
+          return ordered;
+        })()
+      : pinsAfterMutations;
   const initialModelPreferences =
     providerModelPreferences ??
     current.providerModelPreferences ??
@@ -507,6 +572,7 @@ export function applyServerSettingsPatch(
   const nextWithReplacementsBase = {
     ...next,
     favorites,
+    pins,
     providerModelPreferences: nextModelPreferences,
     ...(worktreeCleanupPatch === undefined
       ? {}
@@ -623,7 +689,20 @@ export function applyServerSettingsPatch(
         }
       : {}),
     ...(textGeneratorsPatch !== undefined
-      ? { textGenerators: mergeSettingsEntries(current.textGenerators, textGeneratorsPatch) }
+      ? {
+          textGenerators: mergeSettingsEntries(
+            current.textGenerators,
+            Object.fromEntries(
+              Object.entries(textGeneratorsPatch).flatMap(([id, entry]) =>
+                entry === null || !("update" in entry)
+                  ? [[id, entry]]
+                  : Object.hasOwn(current.textGenerators, id)
+                    ? [[id, entry.update]]
+                    : [],
+              ),
+            ),
+          ),
+        }
       : {}),
     ...(secretProvidersPatch !== undefined
       ? { secretProviders: mergeSettingsEntries(current.secretProviders, secretProvidersPatch) }
@@ -693,35 +772,99 @@ export function applyServerSettingsPatch(
 }
 
 export function resolveModelPreferences(
-  settings: Pick<ServerSettings, "favorites" | "providerModelPreferences">,
+  settings: Pick<ServerSettings, "favorites" | "providerModelPreferences"> &
+    Partial<Pick<ServerSettings, "pins">>,
   legacy: Partial<ModelPreferences> = {},
 ): ModelPreferences {
   return {
     favorites: settings.favorites ?? legacy.favorites ?? [],
+    pins: settings.pins ?? legacy.pins ?? [],
     providerModelPreferences:
       settings.providerModelPreferences ?? legacy.providerModelPreferences ?? {},
   };
 }
 
+type ModelFavorite = ModelPreferences["favorites"][number];
+type FavoriteCatalog = ReadonlyArray<Pick<ServerProvider, "instanceId" | "models">>;
+
+// A provider's model list is replaced, never changed, so each list is indexed once.
+const slugsByModelName = new WeakMap<ServerProvider["models"], Map<string, string>>();
+
+/**
+ * The catalog slug of the row a saved favorite sits on. Older mobile builds saved a favorite
+ * under an alias of its model, such as Antigravity's default. An exact slug wins over an alias,
+ * and a model the instance does not list keeps its saved name.
+ */
+export function resolveModelFavoriteSlug(
+  providers: FavoriteCatalog,
+  favorite: ModelFavorite,
+): string {
+  const models = providers.find((provider) => provider.instanceId === favorite.provider)?.models;
+  if (!models) return favorite.model;
+  let slugs = slugsByModelName.get(models);
+  if (!slugs) {
+    slugs = new Map();
+    for (const model of models) {
+      for (const alias of model.aliases ?? []) {
+        if (!slugs.has(alias)) slugs.set(alias, model.slug);
+      }
+    }
+    for (const model of models) slugs.set(model.slug, model.slug);
+    slugsByModelName.set(models, slugs);
+  }
+  return slugs.get(favorite.model) ?? favorite.model;
+}
+
+/**
+ * The `setModelFavorites` changes that star or unstar the catalog row `row.model`. A star saves
+ * the slug. An unstar also names each saved alias of the row, because the server removes by exact
+ * model.
+ */
+export function modelFavoriteChanges(
+  providers: FavoriteCatalog,
+  favorites: ReadonlyArray<ModelFavorite>,
+  row: ModelFavorite,
+  favorite: boolean,
+): NonNullable<ServerSettingsPatch["setModelFavorites"]> {
+  const saved = favorite
+    ? []
+    : favorites
+        .filter(
+          (candidate) =>
+            candidate.provider === row.provider &&
+            resolveModelFavoriteSlug(providers, candidate) === row.model,
+        )
+        .map((candidate) => candidate.model);
+  return [...new Set([row.model, ...saved])].map((model) => ({
+    provider: row.provider,
+    model,
+    favorite,
+  }));
+}
+
 /** Empty legacy values do not claim ownership before another client can migrate its saved list. */
 export function modelPreferencesMigrationPatch(
-  settings: Pick<ServerSettings, "favorites" | "providerModelPreferences">,
+  settings: Pick<ServerSettings, "favorites" | "providerModelPreferences"> &
+    Partial<Pick<ServerSettings, "pins">>,
   legacy: Partial<ModelPreferences>,
 ): ServerSettingsPatch | null {
   const favorites =
     settings.favorites === null && (legacy.favorites?.length ?? 0) > 0
       ? legacy.favorites
       : undefined;
+  const pins =
+    (settings.pins ?? null) === null && (legacy.pins?.length ?? 0) > 0 ? legacy.pins : undefined;
   const providerModelPreferences =
     settings.providerModelPreferences === null &&
     Object.keys(legacy.providerModelPreferences ?? {}).length > 0
       ? legacy.providerModelPreferences
       : undefined;
-  return favorites === undefined && providerModelPreferences === undefined
+  return favorites === undefined && pins === undefined && providerModelPreferences === undefined
     ? null
     : {
         migrateModelPreferences: {
           ...(favorites === undefined ? {} : { favorites }),
+          ...(pins === undefined ? {} : { pins }),
           ...(providerModelPreferences === undefined ? {} : { providerModelPreferences }),
         },
       };

@@ -22,7 +22,7 @@ export function modelMatchesCatalogQuery(input: {
   readonly providerLabel: string;
   readonly query: string;
 }): boolean {
-  const query = input.query.trim().toLocaleLowerCase();
+  const query = input.query.trim().toLocaleLowerCase().normalize("NFC");
   if (query.length === 0) {
     return true;
   }
@@ -32,7 +32,7 @@ export function modelMatchesCatalogQuery(input: {
     input.model.subtitle,
     input.model.selection.model,
     input.providerLabel,
-  ].some((value) => value.toLocaleLowerCase().includes(query));
+  ].some((value) => value.toLocaleLowerCase().normalize("NFC").includes(query));
 }
 
 export function favoriteCatalogModels(
@@ -60,6 +60,8 @@ export function visibleCatalogModels(input: {
   readonly query: string;
   readonly favoriteKeys: ReadonlySet<string>;
   readonly favoritesOnly: boolean;
+  /** Pinned models stay in a favorites-only search without being favorites. */
+  readonly pinnedKeys?: ReadonlySet<string>;
   readonly showLegacy: boolean;
   readonly isDisplayed: (model: ModelOption) => boolean;
 }): ReadonlyArray<ModelOption> {
@@ -73,7 +75,9 @@ export function visibleCatalogModels(input: {
   return favoritesFirst(
     catalogModels.filter(
       (model) =>
-        (!input.favoritesOnly || input.favoriteKeys.has(model.key)) &&
+        (!input.favoritesOnly ||
+          input.favoriteKeys.has(model.key) ||
+          input.pinnedKeys?.has(model.key) === true) &&
         modelMatchesCatalogQuery({
           model,
           providerLabel: input.providerLabel,
@@ -114,11 +118,11 @@ export function canCommitPendingModel(
 
 export function providerSectionIsCollapsed(input: {
   readonly defaultExpanded: boolean;
-  readonly hasExpansionOverride: boolean;
+  readonly savedCollapsed: boolean | undefined;
   readonly isNarrowed: boolean;
 }): boolean {
   if (input.isNarrowed) {
     return false;
   }
-  return input.defaultExpanded ? input.hasExpansionOverride : !input.hasExpansionOverride;
+  return input.savedCollapsed ?? !input.defaultExpanded;
 }

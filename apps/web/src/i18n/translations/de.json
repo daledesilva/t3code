@@ -23759,5 +23759,6 @@
     { "t": "span", "i": 2, "c": [" über ", { "i": 3, "v": "v" }] }
   ],
   "74986395dafe43f4": "Cancel editing",
-  "140976c244e4d99a": ["Edit queued message (", ["shortcut"], ")"]
+  "140976c244e4d99a": ["Edit queued message (", ["shortcut"], ")"],
+  "831ea314000b73be": "Eingereihte Nachricht neu anordnen"
 }

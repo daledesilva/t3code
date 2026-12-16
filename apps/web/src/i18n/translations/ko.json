@@ -22432,5 +22432,6 @@
     { "i": 1, "v": "v" }
   ],
   "74986395dafe43f4": "Cancel editing",
-  "140976c244e4d99a": ["Edit queued message (", ["shortcut"], ")"]
+  "140976c244e4d99a": ["Edit queued message (", ["shortcut"], ")"],
+  "831ea314000b73be": "대기열 메시지 순서 변경"
 }

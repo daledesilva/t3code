@@ -30,6 +30,7 @@ describe("planQueueDragEnd", () => {
     expect(plan).toEqual({
       orderedRunIds: [run1, run2, run3],
       stopBeforeRunIds: [run3],
+      reorderRun: null,
       stopChanges: [
         { runId: run2, held: false },
         { runId: run3, held: true },
@@ -50,6 +51,7 @@ describe("planQueueDragEnd", () => {
     expect(plan).toEqual({
       orderedRunIds: [run1, run2, run3],
       stopBeforeRunIds: [run1],
+      reorderRun: null,
       stopChanges: [
         { runId: run2, held: false },
         { runId: run1, held: true },
@@ -70,6 +72,7 @@ describe("planQueueDragEnd", () => {
     expect(plan).toEqual({
       orderedRunIds: [run1, run2, run3],
       stopBeforeRunIds: [run3],
+      reorderRun: null,
       stopChanges: [
         { runId: run2, held: false },
         { runId: run3, held: true },
@@ -89,6 +92,27 @@ describe("planQueueDragEnd", () => {
         overId: run2,
       }),
     ).toBeNull();
+  });
+
+  it("reorders a queued message and updates stop_before if dragged across a divider", () => {
+    const entries = buildQueueSortableEntries({
+      items: [makeItem(run1), makeItem(run2, true), makeItem(run3)],
+      hasActiveRun: true,
+    });
+    const plan = planQueueDragEnd({
+      entries,
+      activeId: run2,
+      overId: run1,
+    });
+    expect(plan).toEqual({
+      orderedRunIds: [run2, run1, run3],
+      stopBeforeRunIds: [run3],
+      reorderRun: { runId: run2, beforeRunId: run1 },
+      stopChanges: [
+        { runId: run2, held: false },
+        { runId: run3, held: true },
+      ],
+    });
   });
 });
 

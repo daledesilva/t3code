@@ -224,10 +224,10 @@ it("keeps the send shortcut without sending while editing the first queued messa
     expect(ref.current?.steerNext(false)).toBe(true);
   });
   expect(state.commandCalls).toBe(1);
-  const moveDown = page.getByRole("button", { name: "Move down" });
-  await expect.element(moveDown).toBeEnabled();
+  const grip = page.getByRole("button", { name: "Reorder queued message" }).first();
+  await expect.element(grip).toBeEnabled();
   await screen.rerender(<QueuedRunsControl {...baseProps} canOperateThread={false} />);
-  await expect.element(moveDown).not.toBeInTheDocument();
+  await expect.element(grip).not.toBeInTheDocument();
 });
 
 it("shows a queued code fragment with its first line's indentation", async () => {
@@ -1138,4 +1138,174 @@ it("steers the next queued message as-is without modifying its model settings, a
       targetRunId: "run:active",
     },
   });
+});
+
+it("keeps every queue item where it was shown when a drag is released", async () => {
+  setup();
+  const order = ["first", "second", "third", "fourth"];
+  const buildWorkflow = () => ({
+    activeRun: { id: "run:active" },
+    canPromoteToSteer: true,
+    queuedRuns: order.map((id) => ({
+      run: { id: `run:${id}`, userMessageId: `message:${id}` },
+      text: `${id} queued prompt`,
+      attachments: [],
+    })),
+  });
+  state.workflow = buildWorkflow();
+  const ui = () => (
+    <div style={{ height: 600, overflowY: "auto" }}>
+      <div style={{ height: 100 }}>Above queue</div>
+      <QueuedRunsControl {...baseProps} />
+    </div>
+  );
+  await using screen = await renderUi(ui());
+  const queue = screen.container.querySelector('[data-thread-queue="true"]')!;
+  const tops = () =>
+    Object.fromEntries(
+      Array.from(queue.querySelectorAll(":scope > ol > li")).map((li) => [
+        /first|second|third|fourth/.exec(li.textContent ?? "")?.[0] ?? "?",
+        Math.round(li.getBoundingClientRect().top),
+      ]),
+    );
+  const slotTopsByOrder = tops();
+  const handles = queue.querySelectorAll<HTMLElement>(
+    'button[aria-label="Reorder queued message"]',
+  );
+  const handle = handles[0]!;
+  const lastHandle = handles[3]!.getBoundingClientRect();
+  const from = handle.getBoundingClientRect();
+  const x = from.left + from.width / 2;
+  const startY = from.top + from.height / 2;
+  const endY = lastHandle.top + lastHandle.height / 2;
+  const pointer = (target: EventTarget, type: string, y: number) =>
+    target.dispatchEvent(
+      new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        pointerId: 1,
+        pointerType: "mouse",
+        isPrimary: true,
+        button: 0,
+        buttons: type === "pointerup" ? 0 : 1,
+        clientX: x,
+        clientY: y,
+      }),
+    );
+  await act(async () => {
+    pointer(handle, "pointerdown", startY);
+  });
+  for (let step = 1; step <= 14; step += 1) {
+    await act(async () => {
+      pointer(document, "pointermove", startY + ((endY - startY) * step) / 14);
+    });
+  }
+  // Let the displaced items finish sliding, so the release is the only thing that can move them.
+  const slotTops = Object.values(slotTopsByOrder);
+  await vi.waitFor(() => {
+    const shown = tops();
+    expect([shown.second, shown.third, shown.fourth]).toEqual(slotTops.slice(0, 3));
+  });
+  const beforeRelease = tops();
+  await act(async () => {
+    pointer(document, "pointerup", endY);
+  });
+  const reordered = ["second", "third", "fourth", "first"];
+  expect(Object.keys(tops())).toEqual(reordered);
+  expect(tops()).toEqual(beforeRelease);
+
+  // The server's confirmation of the same order must not move anything either.
+  order.splice(0, order.length, ...reordered);
+  state.workflow = buildWorkflow();
+  await screen.rerender(ui());
+  expect(tops()).toEqual(beforeRelease);
+});
+
+it("keeps queue chrome and the Stops here divider stable across drag release and multi-step hold updates", async () => {
+  setup();
+  let holdResolvers: Array<() => void> = [];
+  state.commands.mockImplementation(
+    () =>
+      new Promise<void>((resolve) => {
+        holdResolvers.push(resolve);
+      }),
+  );
+  const buildWorkflow = (stopRunId: string | null) => ({
+    activeRun: { id: "run:active" },
+    canPromoteToSteer: true,
+    queuedRuns: ["first", "second", "third"].map((id) => ({
+      run: {
+        id: `run:${id}`,
+        userMessageId: `message:${id}`,
+        ...(stopRunId === `run:${id}`
+          ? { queueHeld: true, queueHoldReasons: ["stop_before"] as const }
+          : {}),
+      },
+      text: `${id} queued prompt`,
+      attachments: [],
+    })),
+  });
+  state.workflow = buildWorkflow("run:second");
+  const ui = () => <QueuedRunsControl {...baseProps} />;
+  await using screen = await renderUi(ui());
+
+  const queue = screen.container.querySelector('[data-thread-queue="true"]')!;
+  const stopHandle = queue.querySelector<HTMLElement>('button[aria-label="Reorder queue stop"]')!;
+  const thirdHandle = queue.querySelectorAll<HTMLElement>(
+    'button[aria-label="Reorder queued message"]',
+  )[2]!;
+  const from = stopHandle.getBoundingClientRect();
+  const to = thirdHandle.getBoundingClientRect();
+  const x = from.left + from.width / 2;
+  const startY = from.top + from.height / 2;
+  const endY = to.top + to.height / 2;
+  const pointer = (target: EventTarget, type: string, y: number) =>
+    target.dispatchEvent(
+      new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        pointerId: 1,
+        pointerType: "mouse",
+        isPrimary: true,
+        button: 0,
+        buttons: type === "pointerup" ? 0 : 1,
+        clientX: x,
+        clientY: y,
+      }),
+    );
+
+  await act(async () => {
+    pointer(stopHandle, "pointerdown", startY);
+  });
+  for (let step = 1; step <= 10; step += 1) {
+    await act(async () => {
+      pointer(document, "pointermove", startY + ((endY - startY) * step) / 10);
+    });
+  }
+  await act(async () => {
+    pointer(document, "pointerup", endY);
+  });
+
+  // Dropping must not unmount drag grips or disable message buttons while the hold RPCs run.
+  expect(queue.querySelectorAll('button[aria-label="Reorder queued message"]')).toHaveLength(3);
+  expect(queue.querySelectorAll('button[aria-label="Reorder queue stop"]')).toHaveLength(1);
+  expect(
+    queue.querySelectorAll('div[role="button"][aria-label="Edit queued message"]'),
+  ).toHaveLength(3);
+
+  // Intermediate server projection after the first hold(false) clears must not drop the optimistic divider.
+  state.workflow = buildWorkflow(null);
+  await screen.rerender(ui());
+  expect(queue.querySelectorAll('[data-slot="queue-stop-divider"]')).toHaveLength(1);
+
+  holdResolvers.shift()?.();
+  await vi.waitFor(() => {
+    expect(holdResolvers).toHaveLength(1);
+  });
+  state.workflow = buildWorkflow("run:third");
+  await screen.rerender(ui());
+  holdResolvers.shift()?.();
+  expect(queue.querySelectorAll('[data-slot="queue-stop-divider"]')).toHaveLength(1);
 });

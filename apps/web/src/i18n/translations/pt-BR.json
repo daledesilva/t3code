@@ -9484,6 +9484,8 @@
   "62a79f2a27bb1017": ["Respondendo a ", ["titles"]],
   "4735b9b3b4d00deb": "Respondendo a",
   "10f20fe7ed18a8e2": "Cancelar resposta",
+  "182c64ae061c044a": "O tópico fica pausado até você salvar, cancelar ou reordenar este prompt.",
+  "d79e6c9768a2b5a7": "A IA pausará ao chegar neste prompt se ele ainda estiver sendo editado.",
   "c2ed9fa66ed5d5c6": ["Não foi possível obter o caminho de \"", ["name"], "\""],
   "b5971dabf86941ef": "Digite o caminho da pasta com @.",
   "bbe74fb72b580e54": "Não foi possível adicionar a pasta",
@@ -9651,6 +9653,7 @@
   "cd358c393d027b01": "Nenhuma skill encontrada. Use / para ver os comandos do provedor.",
   "9b58ae686ab3c847": "Nenhum arquivo ou pasta correspondente.",
   "c073826b4a985c97": "Nenhum comando correspondente.",
+  "2b9e744bb2c41dcf": ["Reverter para ", ["model"]],
   "4d6e99a8f2d89906": "Abrir configurações do provedor",
   "4a2910e1cc245da8": "Nenhum provedor disponível",
   "bfe31dadc9126bc6": "A API da área de transferência não está disponível ao copiar o ID da thread de feedback do Codex.",
@@ -9836,6 +9839,36 @@
   "5c40f1cc9782862d": "Clique para revelar a conta",
   "e8077c880effb48e": "Clique para ocultar a conta",
   "6df4c22a9ae17336": "Gerenciar uso",
+  "8f96c1efe4a7bd58": "Implicações de contexto",
+  "9d8374ca168bb609": "Contexto",
+  "8f26e3a2605b17dc": "Nova sessão",
+  "0196fa9fb2fd740e": "Transferência incremental de contexto",
+  "14e5d5233a1a0e42": "Transferência de contexto",
+  "ac70fd78e60d9865": "Este prompt inicia uma nova sessão sem o contexto anterior da conversa.",
+  "9f67e8d73a27ab8b": [
+    "Resumirá as novas adições desta conversa desde a última vez que ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " foi usado."
+  ],
+  "548aa92e2b4db96a": [
+    "Resumirá a conversa até este ponto para transferir para ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
+  "a3aca42dce485f8a": [
+    "O cache de prompts começará do zero para ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
   "afdcf9a76edcdcff": [["additions"], " adições, ", ["deletions"], " remoções"],
   "4c363d865e9f082e": "Escolha um projeto",
   "348af08b0abfeedd": "Adicione um projeto",
@@ -10367,6 +10400,8 @@
   "ae51240f58f43cb1": "Roda por conta própria",
   "6e213186f9f6f071": "Abrir thread pai",
   "660cc8dae49b790d": "Não foi possível enviar a mensagem na fila",
+  "118eda18a7f1ecff": "Não foi possível parar a fila aqui",
+  "e35abb38f83618eb": "Não foi possível cancelar a parada da fila",
   "c2d2854c41d42826": [
     [
       "count",
@@ -10389,25 +10424,22 @@
   "916d94493a523a44": "Cancelar a edição da mensagem na fila",
   "a9c0add2f73225a3": ["Editar no editor de mensagens (", ["shortcut"], ")"],
   "36a859115a6595f4": "Editar no editor de mensagens",
+  "e4b2c52a5ab2fcf9": "Fila interrompida",
+  "b710ac00f0196d8c": "Para aqui",
+  "02fcf54c16fbf66b": "Reordenar parada da fila",
   "d636ea8968d17cf4": "Editar mensagem na fila",
   "2dc9aa6d357cd5bd": "Remover mensagem da fila",
   "c40dd083ef2241c1": "Mostrar menos",
-  "a65ef296dab81f1b": [
-    [
-      "count",
-      "plural",
-      {
-        "one": "Mostrar a mensagem na fila",
-        "other": ["Mostrar todas as ", ["count"], " na fila"]
-      }
-    ]
-  ],
   "5d10a3131a8d5949": "Automação",
   "5582011065039481": "Agente",
   "d506b798402041ab": "Enviar agora",
   "0a390286be34ef82": "Salvando",
   "aa48b4d278b7fae5": "Editando no editor de mensagens",
   "49414ffb9aed57ab": "Remover da fila",
+  "f6d95832e6e94fec": "Mesclar com a próxima mensagem na fila",
+  "6b76aed521a09798": "Mesclar",
+  "7668a232243dd4f9": "Parar a fila antes desta mensagem",
+  "fd6dff86c8b42044": "Parar aqui",
   "de5c52c3f47ff209": "Enviado pelo T3 Code",
   "ded43a280aed9f20": "Abrir thread",
   "7635dd64bbbe10ec": "Abrir automação",
@@ -11215,7 +11247,6 @@
   "576dfa37e05731fb": "Abrir fork",
   "1e18736c5a0b0c8f": ["em ", ["environment"]],
   "173bb3a942561a0e": "Nova sessão",
-  "e068ab7312d3a55a": "Transferência de contexto pendente",
   "50f167ba2a9765f4": "Transferência de contexto",
   "37c5c772522019f5": [
     "Thread criada · ",
@@ -22779,6 +22810,7 @@
     }
   ],
   "3d9761e81798fcd8": "Retomar",
+  "2b33bc0dc42e40c0": "Arraste para reordenar",
   "8cebd63fc4c967d5": "Só a etapa que falhou é executada de novo; o que terminou antes dela é mantido.",
   "bc1e0a2a0f1e9552": "Precisam de você",
   "baafd874834e2074": "Ir para a decisão",
@@ -23666,5 +23698,6 @@
   "08af79b31299d04c": [
     { "i": 1, "v": "v" },
     { "t": "span", "i": 2, "c": [" via ", { "i": 3, "v": "v" }] }
-  ]
+  ],
+  "831ea314000b73be": "Reordenar mensagem na fila"
 }

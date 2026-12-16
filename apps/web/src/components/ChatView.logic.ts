@@ -1526,6 +1526,8 @@ export function planComposerTurn(input: {
   readonly isServerThread: boolean;
   readonly activeMessageCount: number;
   readonly sendEnvMode: DraftThreadEnvMode;
+  /** Nothing runs but messages wait in the queue; the server puts this send at its tail. */
+  readonly sendJoinsStoppedQueue?: boolean;
   readonly worktreePath: string | null;
   readonly activeThreadBranch: string | null;
   readonly projectIsGitRepo: boolean | undefined;
@@ -1572,13 +1574,18 @@ export function planComposerTurn(input: {
         : (input.activeThreadBranch ??
           (input.projectIsGitRepo === undefined && !input.isScratchProject ? undefined : null)),
     compactBeforeSend,
+    // Merge note: each reason a send joins the queue tail while nothing runs is one `||` term in
+    // both turnDispatchMode and shouldQueueBehindActiveRun. On conflict, keep every side's terms.
     turnDispatchMode:
-      compactBeforeSend || (input.sendQueuesBehindSetup && dispatchMode !== "steer")
+      compactBeforeSend ||
+      input.sendJoinsStoppedQueue ||
+      (input.sendQueuesBehindSetup && dispatchMode !== "steer")
         ? ("queue" as const)
         : dispatchMode,
     shouldQueueBehindActiveRun:
       compactBeforeSend ||
       input.sendQueuesBehindSetup ||
+      Boolean(input.sendJoinsStoppedQueue) ||
       ((input.phase === "running" || input.phase === "connecting") && dispatchMode === "queue"),
   };
 }

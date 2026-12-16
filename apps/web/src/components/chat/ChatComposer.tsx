@@ -1,3 +1,4 @@
+import type { QueuedRunContextImplication } from "@t3tools/client-runtime/handoff";
 import { copySnapshot } from "./copySnapshot";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
 import { recordingFile } from "../files/voiceWaveform";
@@ -292,6 +293,7 @@ import { toastManager } from "../ui/toast";
 
 import { ArrowRightIcon, BuildingIcon, PlayIcon, ReplyIcon } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
+import { PauseIcon } from "lucide-react";
 import { assistantCitationLabel } from "@t3tools/shared/assistantCitations";
 import { openAssistantCitation, sideChatParentId } from "../../lib/assistantCitationNavigation";
 import { Button } from "../ui/button";
@@ -492,6 +494,8 @@ export interface ChatComposerProps {
   sendDisabledReason: string | null;
   isPreparingWorktree: boolean;
   canSteer: boolean;
+  /** Nothing runs but messages wait in the queue, so a send joins its tail. */
+  sendJoinsQueue?: boolean;
   bannerItems: readonly ComposerBannerStackItem[];
   /** The Scroll to end button is showing just above the composer, where the level pill floats. */
   scrollToEndShown?: boolean;
@@ -523,7 +527,10 @@ export interface ChatComposerProps {
   providerCatalogKnown: boolean;
   activeProjectDefaultModelSelection: ModelSelection | null | undefined;
   activeThreadModelSelection: ModelSelection | null | undefined;
+  preservedComposerProviderInstanceId?: ProviderInstanceId | undefined;
   reportedModelSelection?: ModelSelection | null;
+  contextImplication?: QueuedRunContextImplication | null | undefined;
+  precedingModelSelection?: ModelSelection | null | undefined;
   activeProjectId: ProjectId | null;
   projectName?: string | undefined;
 
@@ -557,6 +564,8 @@ export interface ChatComposerProps {
     readonly url: string | null;
     readonly contextIds?: ReadonlyArray<ComposerContextId> | undefined;
   }> | null;
+  isPausedOnEditingQueuedMessage?: boolean;
+  onCancelQueuedEdit?: () => void;
   removedEditingQueuedAttachments?: ReadonlyArray<QueuedAttachmentContextBinding> | undefined;
   onRemoveEditingQueuedAttachment: (attachmentId: string) => void;
   onRestoreEditingQueuedAttachment?: ((attachment: ContractChatAttachment) => void) | undefined;
@@ -719,6 +728,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     sendDisabledReason: externalSendDisabledReason,
     isPreparingWorktree,
     canSteer,
+    sendJoinsQueue = false,
     environmentUnavailable,
     activePendingApproval: incomingPendingApproval,
     pendingApprovals,
@@ -732,6 +742,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     providerCatalogKnown,
     activeProjectDefaultModelSelection,
     activeThreadModelSelection,
+    preservedComposerProviderInstanceId,
     reportedModelSelection,
     activeProjectId,
     projectName,
@@ -776,6 +787,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     onExpandImage,
     onFileOpen,
     editingQueuedAttachments,
+    isPausedOnEditingQueuedMessage = false,
+    contextImplication = null,
+    precedingModelSelection = null,
+    onCancelQueuedEdit,
     removedEditingQueuedAttachments,
     onRemoveEditingQueuedAttachment,
     onRestoreEditingQueuedAttachment,
@@ -1177,7 +1192,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     projectModelSelection: activeProjectDefaultModelSelection,
     promptInjectionState: getComposerPromptInjectionState(prompt),
     threadStarted: threadHasStarted(activeThread),
+    // Merge note: preservedComposerProviderInstanceId stays first. If the other side made this list
+    // conditional (such as a replayed question session), keep its branches and add this id first
+    // in the non-replay list.
     candidateInstanceIds: [
+      preservedComposerProviderInstanceId,
       activeThreadModelSelection?.instanceId,
       activeThread?.runtime?.providerInstanceId,
       activeProjectDefaultModelSelection?.instanceId,
@@ -3185,6 +3204,10 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         routeKind={typeof composerDraftTarget === "string" ? "draft" : routeKind}
         routeThreadRef={routeThreadRef}
         draftId={typeof composerDraftTarget === "string" ? composerDraftTarget : draftId}
+        composerDraftTarget={composerDraftTarget}
+        isEditingQueuedMessage={isEditingQueuedMessage}
+        contextImplication={contextImplication}
+        precedingModelSelection={precedingModelSelection}
         selectedProvider={selectedProvider}
         selectedInstanceId={selectedInstanceId}
         selectedModel={selectedModel}
@@ -3287,12 +3310,56 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         },
       ]
     : [];
+  const queuedEditBannerItems: readonly ComposerBannerStackItem[] =
+    !isComposerCollapsedMobile && isEditingQueuedMessage
+      ? [
+          {
+            id: "queued-edit-pause",
+            variant: "info",
+            tinted: isPausedOnEditingQueuedMessage,
+            icon: (
+              <PauseIcon
+                className={isPausedOnEditingQueuedMessage ? "text-info-foreground" : undefined}
+              />
+            ),
+            title: (
+              <span
+                data-testid="composer-queued-edit-pause-notice"
+                className={
+                  isPausedOnEditingQueuedMessage
+                    ? "text-foreground"
+                    : "font-normal text-muted-foreground"
+                }
+              >
+                {isPausedOnEditingQueuedMessage
+                  ? gt`The thread is paused until you save, cancel, or reorder this prompt.`
+                  : gt`The AI will pause once it reaches this prompt if it is still being edited.`}
+              </span>
+            ),
+            ...(onCancelQueuedEdit
+              ? {
+                  actions: (
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      aria-label={gt`Cancel editing queued message`}
+                      onClick={onCancelQueuedEdit}
+                    >
+                      {gt`Cancel`}
+                    </Button>
+                  ),
+                }
+              : {}),
+          },
+        ]
+      : [];
   const bannerItems: readonly ComposerBannerStackItem[] =
     runtimeModeCeilingDenial === undefined || activePendingProgress
-      ? [...props.bannerItems, ...replyBannerItems]
+      ? [...props.bannerItems, ...replyBannerItems, ...queuedEditBannerItems]
       : [
           ...props.bannerItems,
           ...replyBannerItems,
+          ...queuedEditBannerItems,
           {
             id: "managed-runtime-mode",
             variant: "warning",
@@ -4170,7 +4237,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       },
       openModelPicker: openModelPickerStable,
       stepReasoningEffort: (direction) => {
-        if (noProviderAvailable || pendingUserInputs.length > 0 || isEditingQueuedMessage) {
+        // Merge note: editing a queued message no longer blocks effort steps, so
+        // `isEditingQueuedMessage` was removed. If the other side removed another condition, remove both.
+        if (noProviderAvailable || pendingUserInputs.length > 0) {
           return;
         }
         const change = getComposerReasoningStep(
@@ -4180,7 +4249,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
             model: selectedModel,
             models: selectedProviderModels,
             modelOptions: composerModelOptions?.[selectedInstanceId],
-            reportedModelSelection,
+            reportedModelSelection: isEditingQueuedMessage ? null : reportedModelSelection,
             prompt: promptRef.current,
             cursor: readComposerSnapshotStable().expandedCursor,
             direction,
@@ -4193,9 +4262,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           .setProviderModelOptions(composerDraftTarget, selectedProvider, change.modelOptions, {
             instanceId: selectedInstanceId,
             model: selectedModel,
-            persistSticky: true,
+            persistSticky: !isEditingQueuedMessage,
           });
-        applyThreadModelPick(composerDraftTarget);
+        if (!isEditingQueuedMessage) applyThreadModelPick(composerDraftTarget);
         if (change.prompt !== promptRef.current) {
           applyPromptReplacementStable(0, promptRef.current.length, change.prompt, {
             expandedCursorAfterReplace: change.cursor,
@@ -4969,6 +5038,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     runId={activeThread?.runtime?.activeRunId ?? null}
                     followUpBehavior={followUpBehavior}
                     canSteer={canSteer}
+                    sendJoinsQueue={sendJoinsQueue && !draftRunsLocally}
                     alternateShortcutLabel={alternateSendShortcutLabel}
                     stopShortcutLabel={stopShortcutLabel}
                     voiceInputActive={voiceInputActive}

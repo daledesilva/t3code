@@ -7,6 +7,7 @@ import {
   type OrchestrationV2Command,
   type OrchestrationV2LinkedSender,
   type OrchestrationV2Notification,
+  type OrchestrationV2QueueHoldReason,
   type OrchestrationV2StoredEvent,
   type OrchestrationV2ThreadProjection,
   type ProjectId,
@@ -442,6 +443,59 @@ export const Thread = {
         threadId: tid,
         runId,
         beforeRunId,
+      };
+    }),
+  }),
+
+  holdQueued: (
+    threadId: ThreadId,
+    indexOrRunId: number | RunId,
+    reason: OrchestrationV2QueueHoldReason,
+    held: boolean,
+  ): CommandBuilder => ({
+    _tag: "CommandBuilder",
+    label: `queued-run.hold (${String(indexOrRunId)} ${reason} ${held})`,
+    threadId,
+    build: Effect.fn("Story.Thread.holdQueued")(function* (ctx, tid) {
+      const runId = yield* orFail(
+        queuedRunId(yield* projectionOf(ctx.orchestrator, tid), indexOrRunId),
+        `Thread.holdQueued: no queued run ${String(indexOrRunId)} on ${tid}`,
+      );
+      return {
+        type: "queued-run.hold" as const,
+        commandId: ctx.nextCommandId("hold-queued"),
+        threadId: tid,
+        runId,
+        reason,
+        held,
+      };
+    }),
+  }),
+
+  mergeQueued: (
+    threadId: ThreadId,
+    targetIndexOrRunId: number | RunId,
+    sourceIndexOrRunId: number | RunId,
+  ): CommandBuilder => ({
+    _tag: "CommandBuilder",
+    label: `queued-run.merge (${String(sourceIndexOrRunId)} into ${String(targetIndexOrRunId)})`,
+    threadId,
+    build: Effect.fn("Story.Thread.mergeQueued")(function* (ctx, tid) {
+      const projection = yield* projectionOf(ctx.orchestrator, tid);
+      const targetRunId = yield* orFail(
+        queuedRunId(projection, targetIndexOrRunId),
+        `Thread.mergeQueued: no queued run ${String(targetIndexOrRunId)} on ${tid}`,
+      );
+      const sourceRunId = yield* orFail(
+        queuedRunId(projection, sourceIndexOrRunId),
+        `Thread.mergeQueued: no queued run ${String(sourceIndexOrRunId)} on ${tid}`,
+      );
+      return {
+        type: "queued-run.merge" as const,
+        commandId: ctx.nextCommandId("merge-queued"),
+        threadId: tid,
+        targetRunId,
+        sourceRunId,
       };
     }),
   }),

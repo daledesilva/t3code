@@ -103,7 +103,6 @@ import {
   type EnvironmentId,
   type MessageId,
   type ModelSelection,
-  orchestrationV2RunPausesQueue,
   type PreviewAnnotationPayload,
   ProviderInstanceId,
   type ServerProvider,
@@ -134,12 +133,16 @@ import {
   workflowOpeningParentThreadId,
 } from "@t3tools/client-runtime/state/subagentRuntime";
 import {
+  deriveThreadQueueWorkflowState,
   getUserQueuedThreadRuns,
   threadCanSteer,
   threadSupportsProviderHandoff,
 } from "@t3tools/client-runtime/state/thread-workflows";
-import { resolvePendingHandoff } from "@t3tools/client-runtime/handoff";
-import { HandoffRow } from "./chat/V2LifecycleRow";
+import {
+  resolveComposerContextImplication,
+  resolvePendingHandoff,
+  resolvePrecedingRunModelSelection,
+} from "@t3tools/client-runtime/handoff";
 import {
   codexFeedbackMessage,
   deriveWorkspaceMutationId,
@@ -399,6 +402,11 @@ import {
   shouldShowThreadErrorBanner,
 } from "./chat/ThreadErrorBanner";
 import { QueuedRunsControl, type QueuedRunsControlHandle } from "./chat/QueuedRunsControl";
+import {
+  advanceComposerQueueModelGuard,
+  composerQueueModelGuardStatesEqual,
+  type ComposerQueueModelGuardState,
+} from "./chat/queuedRunsControl.logic";
 import { useThreadLinkedPullRequest } from "./pullRequest/useThreadLinkedPullRequest";
 import { useProactivePanels } from "../hooks/useProactivePanels";
 import { useIncrementalTimelineEntries } from "../hooks/useIncrementalTimelineEntries";
@@ -821,6 +829,15 @@ export default function ChatView(props: ChatViewProps) {
       ? (draft.modelSelectionByProvider[draft.activeProvider] ?? null)
       : null;
   });
+  const threadComposerModelSelectionExplicit = useComposerDraftStore(
+    (store) => store.getComposerDraft(routeThreadRef)?.modelSelectionExplicit === true,
+  );
+  const threadComposerSelectedModelSelection = useComposerDraftStore((store) => {
+    const draft = store.getComposerDraft(routeThreadRef);
+    return draft?.activeProvider
+      ? (draft.modelSelectionByProvider[draft.activeProvider] ?? null)
+      : null;
+  });
   const composerHasAttachments = useComposerDraftStore((store) => {
     const draft = store.getComposerDraft(composerDraftTarget);
     return (draft?.images.length ?? 0) > 0 || (draft?.files.length ?? 0) > 0;
@@ -1075,17 +1092,28 @@ export default function ChatView(props: ChatViewProps) {
   const activeLatestRun = isServerThread ? serverLatestRun : (activeThread?.latestRun ?? null);
   const activeActivityRun = isServerThread ? serverActivityRun : (activeThread?.latestRun ?? null);
   const activeRuntime = isServerThread ? serverRuntime : (activeThread?.runtime ?? null);
-  const hasHeldQueuedRuns =
-    isServerThread &&
-    serverProjection?.runs.some(
-      (run) => run.status === "queued" && orchestrationV2RunPausesQueue(run),
-    ) === true;
+  const queuedWorkflow =
+    isServerThread && serverProjection !== null
+      ? deriveThreadQueueWorkflowState(serverProjection)
+      : null;
+  const headQueuedRun = queuedWorkflow?.queuedRuns[0]?.run ?? null;
+  const isPausedOnEditingQueuedMessage =
+    queuedRunEdit.editingRunId !== null &&
+    queuedWorkflow?.activeRun === null &&
+    headQueuedRun?.id === queuedRunEdit.editingRunId;
+  const queueStoppedAtDivider =
+    queuedWorkflow?.activeRun === null &&
+    !isPausedOnEditingQueuedMessage &&
+    headQueuedRun?.queueHoldReasons?.includes("stop_before") === true;
+  const hasHeldQueuedRuns = queuedWorkflow?.isHeld === true;
+  const sendJoinsStoppedQueue = queuedWorkflow?.activeRun === null && headQueuedRun !== null;
   const resumableRunId =
     !isServerThread || serverProjection === null
       ? null
       : deriveResumableRunId(serverProjection, serverRuntime);
   const canResume =
     serverProjection !== null &&
+    !isPausedOnEditingQueuedMessage &&
     canResumeThread(serverProjection, resumableRunId, hasHeldQueuedRuns);
   const parentSubagentThreadId =
     activeThread?.lineage.relationshipToParent === "subagent"
@@ -1577,6 +1605,45 @@ export default function ChatView(props: ChatViewProps) {
       : providersByEnvironment.get(providerEnvironmentId)) ?? EMPTY_PROVIDERS,
     gitCwd,
   );
+  const [composerQueueModelGuard, setComposerQueueModelGuard] =
+    useState<ComposerQueueModelGuardState>({
+      threadKey: routeThreadKey,
+      queuedRunIds: [],
+      lastComposerModelSelection: null,
+      preservedModelSelection: null,
+    });
+  const serverQueuedRunIds = (queuedWorkflow?.queuedRuns ?? []).map(({ run }) => run.id);
+  const currentActiveRunId = activeRuntime?.activeRunId ?? queuedWorkflow?.activeRun?.id ?? null;
+  const nextComposerQueueModelGuard = isServerThread
+    ? advanceComposerQueueModelGuard(composerQueueModelGuard, {
+        threadKey: routeThreadKey,
+        activeRunId: currentActiveRunId,
+        queuedRunIds: serverQueuedRunIds,
+        composerModelSelectionExplicit: threadComposerModelSelectionExplicit,
+        composerDraftModelSelection: threadComposerSelectedModelSelection,
+        threadModelSelection: activeThread?.modelSelection ?? null,
+      })
+    : composerQueueModelGuard;
+  if (!composerQueueModelGuardStatesEqual(composerQueueModelGuard, nextComposerQueueModelGuard)) {
+    setComposerQueueModelGuard(nextComposerQueueModelGuard);
+  }
+  const preservedQueueModelSelection =
+    isServerThread && !queuedRunEdit.isEditing
+      ? nextComposerQueueModelGuard.preservedModelSelection
+      : null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- pins the composer's previous model into the draft store when a queued run takes over thread.modelSelection
+  useLayoutEffect(() => {
+    if (!isServerThread || nextComposerQueueModelGuard.preservedModelSelection === null) return;
+    useComposerDraftStore
+      .getState()
+      .setModelSelection(routeThreadRef, nextComposerQueueModelGuard.preservedModelSelection, {
+        explicit: true,
+        replaceOptions: true,
+      });
+  }, [isServerThread, nextComposerQueueModelGuard.preservedModelSelection, routeThreadRef]);
+  const effectiveComposerThreadModelSelection =
+    preservedQueueModelSelection ?? activeThread?.modelSelection;
+
   const composerModelSelectionApplies = draftModelSelectionApplies(
     { modelSelectionExplicit: composerModelSelectionExplicit },
     threadHasStarted(activeThread),
@@ -1660,11 +1727,12 @@ export default function ChatView(props: ChatViewProps) {
     settings,
     activeProject?.id ?? null,
   );
-  const activeThreadModelInstanceId = activeThread?.modelSelection.instanceId;
+  const activeThreadModelInstanceId = effectiveComposerThreadModelSelection?.instanceId;
   const { selectedProviderEntry, requestedDriverKind } = resolveComposerProviderSelection({
     entries: providerInstanceEntries,
     candidateInstanceIds: [
       selectedProviderByThreadId,
+      preservedQueueModelSelection?.instanceId,
       activeRuntime?.providerInstanceId,
       activeThreadModelInstanceId,
       activeProjectDefaultModelSelection?.instanceId,
@@ -1678,7 +1746,7 @@ export default function ChatView(props: ChatViewProps) {
   const activeUsageModel =
     [
       composerModelSelectionApplies ? composerSelectedModelSelection : null,
-      activeThread?.modelSelection,
+      effectiveComposerThreadModelSelection,
     ].find((selection) => selection?.instanceId === activeProviderInstanceId)?.model ?? null;
   const conversationProviderStatus =
     providerStatuses.find((status) => status.instanceId === activeRuntime?.providerInstanceId) ??
@@ -2984,12 +3052,15 @@ export default function ChatView(props: ChatViewProps) {
       entry.enabled &&
       entry.isAvailable,
   );
-  const pendingHandoff = resolvePendingHandoff(
-    serverProjection,
-    pendingHandoffSelectionUsable ? pendingHandoffSelection : null,
-    providerStatuses,
-    freshSessionPending,
-  );
+  const pendingHandoff = queuedRunEdit.isEditing
+    ? null
+    : resolvePendingHandoff(
+        serverProjection,
+        pendingHandoffSelectionUsable ? pendingHandoffSelection : null,
+        providerStatuses,
+        freshSessionPending,
+        { afterQueue: true },
+      );
   const compactThreadUnavailable =
     !canOperateThread ||
     !activeThread ||
@@ -3006,6 +3077,18 @@ export default function ChatView(props: ChatViewProps) {
     pendingUserInputs.length > 0;
   // A typed /compact queues behind a running turn, so only the immediate compaction waits for idle.
   const compactDisabled = compactThreadUnavailable || isWorking || missingWorkspace !== null;
+  const composerContextImplication = resolveComposerContextImplication(
+    serverProjection,
+    pendingHandoffSelectionUsable ? pendingHandoffSelection : null,
+    providerStatuses,
+    {
+      editingRunId: queuedRunEdit.editingRunId,
+      freshSessionPending,
+    },
+  );
+  const composerPrecedingModelSelection = resolvePrecedingRunModelSelection(serverProjection, {
+    editingRunId: queuedRunEdit.editingRunId,
+  });
   // The context window is the current conversation's, so neither a handoff destination nor
   // the fresh session armed by /clear inherits it.
   const resumeCompactionTokens =
@@ -3558,6 +3641,7 @@ export default function ChatView(props: ChatViewProps) {
     activeEnvironmentUnavailable,
     isSendBusy,
     sendQueuesBehindSetup,
+    sendJoinsStoppedQueue,
     isDraftHeroState,
     panelAnimationsActive,
     panelAnimationDurationMs,
@@ -3751,10 +3835,12 @@ export default function ChatView(props: ChatViewProps) {
             messages,
           )}
           onEditQueuedRun={queuedRunEdit.beginEdit}
-          onCancelEdit={queuedRunEdit.cancelEdit}
           timestampFormat={timestampFormat}
           onOpenThread={onOpenRelatedThreadStable}
           onImageExpand={onExpandDraftImage}
+          canResume={canResume}
+          isResuming={isResuming}
+          onResume={onComposerResumeStable}
         />
       </>
     ) : null;
@@ -3830,23 +3916,12 @@ export default function ChatView(props: ChatViewProps) {
   // The end of the timeline holds the thread's present and next turns: what it is doing now,
   // its lifecycle status, guest messages awaiting you, then your queued messages.
   const timelineFooter =
-    pendingHandoff === null &&
     !hasThreadNow &&
     threadStatusLine === null &&
     pendingGuestMessageCount === 0 &&
     !hasQueuedTurns &&
     missingWorkspace === null ? null : (
       <>
-        {pendingHandoff === null ? null : (
-          <div className="chat-content-lane">
-            <HandoffRow
-              environmentId={environmentId}
-              endpoints={pendingHandoff}
-              providers={providerStatuses}
-              pending
-            />
-          </div>
-        )}
         <ThreadNow key={routeThreadKey} attention={attentionNow} work={workNow} goal={goalNow} />
         {threadStatusLine}
         {pendingGuestMessageCount > 0 && isServerThread && activeThread ? (
@@ -4367,6 +4442,8 @@ export default function ChatView(props: ChatViewProps) {
                               <ChatComposer
                                 canOperateThread={canOperateThread}
                                 reportedModelSelection={reportedModelSelection}
+                                contextImplication={composerContextImplication}
+                                precedingModelSelection={composerPrecedingModelSelection}
                                 multipleModelSelections={multipleModelSelections}
                                 supportsMultipleModels={
                                   serverConfig?.environment.capabilities
@@ -4395,6 +4472,7 @@ export default function ChatView(props: ChatViewProps) {
                                 }
                                 phase={phase}
                                 canSteer={canSteer}
+                                sendJoinsQueue={sendJoinsStoppedQueue}
                                 canInterrupt={canInterruptRunningThread}
                                 isSendBusy={
                                   (isSendBusy && !sendQueuesBehindSetup) ||
@@ -4403,7 +4481,12 @@ export default function ChatView(props: ChatViewProps) {
                                   queuedRunEdit.isSaving ||
                                   isResuming
                                 }
-                                canResume={canResume && missingWorkspace === null}
+                                // Merge note: the queue has its own Resume at its stop divider, so thread Resume
+                                // hides while `queueStoppedAtDivider`. If thread Resume moved to the timeline,
+                                // delete this prop and add `!queueStoppedAtDivider` to the timeline's canResume.
+                                canResume={
+                                  canResume && !queueStoppedAtDivider && missingWorkspace === null
+                                }
                                 isRevertingCheckpoint={isRevertingCheckpoint}
                                 sendDisabledReason={
                                   !canOperateThread
@@ -4461,7 +4544,10 @@ export default function ChatView(props: ChatViewProps) {
                                 activeProjectDefaultModelSelection={
                                   activeProjectDefaultModelSelection
                                 }
-                                activeThreadModelSelection={composerThreadModelSelection}
+                                activeThreadModelSelection={effectiveComposerThreadModelSelection}
+                                preservedComposerProviderInstanceId={
+                                  preservedQueueModelSelection?.instanceId
+                                }
                                 activeProjectId={activeProject?.id ?? null}
                                 projectName={activeProject?.title}
                                 compactThreadUnavailable={compactThreadUnavailable}
@@ -4521,6 +4607,8 @@ export default function ChatView(props: ChatViewProps) {
                                 onExpandImage={onExpandDraftImage}
                                 onFileOpen={openFileAttachmentStable}
                                 editingQueuedAttachments={queuedRunEdit.editingAttachments}
+                                onCancelQueuedEdit={queuedRunEdit.cancelEdit}
+                                isPausedOnEditingQueuedMessage={isPausedOnEditingQueuedMessage}
                                 removedEditingQueuedAttachments={
                                   queuedRunEdit.removedEditingAttachments
                                 }

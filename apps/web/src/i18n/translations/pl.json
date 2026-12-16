@@ -10422,6 +10422,8 @@
   "62a79f2a27bb1017": ["Odpowiadanie na ", ["titles"]],
   "4735b9b3b4d00deb": "Odpowiadanie na",
   "10f20fe7ed18a8e2": "Anuluj odpowiedź",
+  "182c64ae061c044a": "Wątek jest wstrzymany, dopóki nie zapiszesz, nie anulujesz ani nie zmienisz kolejności tego promptu.",
+  "d79e6c9768a2b5a7": "AI zatrzyma się po dotarciu do tego promptu, jeśli nadal będzie edytowany.",
   "c2ed9fa66ed5d5c6": ["Nie udało się uzyskać ścieżki \\\"", ["name"], "\\\""],
   "b5971dabf86941ef": "Wpisz zamiast tego ścieżkę folderu ze znakiem @.",
   "bbe74fb72b580e54": "Nie udało się dodać folderu",
@@ -10593,6 +10595,7 @@
   "cd358c393d027b01": "Nie znaleziono umiejętności. Wpisz /, aby przeglądać polecenia dostawcy.",
   "9b58ae686ab3c847": "Brak pasujących plików lub folderów.",
   "c073826b4a985c97": "Brak pasującego polecenia.",
+  "2b9e744bb2c41dcf": ["Przywróć ", ["model"]],
   "4d6e99a8f2d89906": "Otwórz ustawienia dostawcy",
   "4a2910e1cc245da8": "Brak dostępnego dostawcy",
   "bfe31dadc9126bc6": "Clipboard API jest niedostępne podczas kopiowania identyfikatora wątku opinii Codex.",
@@ -10792,6 +10795,36 @@
   "5c40f1cc9782862d": "Kliknij, aby pokazać konto",
   "e8077c880effb48e": "Kliknij, aby ukryć konto",
   "6df4c22a9ae17336": "Zarządzaj użyciem",
+  "8f96c1efe4a7bd58": "Wpływ na kontekst",
+  "9d8374ca168bb609": "Kontekst",
+  "8f26e3a2605b17dc": "Nowa sesja",
+  "0196fa9fb2fd740e": "Przyrostowe przekazanie kontekstu",
+  "14e5d5233a1a0e42": "Przekazanie kontekstu",
+  "ac70fd78e60d9865": "Ten prompt rozpoczyna nową sesję bez wcześniejszego kontekstu rozmowy.",
+  "9f67e8d73a27ab8b": [
+    "Podsumuje nowe fragmenty tej rozmowy od ostatniego użycia ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
+  "548aa92e2b4db96a": [
+    "Podsumuje dotychczasową rozmowę w celu przekazania do ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
+  "a3aca42dce485f8a": [
+    "Pamięć podręczna promptów dla ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " zacznie od nowa."
+  ],
   "afdcf9a76edcdcff": [["additions"], " dodanych, ", ["deletions"], " usuniętych"],
   "4c363d865e9f082e": "Wybierz projekt",
   "348af08b0abfeedd": "Dodaj projekt",
@@ -11334,6 +11367,8 @@
   "ae51240f58f43cb1": "Działa samodzielnie",
   "6e213186f9f6f071": "Otwórz element nadrzędny",
   "660cc8dae49b790d": "Nie udało się wysłać wiadomości z kolejki",
+  "118eda18a7f1ecff": "Nie udało się zatrzymać kolejki w tym miejscu",
+  "e35abb38f83618eb": "Nie udało się anulować zatrzymania kolejki",
   "c2d2854c41d42826": [
     [
       "count",
@@ -11358,27 +11393,22 @@
   "916d94493a523a44": "Anuluj edycję wiadomości w kolejce",
   "a9c0add2f73225a3": ["Edytuj w kompozytorze (", ["shortcut"], ")"],
   "36a859115a6595f4": "Edytuj w kompozytorze",
+  "e4b2c52a5ab2fcf9": "Kolejka przerwana",
+  "b710ac00f0196d8c": "Zatrzymuje się tutaj",
+  "02fcf54c16fbf66b": "Zmień pozycję zatrzymania kolejki",
   "d636ea8968d17cf4": "Edytuj wiadomość w kolejce",
   "2dc9aa6d357cd5bd": "Usuń wiadomość z kolejki",
   "c40dd083ef2241c1": "Pokaż mniej",
-  "a65ef296dab81f1b": [
-    [
-      "count",
-      "plural",
-      {
-        "few": ["Pokaż wszystkie ", ["count"], " w kolejce"],
-        "many": ["Pokaż wszystkie ", ["count"], " w kolejce"],
-        "one": ["Pokaż wszystkie ", ["count"], " w kolejce"],
-        "other": ["Pokaż wszystkie ", ["count"], " w kolejce"]
-      }
-    ]
-  ],
   "5d10a3131a8d5949": "Automatyzacja",
   "5582011065039481": "Agent",
   "d506b798402041ab": "Wyślij teraz",
   "0a390286be34ef82": "Zapisywanie",
   "aa48b4d278b7fae5": "Edytowanie w kompozytorze",
   "49414ffb9aed57ab": "Usuń z kolejki",
+  "f6d95832e6e94fec": "Połącz z następną wiadomością w kolejce",
+  "6b76aed521a09798": "Połącz",
+  "7668a232243dd4f9": "Zatrzymaj kolejkę przed tą wiadomością",
+  "fd6dff86c8b42044": "Zatrzymaj tutaj",
   "de5c52c3f47ff209": "Wysłane przez T3 Code",
   "ded43a280aed9f20": "Otwórz wątek",
   "7635dd64bbbe10ec": "Otwórz automatyzację",
@@ -12197,7 +12227,6 @@
   "576dfa37e05731fb": "Otwórz fork",
   "1e18736c5a0b0c8f": ["na ", ["environment"]],
   "173bb3a942561a0e": "Nowa sesja",
-  "e068ab7312d3a55a": "Przekazanie kontekstu oczekuje",
   "50f167ba2a9765f4": "Przekazanie kontekstu",
   "37c5c772522019f5": [
     "Utworzono wątek · ",
@@ -24441,6 +24470,7 @@
     }
   ],
   "3d9761e81798fcd8": "Wznów",
+  "2b33bc0dc42e40c0": "Przeciągnij, aby zmienić kolejność",
   "8cebd63fc4c967d5": "Uruchamia się ponownie tylko nieudany krok; to, co zostało zakończone przed nim, jest zachowywane.",
   "bc1e0a2a0f1e9552": "Potrzebuje Ciebie",
   "baafd874834e2074": "Przejdź do decyzji",
@@ -25358,5 +25388,6 @@
   "08af79b31299d04c": [
     { "i": 1, "v": "v" },
     { "t": "span", "i": 2, "c": [" przez ", { "i": 3, "v": "v" }] }
-  ]
+  ],
+  "831ea314000b73be": "Zmień kolejność wiadomości w kolejce"
 }

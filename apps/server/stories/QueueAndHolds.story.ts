@@ -182,7 +182,7 @@ describe("Spec: Queue and Holds", () => {
     },
   );
 
-  it.effect("places held queued messages after a continuation that started first", () => {
+  it.effect("places a message sent after Stop behind the held queue", () => {
     const story = Story.make({ name: "queue-continuation-order" });
     const t1 = Thread.ref("continuation-order");
     return story(
@@ -195,18 +195,18 @@ describe("Spec: Queue and Holds", () => {
       Story.runs(t1, ["interrupted", "queued:held", "queued:held"]),
 
       Story.when(Thread.send(t1, "continue")),
-      Story.turnStarts(t1, "continue"),
       Story.when(Thread.resumeQueue(t1)),
-      Story.emit(Provider.turnCompleted(t1)),
       Story.turnStarts(t1, "first-queued"),
       Story.emit(Provider.turnCompleted(t1)),
       Story.turnStarts(t1, "second-queued"),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.turnStarts(t1, "continue"),
       Story.emit(Provider.turnCompleted(t1)),
       Story.projection(t1, (p) => {
         const texts = p.runs.map(
           (run) => p.messages.find((msg) => msg.id === run.userMessageId)?.text,
         );
-        assert.deepEqual(texts, ["active", "continue", "first-queued", "second-queued"]);
+        assert.deepEqual(texts, ["active", "first-queued", "second-queued", "continue"]);
         const ordinals = p.runs.map((run) => run.ordinal);
         assert.deepEqual(
           ordinals,
@@ -309,4 +309,80 @@ describe("Spec: Queue and Holds", () => {
       Story.runs(t1, ["completed", "completed", "cancelled"]),
     );
   });
+
+  it.effect("merges a queued message into the one before it", () => {
+    const story = Story.make({ name: "queue-merge" });
+    const t1 = Thread.ref("queue-merge");
+    return story(
+      Story.runningTurn(t1, "active"),
+      Story.when(Thread.queue(t1, "first"), Thread.queue(t1, "second"), Thread.queue(t1, "third")),
+      Story.when(Thread.mergeQueued(t1, 0, 1)),
+      Story.runs(t1, ["running", "queued", "cancelled", "queued"]),
+      Story.projection(t1, (p) => {
+        const [, first, , third] = p.runs;
+        assert.equal(
+          p.messages.find((message) => message.id === first!.userMessageId)?.text,
+          "first\n\nsecond",
+        );
+        assert.equal(third!.queuePosition, 2);
+      }),
+    );
+  });
+
+  it.effect("waits on a queued message being edited without letting later ones pass it", () => {
+    const story = Story.make({ name: "queue-edit-hold" });
+    const t1 = Thread.ref("queue-edit-hold");
+    return story(
+      Story.runningTurn(t1, "active"),
+      Story.when(Thread.queue(t1, "edited"), Thread.queue(t1, "later")),
+      Story.when(Thread.holdQueued(t1, 0, "edit", true)),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.resumeQueuedRuns(),
+      Story.runs(t1, ["completed", "queued:held", "queued"]),
+
+      // Saving the edit releases the hold and starts it on the idle thread.
+      Story.when(Thread.holdQueued(t1, 0, "edit", false)),
+      Story.turnStarts(t1, "edited"),
+      Story.runs(t1, ["completed", "running", "queued"]),
+    );
+  });
+
+  it.effect("starts the newly leading message when an edited one moves behind it", () => {
+    const story = Story.make({ name: "queue-edit-hold-reorder" });
+    const t1 = Thread.ref("queue-edit-hold-reorder");
+    return story(
+      Story.runningTurn(t1, "active"),
+      Story.when(Thread.queue(t1, "edited"), Thread.queue(t1, "ready")),
+      Story.when(Thread.holdQueued(t1, 0, "edit", true)),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.resumeQueuedRuns(),
+      Story.runs(t1, ["completed", "queued:held", "queued"]),
+
+      Story.when(Thread.reorderQueued(t1, 1, 0)),
+      Story.turnStarts(t1, "ready"),
+      Story.runs(t1, ["completed", "queued:held", "running"]),
+    );
+  });
+
+  it.effect(
+    "stops the queue before a message held with Stop here until the stop is cleared",
+    () => {
+      const story = Story.make({ name: "queue-stop-before" });
+      const t1 = Thread.ref("queue-stop-before");
+      return story(
+        Story.runningTurn(t1, "active"),
+        Story.when(Thread.queue(t1, "first"), Thread.queue(t1, "after-stop")),
+        Story.when(Thread.holdQueued(t1, 1, "stop_before", true)),
+        Story.emit(Provider.turnCompleted(t1)),
+        Story.turnStarts(t1, "first"),
+        Story.emit(Provider.turnCompleted(t1)),
+        Story.resumeQueuedRuns(),
+        Story.runs(t1, ["completed", "completed", "queued:held"]),
+
+        Story.when(Thread.holdQueued(t1, 0, "stop_before", false)),
+        Story.turnStarts(t1, "after-stop"),
+        Story.runs(t1, ["completed", "completed", "running"]),
+      );
+    },
+  );
 });

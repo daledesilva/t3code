@@ -186,3 +186,26 @@ it("swaps the collapsed composer's send button for Stop while a turn can be stop
   expect(onSend).toHaveBeenCalledTimes(1);
   expect(screen.getByRole("button", { name: "Send message" }).element()).toBe(send);
 });
+
+it("offers Queue while nothing runs but messages wait in the queue", async () => {
+  const props = {
+    compact: true,
+    canOperateThread: true,
+    pendingAction: null,
+    isRunning: false,
+    canInterrupt: false,
+    isSendBusy: false,
+    sendDisabledReason: null,
+    isEnvironmentUnavailable: false,
+    isPreparingWorktree: false,
+    hasSendableContent: true,
+    onPreviousPendingQuestion: vi.fn(),
+    onInterrupt: vi.fn(),
+  };
+  await using screen = await render(<ComposerPrimaryActions {...props} sendJoinsQueue />);
+  await expect.element(screen.getByRole("button", { name: "Queue message" })).toBeVisible();
+  await screen.rerender(<ComposerPrimaryActions {...props} />);
+  await expect
+    .element(screen.getByRole("button", { name: "Queue message" }))
+    .not.toBeInTheDocument();
+});

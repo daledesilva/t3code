@@ -16,6 +16,7 @@ const surfaceColors = cn(
 );
 
 const neutralOutline = cn(
+  "[--chat-composer-attached-tint:transparent]",
   "[--chat-composer-attached-outline:var(--chat-composer-outline,color-mix(in_srgb,var(--contrast-foreground)_8%,transparent))]",
   "dark:[--chat-composer-attached-outline:var(--chat-composer-outline,color-mix(in_srgb,var(--color-white)_5%,transparent))]",
   "[html[data-theme-id]_&]:[--chat-composer-attached-outline:var(--chat-composer-outline,var(--app-theme-toolbar-border))]",
@@ -25,6 +26,9 @@ const neutralOutline = cn(
 
 const errorColors =
   "[--chat-composer-attached-outline:color-mix(in_srgb,var(--error)_32%,transparent)] [--chat-composer-attached-tint:color-mix(in_srgb,var(--error)_8%,transparent)]";
+
+const infoTintedColors =
+  "[--chat-composer-attached-outline:color-mix(in_srgb,var(--info)_28%,transparent)] [--chat-composer-attached-tint:color-mix(in_srgb,var(--info)_8%,transparent)]";
 
 const variantColors: Record<ComposerBannerVariant, string> = {
   default: neutralOutline,
@@ -41,21 +45,24 @@ const variantColors: Record<ComposerBannerVariant, string> = {
  */
 function Surface({
   variant = "default",
+  tinted = false,
   detached = false,
   className,
   ...props
 }: ComponentProps<"div"> & {
   variant?: ComposerBannerVariant;
+  tinted?: boolean;
   detached?: boolean;
 }) {
   return (
     <div
       data-composer-banner-surface={detached ? "detached" : "attached"}
       data-variant={variant}
+      data-tinted={tinted ? "true" : undefined}
       className={cn(
         surfaceColors,
-        "relative isolate border-0 bg-transparent shadow-none [--chat-composer-attached-tint:transparent]",
-        variantColors[variant],
+        "relative isolate border-0 bg-transparent shadow-none",
+        variant === "info" && tinted ? infoTintedColors : variantColors[variant],
         detached
           ? "[--chat-composer-attachment-overlap:0px] before:rounded-2xl"
           : // Bleed the mask 1px past the seam to cover Chromium's fractional-pixel backdrop loss.

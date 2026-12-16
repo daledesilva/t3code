@@ -35,7 +35,7 @@ describe("Spec: Steering & Completion Races", () => {
     },
   );
 
-  it.effect("a failed run's unanswered steer does not block the next send", () => {
+  it.effect("a failed run's unanswered steer runs before the next send on Resume", () => {
     const t1 = Thread.ref("failed-with-unanswered-steer");
     return story(
       Story.runningTurn(t1, "first"),
@@ -45,10 +45,13 @@ describe("Spec: Steering & Completion Races", () => {
       Story.emit(Provider.turnFailed(t1, { message: "provider disconnected" })),
       Story.runs(t1, ["failed", "queued:held"]),
 
+      // A composer send joins the held queue at its tail; Resume runs it in order.
       Story.when(Thread.send(t1, "retry")),
-      Story.turnStarts(t1, "retry"),
-      Story.emit(Provider.turnCompleted(t1)),
+      Story.runs(t1, ["failed", "queued:held", "queued:held"]),
+      Story.when(Thread.resumeQueue(t1)),
       Story.turnStarts(t1, "follow-up"),
+      Story.emit(Provider.turnCompleted(t1)),
+      Story.turnStarts(t1, "retry"),
       Story.emit(Provider.turnCompleted(t1)),
       Story.runs(t1, ["failed", "completed", "completed"]),
     );
@@ -336,15 +339,17 @@ describe("Spec: Thread Stop & Held Queues", () => {
         Story.resumeQueuedRuns(),
         Story.runs(t1, ["interrupted", "queued:held", "queued:held"]),
 
-        // The provider never acknowledges the steer. A new send must still reach it.
+        // The provider never acknowledges the steer. A new send joins the queue, and Resume reaches it.
         Story.when(Thread.send(t1, "resume")),
-        Story.turnStarts(t1, "resume"),
+        Story.runs(t1, ["interrupted", "queued:held", "queued:held", "queued:held"]),
+        Story.when(Thread.resumeQueue(t1)),
+        Story.turnStarts(t1, "follow-up"),
       );
     },
   );
 
   it.effect(
-    "a user message releases a held queue after Stop, while an agent message keeps it held",
+    "a user message joins a held queue after Stop, while an agent message runs ahead of it",
     () => {
       const t1 = Thread.ref("stop-release-hold");
       return story(
@@ -365,13 +370,13 @@ describe("Spec: Thread Stop & Held Queues", () => {
         Story.emit(Provider.turnCompleted(t1)),
         Story.runs(t1, ["interrupted", "queued:held", "completed"]),
 
-        // A user message runs immediately, releases the hold, and the held run follows it once done.
+        // A user message waits behind the held item; Resume runs the queue in order.
         Story.when(Thread.send(t1, "user-resume")),
-        Story.turnStarts(t1, "user-resume"),
-        Story.runs(t1, ["interrupted", "queued", "completed", "running"]),
-
-        Story.emit(Provider.turnCompleted(t1)),
+        Story.runs(t1, ["interrupted", "queued:held", "completed", "queued:held"]),
+        Story.when(Thread.resumeQueue(t1)),
         Story.turnStarts(t1, "held-item"),
+        Story.emit(Provider.turnCompleted(t1)),
+        Story.turnStarts(t1, "user-resume"),
         Story.runs(t1, ["interrupted", "completed", "completed", "running"]),
       );
     },
@@ -691,7 +696,7 @@ describe("Regressions: Steering & Stop Safety", () => {
   );
 
   it.effect(
-    "[PR #16926] queues a plain send behind a stopped queue and releases the hold without dropping items",
+    "[PR #16926] queues a plain send behind a stopped queue and runs both on Resume without dropping items",
     () => {
       const t1 = Thread.ref("plain-send-releases-stopped-queue");
       return story(
@@ -701,13 +706,13 @@ describe("Regressions: Steering & Stop Safety", () => {
         Story.turnInterrupts(t1),
         Story.runs(t1, ["interrupted", "queued:held"]),
 
-        // Plain user send runs immediately, releases the hold, and held-first runs right after.
+        // A plain user send joins the stopped queue; Resume runs held-first, then it.
         Story.when(Thread.send(t1, "second-after-stop")),
-        Story.turnStarts(t1, "second-after-stop"),
-        Story.runs(t1, ["interrupted", "queued", "running"]),
-
-        Story.emit(Provider.turnCompleted(t1)),
+        Story.runs(t1, ["interrupted", "queued:held", "queued:held"]),
+        Story.when(Thread.resumeQueue(t1)),
         Story.turnStarts(t1, "held-first"),
+        Story.emit(Provider.turnCompleted(t1)),
+        Story.turnStarts(t1, "second-after-stop"),
         Story.runs(t1, ["interrupted", "completed", "running"]),
       );
     },

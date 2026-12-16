@@ -929,6 +929,8 @@ export const ORCHESTRATION_V2_WORKSPACE_PREPARATION_FAILURE_CODE = "workspace_pr
 export const OrchestrationV2QueueHoldReason = Schema.Literals([
   // Every reason also needs its rules in ORCHESTRATION_V2_QUEUE_HOLD_RULES.
   "stop",
+  "edit",
+  "stop_before",
   "failure",
   "worktree",
 ]);
@@ -950,6 +952,9 @@ export const ORCHESTRATION_V2_QUEUE_HOLD_RULES: Readonly<
   Record<OrchestrationV2QueueHoldReason, OrchestrationV2QueueHoldRule>
 > = {
   stop: { pausesQueue: true, release: "general" },
+  // Only the edited run waits, and saving or cancelling the edit releases it.
+  edit: { pausesQueue: false, release: "own" },
+  stop_before: { pausesQueue: true, release: "resume-next" },
   failure: { pausesQueue: true, release: "general" },
   worktree: { pausesQueue: true, release: "general" },
 };
@@ -4006,6 +4011,21 @@ export const OrchestrationV2Command = Schema.Union([
     beforeRunId: Schema.NullOr(RunId),
   }),
   Schema.Struct({
+    type: Schema.Literal("queued-run.hold"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    runId: RunId,
+    reason: Schema.optional(OrchestrationV2QueueHoldReason),
+    held: Schema.Boolean,
+  }),
+  Schema.Struct({
+    type: Schema.Literal("queued-run.merge"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    targetRunId: RunId,
+    sourceRunId: RunId,
+  }),
+  Schema.Struct({
     type: Schema.Literal("queued-run.cancel"),
     commandId: CommandId,
     threadId: ThreadId,
@@ -4013,7 +4033,6 @@ export const OrchestrationV2Command = Schema.Union([
   }),
   Schema.Struct({
     type: Schema.Literal("queued-run.edit"),
-    modelSelection: Schema.optional(ModelSelection),
     context: Schema.optional(OrchestrationMessageContext),
     commandId: CommandId,
     threadId: ThreadId,
@@ -4021,6 +4040,8 @@ export const OrchestrationV2Command = Schema.Union([
     text: Schema.String,
     // Replaces all attachments; absent preserves them for older clients editing text.
     attachments: Schema.optional(Schema.Array(ChatAttachment)),
+    // Replaces the queued run's frozen model/provider selection when omitted preserves it.
+    modelSelection: Schema.optional(ModelSelection),
   }),
   Schema.Struct({
     type: Schema.Literal("runtime-request.respond"),

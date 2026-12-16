@@ -11,6 +11,7 @@ export function TimelineSystemDivider(props: {
   readonly centerDetail?: boolean;
   readonly tone?: "neutral" | "danger";
   readonly icon?: LucideIcon;
+  readonly iconClassName?: string;
   readonly actionLabel?: string;
   readonly onAction?: () => void;
 }) {
@@ -22,6 +23,7 @@ export function TimelineSystemDivider(props: {
       className={cn(
         "flex size-4 items-center justify-center",
         danger ? "text-destructive" : "text-icon-muted",
+        props.iconClassName,
       )}
     >
       {Icon ? <Icon aria-hidden className="block size-4 shrink-0 stroke-2" /> : null}

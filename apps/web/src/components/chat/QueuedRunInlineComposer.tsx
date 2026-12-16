@@ -25,7 +25,7 @@ import type {
 } from "@t3tools/contracts";
 import type { UnifiedSettings } from "@t3tools/contracts/settings";
 import { parseSideChatCommand } from "@t3tools/shared/composerTrigger";
-import { msg, useGT } from "gt-react";
+import { msg, useGT, useMessages } from "gt-react";
 import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from "react";
 
 import type { ComposerSubmissionIntent } from "../../composer-logic";
@@ -36,7 +36,6 @@ import {
   type DraftId,
 } from "../../composerDraftStore";
 import { useStableCallback } from "../../hooks/useStableCallback";
-import { m as resolveMessage } from "../../i18n/messages";
 import type { ShortcutMatchContext } from "../../keybindings";
 import { responseContextReference } from "../../lib/composerContextRecords";
 import {
@@ -75,7 +74,7 @@ const THREAD_ONLY_COMPOSER_PROPS = {
   pendingUserInputs: EMPTY_PENDING_USER_INPUTS,
   activePendingIsResponding: false,
   respondingRequestIds: EMPTY_RESPONDING_REQUEST_IDS,
-  onSelectActivePendingUserInputOption: noop,
+  onSelectActivePendingUserInputOption: () => false,
   onAdvanceActivePendingUserInput: noop,
   onDismissActivePendingUserInput: noop,
   onPreviousActivePendingUserInputQuestion: noop,
@@ -202,6 +201,7 @@ export function QueuedRunInlineComposer(props: {
   } = editorContext;
 
   const gt = useGT();
+  const resolveMessage = useMessages();
   const containerRef = useRef<HTMLDivElement>(null);
   const inlineComposerRef = useRef<ChatComposerHandle | null>(null);
   const inlinePromptRef = useRef("");
@@ -431,7 +431,7 @@ export function QueuedRunInlineComposer(props: {
               composerImagesRef={inlineImagesRef}
               composerFilesRef={inlineFilesRef}
               composerTerminalContextsRef={inlineTerminalContextsRef}
-              onPageScrollKeyDown={noop}
+              onPageScrollKeyDown={() => false}
               onPageScrollKeyUp={noop}
               onPageScrollRelease={noop}
               onCompactContext={noop}

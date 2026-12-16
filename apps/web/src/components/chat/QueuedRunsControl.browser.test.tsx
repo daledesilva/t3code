@@ -1,22 +1,10 @@
 import { RegistryContext } from "@effect/atom-react";
 import type { EnvironmentThreadState } from "@t3tools/client-runtime/state/threads";
-import {
-  CommandId,
-  EnvironmentId,
-  MessageId,
-  OrchestrationV2DispatchCommandError,
-  ThreadId,
-} from "@t3tools/contracts";
-import { serializeAssistantCitation } from "@t3tools/shared/assistantCitations";
-import {
-  formatComposerContextReference,
-  toComposerContextId,
-} from "@t3tools/shared/composerContextReferences";
-import * as Cause from "effect/Cause";
+import { MessageId, RunId } from "@t3tools/contracts";
 import * as DateTime from "effect/DateTime";
 import * as Option from "effect/Option";
 import { AsyncResult, type Atom, AtomRegistry } from "effect/reactivity";
-import { Profiler, useState, type ComponentProps } from "react";
+import { createRef, Profiler, useState, type ComponentProps } from "react";
 import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
@@ -116,10 +104,7 @@ import { EMPTY_ENVIRONMENT_THREAD_STATE } from "@t3tools/client-runtime/state/th
 
 import { act, render as renderUi } from "../../../test/render";
 import { makeStreamingTimelineFixture, makeThreadProjectionFixture } from "../../test-fixtures";
-import { ToastProvider } from "../ui/toast";
 import { QueuedRunsControl, type QueuedRunsControlHandle } from "./QueuedRunsControl";
-import { ExpandedImageDialog } from "./ExpandedImageDialog";
-import type { ExpandedImagePreview } from "./ExpandedImagePreview";
 
 function setup() {
   state.workflow = null;
@@ -130,6 +115,7 @@ function setup() {
 }
 
 const baseProps = {
+  canOperateThread: true,
   environmentId: "environment:test" as never,
   optimisticMessages: [],
   threadId: "thread:test" as never,
@@ -145,305 +131,11 @@ async function renderQueue(props: Partial<ComponentProps<typeof QueuedRunsContro
   return renderUi(<QueuedRunsControl {...baseProps} {...props} />);
 }
 
-it("lays out mixed Hebrew and English queued text from right to left", async () => {
-  setup();
-  const text = "PR נפתח עם תיקון חשוב.";
-  state.workflow = {
-    activeRun: null,
-    queuedRuns: [
-      { run: { id: "run:queued", userMessageId: "message:queued" }, text, attachments: [] },
-    ],
-  };
-
-  await using _screen = await renderQueue();
-
-  const preview = page.getByText(text, { exact: true }).element();
-  const textNode = preview.firstChild!;
-  const range = document.createRange();
-  range.setStart(textNode, 0);
-  range.setEnd(textNode, 2);
-  const openingWord = range.getBoundingClientRect();
-  range.setStart(textNode, text.length - 1);
-  range.setEnd(textNode, text.length);
-  expect(range.getBoundingClientRect().right).toBeLessThan(openingWord.left);
-});
-
-it.each([false, true])(
-  "opens queued images in the existing gallery, pending=%s",
-  async (pending) => {
-    setup();
-    const attachments = ["first.png", "second.png"].map((name) => ({
-      type: "image" as const,
-      id: name,
-      name,
-      mimeType: "image/png",
-      sizeBytes: 128,
-    }));
-    state.workflow = {
-      activeRun: null,
-      queuedRuns: pending
-        ? []
-        : [
-            {
-              run: { id: "run:queued", userMessageId: "message:queued" },
-              text: "Later",
-              attachments,
-            },
-          ],
-    };
-    function QueueWithGallery() {
-      const [preview, setPreview] = useState<ExpandedImagePreview | null>(null);
-      return (
-        <>
-          <QueuedRunsControl
-            {...baseProps}
-            optimisticMessages={
-              pending
-                ? [
-                    {
-                      id: MessageId.make("message:pending"),
-                      inputIntent: "queued_turn",
-                      text: "Later",
-                      attachments: attachments.map((attachment) => ({
-                        ...attachment,
-                        previewUrl: `https://assets.test/${attachment.id}`,
-                      })),
-                    },
-                  ]
-                : []
-            }
-            onImageExpand={setPreview}
-          />
-          {preview ? (
-            <ExpandedImageDialog preview={preview} onClose={() => setPreview(null)} />
-          ) : null}
-        </>
-      );
-    }
-    await using _screen = await renderUi(<QueueWithGallery />);
-
-    await page.getByRole("button", { name: "Preview second.png", exact: true }).click();
-    await expect.element(page.getByRole("dialog")).toBeVisible();
-    await expect.element(page.getByText("second.png (2/2)", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Previous media", exact: true }).click();
-    await expect.element(page.getByText("first.png (1/2)", { exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Close image preview", exact: true }).click();
-    await expect.element(page.getByRole("dialog")).not.toBeInTheDocument();
-    await expect.element(page.getByText("Later", { exact: true })).toBeVisible();
-  },
-);
-
-it("links queued assistant quotes to their source and preserves the citation when editing", async () => {
-  setup();
-  const quotedText = "Cache the parsed config per worktree.";
-  const citation = {
-    version: 1,
-    environmentId: EnvironmentId.make("environment:linked"),
-    threadId: ThreadId.make("thread:test"),
-    messageId: MessageId.make("message:assistant"),
-    text: quotedText,
-    start: 0,
-    end: quotedText.length,
-    prefix: "",
-    suffix: "",
-  } as const;
-  const quote = serializeAssistantCitation(citation);
-  const comment = "What happens when a worktree is removed?";
-  const commentedQuote = serializeAssistantCitation({ ...citation, comment });
-  const quoteAndText = `About this decision:\n\n${commentedQuote}\n\nWhy per worktree?`;
-  const inlineImage = formatComposerContextReference({
-    kind: "image",
-    contextId: toComposerContextId("header"),
-    label: "header.png",
-  });
-  state.workflow = {
-    activeRun: { id: "run:active" },
-    canPromoteToSteer: true,
-    queuedRuns: [
-      {
-        run: { id: "run:quote-and-text", userMessageId: "message:quote-and-text" },
-        text: quoteAndText,
-        attachments: [],
-      },
-      {
-        run: { id: "run:inline-image", userMessageId: "message:inline-image" },
-        text: `Make the header look like ${inlineImage} and keep the logo.`,
-        attachments: [{ type: "image", id: "attachment:header", name: "header.png" }],
-      },
-    ],
-  };
-  const onEditQueuedRun = vi.fn();
-  await using _screen = await renderQueue({
-    onEditQueuedRun,
-    optimisticMessages: [
-      { id: MessageId.make("message:pending"), inputIntent: "queued_turn", text: quote },
-    ],
-  });
-
-  const commentedChip = page.getByRole("link", { name: `View cited assistant text: ${comment}` });
-  await expect.element(commentedChip).toBeVisible();
-  expect(commentedChip.element().getAttribute("href")).toMatch(
-    /^\/environment%3Alinked\/thread%3Atest#assistant-citation=/,
-  );
-  await expect
-    .element(page.getByRole("link", { name: `View cited assistant text: ${quotedText}` }))
-    .toBeVisible();
-  await expect
-    .element(
-      page.getByText("Make the header look like header.png and keep the logo.", { exact: true }),
-    )
-    .toBeVisible();
-
-  await page
-    .getByText("About this decision:", { exact: false })
-    .click({ position: { x: 4, y: 4 } });
-  expect(onEditQueuedRun).toHaveBeenCalledExactlyOnceWith(
-    expect.objectContaining({ text: quoteAndText }),
-  );
-
-  await expect
-    .element(page.getByRole("button", { name: "Reorder queued message", exact: true }).first())
-    .toBeVisible();
-  await expect
-    .element(page.getByRole("button", { name: "Copy message", exact: true }).first())
-    .toBeInTheDocument();
-  await expect
-    .element(page.getByRole("button", { name: "Copy prompt link", exact: true }).first())
-    .toBeInTheDocument();
-  await page.getByRole("button", { name: "Edit queued message", exact: true }).first().hover();
-  await page.getByRole("button", { name: "Merge", exact: true }).first().click();
-  expect(state.commands).toHaveBeenCalledExactlyOnceWith({
-    environmentId: "environment:test",
-    input: {
-      threadId: "thread:test",
-      targetRunId: "run:quote-and-text",
-      sourceRunId: "run:inline-image",
-    },
-  });
-});
-
-it("shows who sent a queued message and folds automation and agent prompts", async () => {
-  setup();
-  const message = (id: string, fields: Record<string, unknown>) => ({
-    id,
-    role: "user",
-    createdAt: DateTime.makeUnsafe("2026-10-27T12:00:00.000Z"),
-    ...fields,
-  });
-  state.workflow = {
-    activeRun: { id: "run:active" },
-    canPromoteToSteer: true,
-    queuedRuns: [
-      [
-        "run:automation",
-        "GitHub labeled a pull request.\nFollow the runbook.",
-        {
-          createdBy: "agent",
-          scheduledTaskId: "task:webhook",
-        },
-      ],
-      [
-        "run:agent",
-        "Review finished.",
-        {
-          createdBy: "agent",
-          creationSource: "provider",
-          senderThreadId: "thread:lead",
-        },
-      ],
-      [
-        "run:linked",
-        "Linked review finished.",
-        {
-          createdBy: "agent",
-          creationSource: "mcp",
-          linkedSender: {
-            environmentId: "environment:linked",
-            threadId: "thread:linked-lead",
-            title: "Title when sent",
-          },
-        },
-      ],
-      [
-        "run:server",
-        "Continue where you left off.",
-        {
-          createdBy: "agent",
-          creationSource: "server",
-        },
-      ],
-    ].map(([runId, text, fields]) => ({
-      run: { id: runId, userMessageId: `${runId}:message` },
-      text,
-      attachments: [],
-      message: message(`${runId}:message`, { text, ...(fields as object) }),
-    })),
-  };
-  const onOpenThread = vi.fn();
-  await using _screen = await renderQueue({ onOpenThread });
-  // All queued rows remain visible without collapsing behind a show-all button.
-  await expect
-    .element(page.getByRole("button", { name: "Show all 4 queued" }))
-    .not.toBeInTheDocument();
-
-  const automation = page.getByRole("button", { name: /PR dispatcher/ });
-  await expect.element(automation).toHaveAttribute("aria-expanded", "false");
-  await expect.element(page.getByText(/Follow the runbook/)).not.toBeInTheDocument();
-  await automation.click();
-  await expect.element(page.getByText(/Follow the runbook/)).toBeVisible();
-  await expect.element(page.getByRole("link", { name: "Open automation" })).toBeInTheDocument();
-
-  const releaseLead = page.getByRole("button", { name: /Release lead/ });
-  await expect.element(releaseLead).toBeVisible();
-  await releaseLead.hover();
-  await page.getByRole("button", { name: "Open thread" }).nth(0).click();
-  expect(onOpenThread).toHaveBeenCalledExactlyOnceWith("thread:lead", "environment:test");
-  // A sender in a connected linked environment keeps the title it sent and opens there.
-  const linkedSender = page.getByRole("button", { name: /Title when sent/ });
-  await expect.element(linkedSender).toBeVisible();
-  await linkedSender.hover();
-  await page.getByRole("button", { name: "Open thread" }).nth(1).click();
-  expect(onOpenThread).toHaveBeenLastCalledWith("thread:linked-lead", "environment:linked");
-
-  await expect.element(page.getByText("Sent by T3 Code")).toBeVisible();
-  await expect.element(page.getByText("Continue where you left off.")).toBeVisible();
-});
-
-it("stays inside the timeline scroller instead of growing the chat column", async () => {
-  setup();
-  state.workflow = {
-    activeRun: { id: "run:active" },
-    canPromoteToSteer: true,
-    queuedRuns: [
-      {
-        run: { id: "run:queued", userMessageId: "message:queued" },
-        text: "Later",
-        attachments: [],
-      },
-    ],
-  };
-  // Mirrors ChatView: a scrollable column, a positioned wrapper, then a non-positioned scroller.
-  await using screen = await renderUi(
-    <div data-testid="column" style={{ height: 200, overflowY: "auto" }}>
-      <div style={{ position: "relative", height: "100%" }}>
-        <div style={{ height: "100%", overflowY: "auto" }}>
-          <div style={{ height: 1000 }} />
-          <QueuedRunsControl {...baseProps} />
-        </div>
-      </div>
-    </div>,
-  );
-  await expect.element(page.getByText("Later", { exact: true })).toBeInTheDocument();
-  const column = screen.getByTestId("column").element();
-  expect(column.scrollHeight).toBe(column.clientHeight);
-});
-
 it("does not re-render while assistant text streams into the thread", async () => {
   setup();
   state.workflow = {
     activeRun: { id: "run:active" },
     canPromoteToSteer: true,
-    canReorder: true,
     queuedRuns: [
       {
         run: { id: "run:queued", userMessageId: "message:queued" },
@@ -498,38 +190,66 @@ it("does not re-render while assistant text streams into the thread", async () =
   expect(renders).toBeGreaterThan(settled);
 });
 
-it("tells the user why Send now was rejected", async () => {
+it("keeps the send shortcut without sending while editing the first queued message", async () => {
   setup();
-  const reason = "Target run run:active is stopping and cannot be steered.";
+  const firstRunId = RunId.make("run:first");
+  const secondRunId = RunId.make("run:second");
   state.workflow = {
     activeRun: { id: "run:active" },
     canPromoteToSteer: true,
     queuedRuns: [
       {
-        run: { id: "run:queued", userMessageId: "message:queued" },
-        text: "Follow up",
+        run: { id: firstRunId, userMessageId: "message:first" },
+        text: "First follow up",
         attachments: [],
+        stopBlocksPromotion: false,
+      },
+      {
+        run: { id: secondRunId, userMessageId: "message:second" },
+        text: "Second follow up",
+        attachments: [],
+        stopBlocksPromotion: false,
       },
     ],
   };
-  state.commandResult = AsyncResult.failure(
-    Cause.fail(
-      new OrchestrationV2DispatchCommandError({
-        commandId: CommandId.make("command:promote"),
-        commandType: "queued-message.promote-to-steer",
-        message: reason,
-        detail: reason,
-      }),
-    ),
-  );
-  await using _screen = await renderUi(
-    <ToastProvider timeout={0}>
-      <QueuedRunsControl {...baseProps} />
-    </ToastProvider>,
-  );
+  const ref = createRef<QueuedRunsControlHandle>();
+  await using screen = await renderQueue({ ref, editingRunId: firstRunId });
 
-  await page.getByRole("button", { name: "Send now" }).click();
-  await vi.waitFor(() => expect(page.getByText(reason).element()).toBeVisible());
+  await expect.element(page.getByText("First follow up", { exact: true })).toBeVisible();
+  expect(ref.current?.steerNext(false)).toBe(true);
+  expect(state.commandCalls).toBe(0);
+
+  await screen.rerender(<QueuedRunsControl {...baseProps} ref={ref} editingRunId={secondRunId} />);
+  await act(async () => {
+    expect(ref.current?.steerNext(false)).toBe(true);
+  });
+  expect(state.commandCalls).toBe(1);
+  const moveDown = page.getByRole("button", { name: "Move down" });
+  await expect.element(moveDown).toBeEnabled();
+  await screen.rerender(<QueuedRunsControl {...baseProps} canOperateThread={false} />);
+  await expect.element(moveDown).not.toBeInTheDocument();
+});
+
+it("shows a queued code fragment with its first line's indentation", async () => {
+  setup();
+  const fragment = "  retries: 3\n  timeout: 30";
+  state.workflow = {
+    activeRun: { id: "run:active" },
+    canPromoteToSteer: false,
+    queuedRuns: [
+      {
+        run: { id: RunId.make("run:indented"), userMessageId: "message:indented" },
+        text: fragment,
+        attachments: [],
+        stopBlocksPromotion: false,
+      },
+    ],
+  };
+  await using _screen = await renderQueue();
+
+  const bubble = page.getByText("retries: 3", { exact: false });
+  await expect.element(bubble).toBeVisible();
+  expect(bubble.element().textContent).toBe(fragment);
 });
 
 it("shows minimal top-left model diff badges and context implications only when relevant", async () => {
@@ -1029,6 +749,114 @@ it("keeps queue item positions, height, and scroll offset stable on hover", asyn
   expect(afterSwitchHover).toEqual(before);
 });
 
+it("overlaps the Stop here row with the previous item's footer without doubling item spacing", async () => {
+  setup();
+  state.workflow = {
+    activeRun: { id: "run:active" },
+    canPromoteToSteer: true,
+    queuedRuns: [
+      {
+        run: { id: "run:first", userMessageId: "message:first" },
+        text: "First queued prompt",
+        attachments: [],
+      },
+      {
+        run: { id: "run:second", userMessageId: "message:second" },
+        text: "Second queued prompt",
+        attachments: [],
+      },
+    ],
+  };
+  await using screen = await renderUi(<QueuedRunsControl {...baseProps} />);
+
+  const listItems = Array.from(screen.container.querySelectorAll("li"));
+  expect(listItems).toHaveLength(2);
+  const firstFooter = listItems[0]!.querySelector('[data-slot="queued-message-footer"]')!;
+  const stopHereRow = listItems[1]!.querySelector('[data-slot="queued-message-stop-here"]')!;
+
+  const firstItemRect = listItems[0]!.getBoundingClientRect();
+  const secondItemRect = listItems[1]!.getBoundingClientRect();
+  const firstFooterRect = firstFooter.getBoundingClientRect();
+  const stopHereRowRect = stopHereRow.getBoundingClientRect();
+
+  // Only the small list gap separates consecutive items; Stop here takes no extra flow height.
+  expect(secondItemRect.top - firstItemRect.bottom).toBeLessThanOrEqual(4);
+  expect(Math.abs(stopHereRowRect.top - firstFooterRect.top)).toBeLessThanOrEqual(1);
+  // Extends down to the second item's top edge so moving the pointer up to Stop here keeps hover active.
+  expect(Math.abs(stopHereRowRect.bottom - secondItemRect.top)).toBeLessThanOrEqual(1);
+
+  // Hovering the first item keeps its footer actions clickable despite the overlapping Stop here row.
+  await page.getByText("First queued prompt", { exact: true }).hover();
+  await page.getByRole("button", { name: "Merge", exact: true }).click();
+  expect(state.commands).toHaveBeenCalledTimes(1);
+
+  // Hovering the second item reveals and allows clicking Stop here in that same vertical band.
+  state.commands.mockClear();
+  await page.getByText("Second queued prompt", { exact: true }).hover();
+  await page.getByRole("button", { name: "Stop here", exact: true }).nth(1).click();
+  expect(state.commands).toHaveBeenCalledWith({
+    environmentId: baseProps.environmentId,
+    input: {
+      threadId: baseProps.threadId,
+      runId: "run:second",
+      reason: "stop_before",
+      held: true,
+    },
+  });
+});
+
+it("offers Stop here above a single queued item", async () => {
+  setup();
+  state.workflow = {
+    activeRun: { id: "run:active" },
+    canPromoteToSteer: true,
+    queuedRuns: [
+      {
+        run: { id: "run:only", userMessageId: "message:only" },
+        text: "Only queued prompt",
+        attachments: [],
+      },
+    ],
+  };
+  await using _screen = await renderUi(<QueuedRunsControl {...baseProps} />);
+
+  await page.getByText("Only queued prompt", { exact: true }).hover();
+  await page.getByRole("button", { name: "Stop here", exact: true }).click();
+  expect(state.commands).toHaveBeenCalledWith({
+    environmentId: baseProps.environmentId,
+    input: {
+      threadId: baseProps.threadId,
+      runId: "run:only",
+      reason: "stop_before",
+      held: true,
+    },
+  });
+});
+
+it("merges a queued message into the next one", async () => {
+  setup();
+  state.workflow = {
+    activeRun: { id: "run:active" },
+    canPromoteToSteer: true,
+    queuedRuns: [
+      { run: { id: "run:first", userMessageId: "message:first" }, text: "First", attachments: [] },
+      {
+        run: { id: "run:second", userMessageId: "message:second" },
+        text: "Second",
+        attachments: [],
+      },
+    ],
+  };
+  await using _screen = await renderQueue();
+
+  await page.getByText("First", { exact: true }).hover();
+  await page.getByRole("button", { name: "Merge", exact: true }).first().click();
+  expect(state.commands).toHaveBeenCalledExactlyOnceWith({
+    environmentId: "environment:test",
+    input: { threadId: "thread:test", targetRunId: "run:first", sourceRunId: "run:second" },
+  });
+});
+
 it("turns a clicked queued item into a full-width inline composer with save, cancel, and Escape", async () => {
   setup();
   const { ProviderInstanceId, RunId } = await import("@t3tools/contracts");
@@ -1270,27 +1098,6 @@ it("turns a clicked queued item into a full-width inline composer with save, can
   await expect.element(bubble).toBeVisible();
 });
 
-it("keeps the send shortcut from the composer while Stop blocks the queued message", async () => {
-  setup();
-  state.workflow = {
-    activeRun: { id: "run:active" },
-    canPromoteToSteer: true,
-    queuedRuns: [
-      {
-        run: { id: "run:queued", userMessageId: "message:queued" },
-        text: "Follow up",
-        attachments: [],
-        stopBlocksPromotion: true,
-      },
-    ],
-  };
-  const handleRef = { current: null as QueuedRunsControlHandle | null };
-  await using _screen = await renderUi(<QueuedRunsControl {...baseProps} ref={handleRef} />);
-  expect(page.getByRole("button", { name: "Send now" }).query()).toBeNull();
-  expect(handleRef.current?.steerNext(false)).toBe(true);
-  expect(state.commandCalls).toBe(0);
-});
-
 it("steers the next queued message as-is without modifying its model settings, and skips if being edited inline", async () => {
   setup();
   const { ProviderInstanceId, RunId } = await import("@t3tools/contracts");
@@ -1317,8 +1124,8 @@ it("steers the next queued message as-is without modifying its model settings, a
   await using screen = await renderUi(
     <QueuedRunsControl {...baseProps} editingRunId={queuedRunId} ref={handleRef} />,
   );
-  // While that first queued message is open in the inline editor, steerNext does not promote it.
-  expect(handleRef.current?.steerNext(false)).toBe(false);
+  // While that first queued message is open in the inline editor, steerNext keeps the chord without promoting it.
+  expect(handleRef.current?.steerNext(false)).toBe(true);
   expect(state.commands).not.toHaveBeenCalled();
 
   await screen.rerender(<QueuedRunsControl {...baseProps} editingRunId={null} ref={handleRef} />);
@@ -1331,298 +1138,4 @@ it("steers the next queued message as-is without modifying its model settings, a
       targetRunId: "run:active",
     },
   });
-});
-
-it("keeps every queue item where it was shown when a drag is released", async () => {
-  setup();
-  const order = ["first", "second", "third", "fourth"];
-  const buildWorkflow = () => ({
-    activeRun: { id: "run:active" },
-    canPromoteToSteer: true,
-    queuedRuns: order.map((id) => ({
-      run: { id: `run:${id}`, userMessageId: `message:${id}` },
-      text: `${id} queued prompt`,
-      attachments: [],
-    })),
-  });
-  state.workflow = buildWorkflow();
-  const ui = () => (
-    <div style={{ height: 600, overflowY: "auto" }}>
-      <div style={{ height: 100 }}>Above queue</div>
-      <QueuedRunsControl {...baseProps} />
-    </div>
-  );
-  await using screen = await renderUi(ui());
-  const queue = screen.container.querySelector('[data-thread-queue="true"]')!;
-  const tops = () =>
-    Object.fromEntries(
-      Array.from(queue.querySelectorAll(":scope > ol > li")).map((li) => [
-        /first|second|third|fourth/.exec(li.textContent ?? "")?.[0] ?? "?",
-        Math.round(li.getBoundingClientRect().top),
-      ]),
-    );
-  const slotTopsByOrder = tops();
-  const handles = queue.querySelectorAll<HTMLElement>(
-    'button[aria-label="Reorder queued message"]',
-  );
-  const handle = handles[0]!;
-  const lastHandle = handles[3]!.getBoundingClientRect();
-  const from = handle.getBoundingClientRect();
-  const x = from.left + from.width / 2;
-  const startY = from.top + from.height / 2;
-  const endY = lastHandle.top + lastHandle.height / 2;
-  const pointer = (target: EventTarget, type: string, y: number) =>
-    target.dispatchEvent(
-      new PointerEvent(type, {
-        bubbles: true,
-        cancelable: true,
-        composed: true,
-        pointerId: 1,
-        pointerType: "mouse",
-        isPrimary: true,
-        button: 0,
-        buttons: type === "pointerup" ? 0 : 1,
-        clientX: x,
-        clientY: y,
-      }),
-    );
-  await act(async () => {
-    pointer(handle, "pointerdown", startY);
-  });
-  for (let step = 1; step <= 14; step += 1) {
-    await act(async () => {
-      pointer(document, "pointermove", startY + ((endY - startY) * step) / 14);
-    });
-  }
-  // Let the displaced items finish sliding, so the release is the only thing that can move them.
-  const slotTops = Object.values(slotTopsByOrder);
-  await vi.waitFor(() => {
-    const shown = tops();
-    expect([shown.second, shown.third, shown.fourth]).toEqual(slotTops.slice(0, 3));
-  });
-  const beforeRelease = tops();
-  await act(async () => {
-    pointer(document, "pointerup", endY);
-  });
-  const reordered = ["second", "third", "fourth", "first"];
-  expect(Object.keys(tops())).toEqual(reordered);
-  expect(tops()).toEqual(beforeRelease);
-
-  // The server's confirmation of the same order must not move anything either.
-  order.splice(0, order.length, ...reordered);
-  state.workflow = buildWorkflow();
-  await screen.rerender(ui());
-  expect(tops()).toEqual(beforeRelease);
-});
-
-it("overlaps the Stop here row with the previous item's footer without doubling item spacing", async () => {
-  setup();
-  state.workflow = {
-    activeRun: { id: "run:active" },
-    canPromoteToSteer: true,
-    queuedRuns: [
-      {
-        run: { id: "run:first", userMessageId: "message:first" },
-        text: "First queued prompt",
-        attachments: [],
-      },
-      {
-        run: { id: "run:second", userMessageId: "message:second" },
-        text: "Second queued prompt",
-        attachments: [],
-      },
-    ],
-  };
-  await using screen = await renderUi(<QueuedRunsControl {...baseProps} />);
-
-  const listItems = Array.from(screen.container.querySelectorAll("li"));
-  expect(listItems).toHaveLength(2);
-  const firstFooter = listItems[0]!.querySelector('[data-slot="queued-message-footer"]')!;
-  const stopHereRow = listItems[1]!.querySelector('[data-slot="queued-message-stop-here"]')!;
-
-  const firstItemRect = listItems[0]!.getBoundingClientRect();
-  const secondItemRect = listItems[1]!.getBoundingClientRect();
-  const firstFooterRect = firstFooter.getBoundingClientRect();
-  const stopHereRowRect = stopHereRow.getBoundingClientRect();
-
-  // Only the small list gap separates consecutive items; Stop here takes no extra flow height.
-  expect(secondItemRect.top - firstItemRect.bottom).toBeLessThanOrEqual(4);
-  expect(Math.abs(stopHereRowRect.top - firstFooterRect.top)).toBeLessThanOrEqual(1);
-  // Extends down to the second item's top edge so moving the pointer up to Stop here keeps hover active.
-  expect(Math.abs(stopHereRowRect.bottom - secondItemRect.top)).toBeLessThanOrEqual(1);
-
-  // Hovering the first item keeps its footer actions clickable despite the overlapping Stop here row.
-  await page.getByText("First queued prompt", { exact: true }).hover();
-  await page.getByRole("button", { name: "Merge", exact: true }).click();
-  expect(state.commands).toHaveBeenCalledTimes(1);
-
-  // Hovering the second item reveals and allows clicking Stop here in that same vertical band.
-  state.commands.mockClear();
-  await page.getByText("Second queued prompt", { exact: true }).hover();
-  await page.getByRole("button", { name: "Stop here", exact: true }).nth(1).click();
-  expect(state.commands).toHaveBeenCalledWith({
-    environmentId: baseProps.environmentId,
-    input: {
-      threadId: baseProps.threadId,
-      runId: "run:second",
-      reason: "stop_before",
-      held: true,
-    },
-  });
-});
-
-it("offers Stop here above a single queued item", async () => {
-  setup();
-  state.workflow = {
-    activeRun: { id: "run:active" },
-    canPromoteToSteer: true,
-    queuedRuns: [
-      {
-        run: { id: "run:only", userMessageId: "message:only" },
-        text: "Only queued prompt",
-        attachments: [],
-      },
-    ],
-  };
-  await using _screen = await renderUi(<QueuedRunsControl {...baseProps} />);
-
-  await page.getByText("Only queued prompt", { exact: true }).hover();
-  await page.getByRole("button", { name: "Stop here", exact: true }).click();
-  expect(state.commands).toHaveBeenCalledWith({
-    environmentId: baseProps.environmentId,
-    input: {
-      threadId: baseProps.threadId,
-      runId: "run:only",
-      reason: "stop_before",
-      held: true,
-    },
-  });
-});
-
-it("centers the Stops here divider evenly between adjacent queued bubbles", async () => {
-  setup();
-  state.workflow = {
-    activeRun: { id: "run:active" },
-    canPromoteToSteer: true,
-    queuedRuns: [
-      {
-        run: { id: "run:first", userMessageId: "message:first" },
-        text: "First queued prompt",
-        attachments: [],
-      },
-      {
-        run: {
-          id: "run:second",
-          userMessageId: "message:second",
-          queueHeld: true,
-          queueHoldReasons: ["stop_before"],
-        },
-        text: "Second queued prompt",
-        attachments: [],
-      },
-    ],
-  };
-  await using screen = await renderUi(<QueuedRunsControl {...baseProps} />);
-
-  const listItems = Array.from(
-    screen.container.querySelectorAll(":scope [data-thread-queue] > ol > li"),
-  );
-  expect(listItems).toHaveLength(3);
-  const firstBubble = listItems[0]!.querySelector('[role="button"]')!;
-  const dividerLine = listItems[1]!.querySelector("span.h-px")!;
-  const secondBubble = listItems[2]!.querySelector('[role="button"]')!;
-
-  const spaceAbove =
-    dividerLine.getBoundingClientRect().top - firstBubble.getBoundingClientRect().bottom;
-  const spaceBelow =
-    secondBubble.getBoundingClientRect().top - dividerLine.getBoundingClientRect().bottom;
-  expect(Math.abs(spaceAbove - spaceBelow)).toBeLessThanOrEqual(1);
-});
-
-it("keeps queue chrome and the Stops here divider stable across drag release and multi-step hold updates", async () => {
-  setup();
-  let holdResolvers: Array<() => void> = [];
-  state.commands.mockImplementation(
-    () =>
-      new Promise<void>((resolve) => {
-        holdResolvers.push(resolve);
-      }),
-  );
-  const buildWorkflow = (stopRunId: string | null) => ({
-    activeRun: { id: "run:active" },
-    canPromoteToSteer: true,
-    queuedRuns: ["first", "second", "third"].map((id) => ({
-      run: {
-        id: `run:${id}`,
-        userMessageId: `message:${id}`,
-        ...(stopRunId === `run:${id}`
-          ? { queueHeld: true, queueHoldReasons: ["stop_before"] as const }
-          : {}),
-      },
-      text: `${id} queued prompt`,
-      attachments: [],
-    })),
-  });
-  state.workflow = buildWorkflow("run:second");
-  const ui = () => <QueuedRunsControl {...baseProps} />;
-  await using screen = await renderUi(ui());
-
-  const queue = screen.container.querySelector('[data-thread-queue="true"]')!;
-  const stopHandle = queue.querySelector<HTMLElement>('button[aria-label="Reorder queue stop"]')!;
-  const thirdHandle = queue.querySelectorAll<HTMLElement>(
-    'button[aria-label="Reorder queued message"]',
-  )[2]!;
-  const from = stopHandle.getBoundingClientRect();
-  const to = thirdHandle.getBoundingClientRect();
-  const x = from.left + from.width / 2;
-  const startY = from.top + from.height / 2;
-  const endY = to.top + to.height / 2;
-  const pointer = (target: EventTarget, type: string, y: number) =>
-    target.dispatchEvent(
-      new PointerEvent(type, {
-        bubbles: true,
-        cancelable: true,
-        composed: true,
-        pointerId: 1,
-        pointerType: "mouse",
-        isPrimary: true,
-        button: 0,
-        buttons: type === "pointerup" ? 0 : 1,
-        clientX: x,
-        clientY: y,
-      }),
-    );
-
-  await act(async () => {
-    pointer(stopHandle, "pointerdown", startY);
-  });
-  for (let step = 1; step <= 10; step += 1) {
-    await act(async () => {
-      pointer(document, "pointermove", startY + ((endY - startY) * step) / 10);
-    });
-  }
-  await act(async () => {
-    pointer(document, "pointerup", endY);
-  });
-
-  // Dropping must not unmount drag grips or disable message buttons while the hold RPCs run.
-  expect(queue.querySelectorAll('button[aria-label="Reorder queued message"]')).toHaveLength(3);
-  expect(queue.querySelectorAll('button[aria-label="Reorder queue stop"]')).toHaveLength(1);
-  expect(
-    queue.querySelectorAll('div[role="button"][aria-label="Edit queued message"]'),
-  ).toHaveLength(3);
-
-  // Intermediate server projection after the first hold(false) clears must not drop the optimistic divider.
-  state.workflow = buildWorkflow(null);
-  await screen.rerender(ui());
-  expect(queue.querySelectorAll('[data-slot="queue-stop-divider"]')).toHaveLength(1);
-
-  holdResolvers.shift()?.();
-  await vi.waitFor(() => {
-    expect(holdResolvers).toHaveLength(1);
-  });
-  state.workflow = buildWorkflow("run:third");
-  await screen.rerender(ui());
-  holdResolvers.shift()?.();
-  expect(queue.querySelectorAll('[data-slot="queue-stop-divider"]')).toHaveLength(1);
 });

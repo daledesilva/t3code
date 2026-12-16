@@ -111,7 +111,12 @@ export function SidebarDragBoundary(props: {
 }
 
 export function SidebarSectionHeader(props: {
-  marker: "working-header" | "snoozed-header" | "settled-header";
+  marker:
+    | "pinned-header"
+    | "pinned-divider"
+    | "working-header"
+    | "snoozed-header"
+    | "settled-header";
   label: string;
   /** A muted trailing count. */
   count: number;
@@ -121,27 +126,36 @@ export function SidebarSectionHeader(props: {
   toggle: { expanded: boolean; onToggle: () => void };
 }) {
   const shelf =
-    props.marker === "working-header"
-      ? "working"
-      : props.marker === "snoozed-header"
-        ? "snoozed"
-        : "settled";
+    props.marker === "pinned-header"
+      ? "pinned"
+      : props.marker === "pinned-divider"
+        ? "threads"
+        : props.marker === "working-header"
+          ? "working"
+          : props.marker === "snoozed-header"
+            ? "snoozed"
+            : "settled";
+  // The pinned panels sit where the drag boundaries do, and each boundary cancels the list's gap.
+  const isBoundary = props.marker === "pinned-header" || props.marker === "pinned-divider";
   return (
     <SortableSidebarMarker
       marker={props.marker}
       data-testid={`sidebar-${props.marker}`}
-      className={cn("relative mx-0.5 h-8", props.className)}
+      className={cn("relative mx-0.5 h-8", isBoundary && "-mb-px", props.className)}
     >
-      <CollapsibleSectionHeader
-        data-sidebar-row={`shelf:${shelf}`}
-        onClick={props.toggle.onToggle}
-        expanded={props.toggle.expanded}
-        tone={props.isDropTarget ? "accent" : props.dragging ? "emphasized" : "muted"}
-        data-testid={`sidebar-${shelf}-shelf-toggle`}
-        accessory={<span className="font-normal tabular-nums">{props.count}</span>}
-      >
-        {props.label}
-      </CollapsibleSectionHeader>
+      {/* Drag collision finds the boundary between Pinned threads and Threads by this attribute. */}
+      <div data-sidebar-drag-boundary={isBoundary ? "true" : undefined}>
+        <CollapsibleSectionHeader
+          data-sidebar-row={`shelf:${shelf}`}
+          onClick={props.toggle.onToggle}
+          expanded={props.toggle.expanded}
+          tone={props.isDropTarget ? "accent" : props.dragging ? "emphasized" : "muted"}
+          data-testid={`sidebar-${shelf}-shelf-toggle`}
+          accessory={<span className="font-normal tabular-nums">{props.count}</span>}
+        >
+          {props.label}
+        </CollapsibleSectionHeader>
+      </div>
     </SortableSidebarMarker>
   );
 }

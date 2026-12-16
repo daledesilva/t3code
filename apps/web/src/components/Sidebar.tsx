@@ -416,6 +416,8 @@ const REVEAL_ROW_CLASS_NAME =
 const SETTLED_SHELF_EXPANDED_KEY = "t3code:sidebar:settled-expanded";
 const SNOOZED_SHELF_EXPANDED_KEY = "t3code:sidebar:snoozed-expanded";
 const WORKING_SHELF_EXPANDED_KEY = "t3code:sidebar:working-expanded";
+const PINNED_PANEL_EXPANDED_KEY = "t3code:sidebar:pinned-expanded";
+const THREADS_PANEL_EXPANDED_KEY = "t3code:sidebar:threads-expanded";
 
 const inboxReturns = createInboxReturnTracker();
 
@@ -533,6 +535,17 @@ function useSidebarThreads(input: {
   const [workingShelfExpanded, setWorkingShelfExpanded] = useLocalStorage(
     WORKING_SHELF_EXPANDED_KEY,
     false,
+    Schema.Boolean,
+  );
+  // Pinned threads and Threads open by default; only a user's collapse hides their rows.
+  const [pinnedPanelExpanded, setPinnedPanelExpanded] = useLocalStorage(
+    PINNED_PANEL_EXPANDED_KEY,
+    true,
+    Schema.Boolean,
+  );
+  const [threadsPanelExpanded, setThreadsPanelExpanded] = useLocalStorage(
+    THREADS_PANEL_EXPANDED_KEY,
+    true,
     Schema.Boolean,
   );
   // Shared with the old per-project sidebar, so folders keep their open state.
@@ -670,6 +683,10 @@ function useSidebarThreads(input: {
     toggleSnoozedShelf: () => setSnoozedShelfExpanded((value) => !value),
     workingShelfExpanded,
     toggleWorkingShelf: () => setWorkingShelfExpanded((value) => !value),
+    pinnedPanelExpanded,
+    togglePinnedPanel: () => setPinnedPanelExpanded((value) => !value),
+    threadsPanelExpanded,
+    toggleThreadsPanel: () => setThreadsPanelExpanded((value) => !value),
     projectFolders,
     toggleProjectFolder: (group: SidebarProjectSnapshot) => {
       const keys = sidebarFolderExpansionKeys(group);
@@ -1415,6 +1432,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     toggleSnoozedShelf,
     workingShelfExpanded,
     toggleWorkingShelf,
+    pinnedPanelExpanded,
+    togglePinnedPanel,
+    threadsPanelExpanded,
+    toggleThreadsPanel,
     projectFolders,
     toggleProjectFolder,
     toggleProjectFolderShowAll,
@@ -2384,6 +2405,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     });
   };
   const hasProjectFolders = projectFolders !== null && projectFolders.length > 0;
+  // Pinned threads get their own panel, and the rest list under Threads. Folders already head their
+  // own rows, so the boring sidebar adds no Threads panel.
+  const pinnedPanelShown = pinnedThreads.length > 0;
+  const threadsPanelShown = pinnedPanelShown && projectFolders === null;
+  const panelParent = (section: SidebarSection) =>
+    section === "pinned" && pinnedPanelShown
+      ? "shelf:pinned"
+      : section === "active" && threadsPanelShown
+        ? "shelf:threads"
+        : undefined;
   // Subscribe to draft content only when an otherwise empty sidebar could toggle its empty state.
   const canShowEmptyState =
     !isSearchingThreads &&
@@ -2407,10 +2438,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     const rowsOf = (
       list: readonly EnvironmentThreadShell[],
       section: SidebarSection,
+      // A collapsed panel keeps its rows in the order but draws only the open thread.
+      collapsed = false,
     ): SidebarListItem[] =>
       list.flatMap((thread): SidebarListItem[] => {
         const key = scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
         const outline = outlines.get(key);
+        const holdsRoute = outline
+          ? outline.members.some(
+              (member) =>
+                scopedThreadKey(scopeThreadRef(member.environmentId, member.id)) ===
+                routeRowThreadKey,
+            )
+          : key === routeRowThreadKey;
+        if (collapsed && !holdsRoute) return [{ kind: "thread", key, section, hidden: true }];
         if (!outline) return [{ kind: "thread", key, section }];
         const group = outline.group.id;
         return [
@@ -2448,10 +2489,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       return [];
     }
     const items: SidebarListItem[] = [{ kind: "marker", marker: "pinned-header" }];
-    const pinnedRows = rowsOf(pinnedThreads, "pinned");
+    const pinnedRows = rowsOf(pinnedThreads, "pinned", pinnedPanelShown && !pinnedPanelExpanded);
     items.push(...pinnedRows);
     items.push({ kind: "marker", marker: "pinned-divider" });
-    const activeRows = rowsOf(activeThreads, "active");
+    const activeRows = rowsOf(activeThreads, "active", threadsPanelShown && !threadsPanelExpanded);
     items.push({ kind: "marker", marker: "active-placeholder" });
     items.push(...activeRows);
     if (workingThreads.length > 0) {
@@ -2476,8 +2517,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         : item.section +
           ":" +
           item.key +
-          (item.kind === "thread" && item.group
-            ? ":" + item.group + (item.hidden ? ":hidden" : "")
+          (item.kind === "thread" && (item.group || item.hidden)
+            ? ":" + (item.group ?? "") + (item.hidden ? ":hidden" : "")
             : item.kind === "group" && item.collapsed
               ? ":collapsed"
               : ""),
@@ -3947,7 +3988,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             folderRow ??
                             (section === "working" || section === "snoozed" || section === "settled"
                               ? `shelf:${section}`
-                              : undefined)
+                              : panelParent(section))
                           }
                           variantAction={
                             section === "snoozed"
@@ -4055,6 +4096,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           <SidebarThreadGroup
                             key={outline.id}
                             outline={outline}
+                            navigationParent={panelParent(item.section)}
                             tint={groupTintEnabled ? groupIconColor(outline.group.icon) : undefined}
                             canEdit={canOperateThreads(outline.members)}
                             canSettle={canOperateThreads(outline.members, true)}
@@ -4198,24 +4240,54 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                       switch (item.marker) {
                         case "pinned-header":
                           items.push(
-                            <SidebarDragBoundary
-                              key="pinned-header"
-                              marker="pinned-header"
-                              label={gt({ context: "sidebar section" })`Pinned`}
-                              visible={from !== null}
-                              isDropTarget={dragTargetSection === "pinned"}
-                            />,
+                            pinnedPanelShown ? (
+                              <SidebarSectionHeader
+                                key="pinned-panel-header"
+                                marker="pinned-header"
+                                label={gt({ context: "sidebar section" })`Pinned threads`}
+                                count={pinnedThreads.length}
+                                dragging={from !== null}
+                                isDropTarget={dragTargetSection === "pinned"}
+                                toggle={{
+                                  expanded: pinnedPanelExpanded,
+                                  onToggle: togglePinnedPanel,
+                                }}
+                              />
+                            ) : (
+                              <SidebarDragBoundary
+                                key="pinned-header"
+                                marker="pinned-header"
+                                label={gt({ context: "sidebar section" })`Pinned`}
+                                visible={from !== null}
+                                isDropTarget={dragTargetSection === "pinned"}
+                              />
+                            ),
                           );
                           break;
                         case "pinned-divider":
                           items.push(
-                            <SidebarDragBoundary
-                              key="pinned-divider"
-                              marker="pinned-divider"
-                              label={gt({ context: "sidebar section" })`Active`}
-                              visible={from !== null}
-                              isDropTarget={dragTargetSection === "active"}
-                            />,
+                            threadsPanelShown ? (
+                              <SidebarSectionHeader
+                                key="threads-panel-header"
+                                marker="pinned-divider"
+                                label={gt({ context: "sidebar section" })`Threads`}
+                                count={activeThreads.length}
+                                dragging={from !== null}
+                                isDropTarget={dragTargetSection === "active"}
+                                toggle={{
+                                  expanded: threadsPanelExpanded,
+                                  onToggle: toggleThreadsPanel,
+                                }}
+                              />
+                            ) : (
+                              <SidebarDragBoundary
+                                key="pinned-divider"
+                                marker="pinned-divider"
+                                label={gt({ context: "sidebar section" })`Active`}
+                                visible={from !== null}
+                                isDropTarget={dragTargetSection === "active"}
+                              />
+                            ),
                           );
                           break;
                         case "active-placeholder":

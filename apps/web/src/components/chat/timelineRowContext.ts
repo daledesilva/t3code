@@ -63,6 +63,8 @@ export interface TimelineRowSharedState {
   markdownCwd: string | undefined;
   resolvedTheme: "light" | "dark";
   workspaceRoot: string | undefined;
+  /** Bare commands on this host run in cmd or PowerShell. */
+  windowsHost?: boolean;
   skills: ReadonlyArray<ServerProviderSkill>;
   runs: ReadonlyArray<HandoffTimelineRun>;
   activeThreadEnvironmentId: EnvironmentId;
@@ -82,6 +84,7 @@ export interface TimelineRowSharedState {
   renderHtmlRender: ((row: Extract<TimelineRow, { kind: "html-render" }>) => ReactNode) | undefined;
   /** Unset, expanded rows read detail and command output from the environment. */
   turnItemSource: TurnItemSource | undefined;
+  subagentRequests?: ReadonlyMap<ThreadId, "approval" | "user_input"> | undefined;
   onOpenThread: (
     threadId: OrchestrationV2TurnItem["threadId"],
     environmentId?: EnvironmentId,
@@ -119,6 +122,12 @@ export interface TimelineRowActivityState {
   latestRunId: RunId | null;
   backgroundWorktreeSetup: WorktreeSetupSnapshot | null;
   liveAnswerPreview: string | null;
+  inlineStopRowId: string | null;
+  onInterrupt: (() => void) | null;
+  stopPending: boolean;
+  stopShortcutLabel: string | null;
+  /** Stop or Resume when no timeline row carries it; the footer places it via a slot. */
+  footerThreadAction: ReactNode;
 }
 
 export const TimelineRowCtx = createContext<TimelineRowSharedState>(null!);

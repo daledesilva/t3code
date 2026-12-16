@@ -1,6 +1,6 @@
-import { msg } from "gt-react";
+import { useMessages, msg } from "gt-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import { m } from "~/i18n/messages";
+
 import {
   type EnvironmentId,
   type ProviderInteractionMode,
@@ -32,6 +32,7 @@ interface ComposerResumeInput {
   readonly resumableRunId: RunId | null;
   readonly hasHeldQueuedRuns: boolean;
   readonly canResume: boolean;
+  readonly canContinue?: boolean;
   readonly isSendBusy: boolean;
   readonly isRevertingCheckpoint: boolean;
   readonly threadDetailLoading: boolean;
@@ -56,6 +57,7 @@ interface ComposerResumeInput {
  * in its queue. Shares the per-route send lock with the composer's send paths.
  */
 export function useComposerResume(input: ComposerResumeInput) {
+  const m = useMessages();
   const {
     environmentId,
     routeThreadKey,
@@ -64,6 +66,7 @@ export function useComposerResume(input: ComposerResumeInput) {
     resumableRunId,
     hasHeldQueuedRuns,
     canResume,
+    canContinue = false,
     isSendBusy,
     isRevertingCheckpoint,
     threadDetailLoading,
@@ -89,9 +92,10 @@ export function useComposerResume(input: ComposerResumeInput) {
   const { sendInFlight: sendInFlightRef } = draftSendState(routeThreadKey);
 
   const onResume = async () => {
+    const isContinue = !canResume && canContinue;
     if (
       !activeThread ||
-      !canResume ||
+      (!canResume && !canContinue) ||
       isSendBusy ||
       isResuming ||
       isRevertingCheckpoint ||
@@ -107,7 +111,7 @@ export function useComposerResume(input: ComposerResumeInput) {
     setThreadError(threadId, null);
     // Commands settle into a result, so this always runs.
     const resume = async () => {
-      if (resumableRunId === null) {
+      if (resumableRunId === null && !isContinue) {
         return resumeThreadQueue({ environmentId, input: { threadId } });
       }
       // Read before the first await: the composer follows the route, so after the user switches
@@ -128,12 +132,14 @@ export function useComposerResume(input: ComposerResumeInput) {
         environmentId,
         input: {
           threadId,
-          manualContinuationOfRunId: resumableRunId,
+          ...(isContinue || resumableRunId === null
+            ? {}
+            : { manualContinuationOfRunId: resumableRunId }),
           ...(modelSelection ? { modelSelection } : {}),
           message: {
             messageId: newMessageId(),
             role: "user",
-            text: "",
+            text: isContinue ? "continue" : "",
             attachments: [],
           },
           runtimeMode,
@@ -151,7 +157,10 @@ export function useComposerResume(input: ComposerResumeInput) {
         const error = squashAtomCommandFailure(result);
         setThreadError(
           threadId,
-          thrownErrorMessage(error, m) ?? m(msg("Could not resume thread.")),
+          thrownErrorMessage(error, m) ??
+            (isContinue
+              ? m(msg("Could not continue thread."))
+              : m(msg("Could not resume thread."))),
         );
       }
     } else {

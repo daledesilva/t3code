@@ -40,6 +40,36 @@ describe("ElectronShell", () => {
     }).pipe(Effect.provide(ElectronShell.layer)),
   );
 
+  it.effect("opens only bare provider app launch links", () =>
+    Effect.gen(function* () {
+      openExternalMock.mockResolvedValue(undefined);
+
+      const electronShell = yield* ElectronShell.ElectronShell;
+      const results = yield* Effect.forEach(
+        [
+          "cursor://",
+          "kiro://",
+          "claude://",
+          "codex://",
+          "kiro://open/evil",
+          "kiro://?q=1",
+          "kiro://#frag",
+          "antigravity://",
+          "unknownapp://",
+        ],
+        (url) => electronShell.openExternal(url),
+      );
+
+      assert.deepEqual(results, [true, true, true, true, false, false, false, false, false]);
+      assert.deepEqual(openExternalMock.mock.calls, [
+        ["cursor://"],
+        ["kiro://"],
+        ["claude://"],
+        ["codex://"],
+      ]);
+    }).pipe(Effect.provide(ElectronShell.layer)),
+  );
+
   it.effect("opens local editor file deep links", () =>
     Effect.gen(function* () {
       openExternalMock.mockResolvedValue(undefined);

@@ -151,6 +151,7 @@ import {
 import { ComposerBanner } from "./ComposerBanner";
 import { ReadAloudBar } from "./ReadAloudBar";
 import { composerMainSurfaceClassName } from "./ComposerSurface";
+import { recordInteractedComposerTarget } from "./activeComposerTarget";
 import { CollapsedComposerPromptPreview } from "./CollapsedComposerPromptPreview";
 import { ComposerBannerStack, type ComposerBannerStackItem } from "./ComposerBannerStack";
 import {
@@ -4511,7 +4512,11 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           cancelHeldSend();
         }
       }}
+      onPointerDownCapture={() => {
+        recordInteractedComposerTarget(composerDraftTarget);
+      }}
       onFocusCapture={(event) => {
+        recordInteractedComposerTarget(composerDraftTarget);
         const activeElement = event.target;
         if (
           activeElement instanceof Element &&

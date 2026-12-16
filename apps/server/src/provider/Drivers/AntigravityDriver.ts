@@ -495,6 +495,7 @@ export const AntigravityDriver: ProviderDriver<
       accentColor,
       continuationGroupKey: continuationIdentity.continuationKey,
     });
+    const runtimePaths = { homePath: profileDirectory, shadowHomePath: null };
     // A custom executable path takes precedence over the managed runtime.
     const managedRuntimeState = installation.state.pipe(
       Effect.map((state) => (settings.binaryPath.trim() === "" ? state : undefined)),
@@ -573,13 +574,14 @@ export const AntigravityDriver: ProviderDriver<
       ]).pipe(
         Effect.map(([catalog, state, manifestLatestVersion, checksEnabled]) => {
           const listed = draft.models.map((model) => model.slug);
-          const snapshot = stampIdentity(
+          const snapshot = stampIdentity({
             // The manifest default can be a runtime 1.3 ID; it marks the listed model it belongs to.
-            ModelCatalog.applyModelCatalog(draft, catalog, {
+            ...ModelCatalog.applyModelCatalog(draft, catalog, {
               family: (slug) =>
                 listed.includes(slug) ? slug : (legacyAntigravityFamily(listed, slug) ?? slug),
             }),
-          );
+            runtimePaths,
+          });
           // A discarded failed check keeps the ready draft, so keep the observation that produced
           // it; an accepted missing-runtime result marks the draft not installed.
           const observation = draft.installed ? activeObservation : undefined;

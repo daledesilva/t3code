@@ -56,13 +56,12 @@ export function buildQueueSortableEntries<
 export interface QueueDragPlan {
   readonly orderedRunIds: ReadonlyArray<RunId>;
   readonly stopBeforeRunIds: ReadonlyArray<RunId>;
-  readonly reorderRun: { readonly runId: RunId; readonly beforeRunId: RunId | null } | null;
   readonly stopChanges: ReadonlyArray<{ readonly runId: RunId; readonly held: boolean }>;
 }
 
 /**
- * Computes the resulting message order and `stop_before` hold changes after dragging
- * either a queued message or a "Stops here" divider within the flattened queue list.
+ * Computes the `stop_before` hold changes after dragging a "Stops here" divider within the
+ * flattened queue list. Messages move with Move up and Move down, not by dragging.
  */
 export function planQueueDragEnd<TItem>(input: {
   readonly entries: ReadonlyArray<QueueSortableEntry<TItem>>;
@@ -76,12 +75,8 @@ export function planQueueDragEnd<TItem>(input: {
   if (oldIndex === -1 || newIndex === -1 || oldIndex === newIndex) return null;
 
   const activeEntry = entries[oldIndex]!;
-  if (activeEntry.kind === "stop" && activeEntry.stoppedAtDivider) return null;
-  if (activeEntry.kind === "message" && activeEntry.runId === null) return null;
+  if (activeEntry.kind !== "stop" || activeEntry.stoppedAtDivider) return null;
 
-  const currentRunIds = entries.flatMap((entry) =>
-    entry.kind === "message" && entry.runId !== null ? [entry.runId] : [],
-  );
   const currentStopSet = new Set(
     entries.flatMap((entry) => (entry.kind === "stop" ? [entry.beforeRunId] : [])),
   );
@@ -111,18 +106,6 @@ export function planQueueDragEnd<TItem>(input: {
     }
   }
 
-  let reorderRun: QueueDragPlan["reorderRun"] = null;
-  if (activeEntry.kind === "message" && activeEntry.runId !== null) {
-    const oldMsgIndex = currentRunIds.indexOf(activeEntry.runId);
-    const newMsgIndex = nextRunIds.indexOf(activeEntry.runId);
-    if (oldMsgIndex !== -1 && newMsgIndex !== -1 && oldMsgIndex !== newMsgIndex) {
-      reorderRun = {
-        runId: activeEntry.runId,
-        beforeRunId: nextRunIds[newMsgIndex + 1] ?? null,
-      };
-    }
-  }
-
   const stopChanges: Array<{ readonly runId: RunId; readonly held: boolean }> = [];
   for (const runId of currentStopSet) {
     if (!nextStopSet.has(runId)) {
@@ -135,12 +118,11 @@ export function planQueueDragEnd<TItem>(input: {
     }
   }
 
-  if (reorderRun === null && stopChanges.length === 0) return null;
+  if (stopChanges.length === 0) return null;
 
   return {
     orderedRunIds: nextRunIds,
     stopBeforeRunIds: [...nextStopSet],
-    reorderRun,
     stopChanges,
   };
 }

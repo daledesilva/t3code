@@ -1,3 +1,7 @@
+import {
+  pullRequestAuthorPriority,
+  pullRequestMergeReadinessTier,
+} from "@t3tools/client-runtime/thread-pull-requests";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import { msg } from "gt-react";
 
@@ -75,7 +79,6 @@ function normalize(value: string | null | undefined): string | null {
   return trimmed.length > 0 ? trimmed : null;
 }
 
-// Folding alone composes a stored "cafe\u0301" into "café", which "cafe" no longer reaches.
 function filterQueryMatcher(query: string): (value: string) => boolean {
   const plain = query.trim().toLowerCase();
   const folded = foldPullRequestCompletionSearch(query.trim());
@@ -618,9 +621,13 @@ export const readPullRequestDiffStat = <Stat>(
   statsByRow.get(pullRequestDiffStatKey(row)) ??
   statsByRow.get(pullRequestDiffStatKey({ ...row, host: undefined }));
 
+export const pullRequestProjectRefKey = (environmentId: EnvironmentId, projectId: ProjectId) =>
+  JSON.stringify([environmentId, projectId]);
+
 export interface MergedPullRequestList {
   readonly viewers: PullRequestViewers;
   readonly providers: PullRequestListResult["providers"];
+  readonly refinedProjectKeys: ReadonlySet<string>;
   readonly entries: ReadonlyArray<EnvironmentPullRequestEntry>;
   readonly errors: ReadonlyArray<EnvironmentPullRequestError>;
   readonly truncated: boolean;
@@ -635,6 +642,7 @@ export function mergePullRequestLists(
   const viewers: Record<string, string> = {};
   const truncatedEnvironments = new Set<string>();
   const providers = new Map<string, PullRequestListResult["providers"][number]>();
+  const refinedProjectKeys = new Set<string>();
   const entries = new Map<string, EnvironmentPullRequestEntry>();
   const errors: EnvironmentPullRequestError[] = [];
   const nextCursors: Record<string, PullRequestListCursors> = {};
@@ -644,6 +652,8 @@ export function mergePullRequestLists(
       viewers[`${environmentId} ${host}`] = login;
     }
     for (const provider of answer.providers) {
+      for (const id of provider.projectIds ?? [])
+        refinedProjectKeys.add(pullRequestProjectRefKey(environmentId, id));
       const held = providers.get(provider.host);
       providers.set(
         provider.host,
@@ -677,6 +687,7 @@ export function mergePullRequestLists(
   return {
     viewers,
     providers: [...providers.values()],
+    refinedProjectKeys,
     entries: [...entries.values()].toSorted(comparePullRequestsByRecency),
     errors,
     truncated,
@@ -799,26 +810,18 @@ export function rankPullRequestMatches<Entry extends PullRequestListEntry>(
   query: string,
 ): ReadonlyArray<Entry> {
   if (query.trim().length === 0) return entries;
-  return entries.toSorted((left, right) => {
-    const byScore = scorePullRequestMatch(right, query) - scorePullRequestMatch(left, query);
-    return byScore !== 0 ? byScore : comparePullRequestsByRecency(left, right);
-  });
+  return entries
+    .map((entry) => ({ entry, score: scorePullRequestMatch(entry, query) }))
+    .sort((a, b) => b.score - a.score || comparePullRequestsByRecency(a.entry, b.entry))
+    .map(({ entry }) => entry);
 }
 
 export function rankPullRequestsByMergeReadiness<Entry extends PullRequestListEntry>(
   entries: ReadonlyArray<Entry>,
   hasMeasuredSize: (entry: Entry) => boolean = (entry) => entry.additions + entry.deletions > 0,
 ): ReadonlyArray<Entry> {
-  const tier = (entry: Entry) => {
-    if (entry.mergeability === "conflicting") return 4;
-    if (entry.state !== "open") return 3;
-    if (entry.isDraft) return 2;
-    if (entry.checksState === "passing" && entry.reviewDecision === "approved") return 0;
-    if (entry.checksState === "passing") return 1;
-    return 2;
-  };
   return entries.toSorted((left, right) => {
-    const byTier = tier(left) - tier(right);
+    const byTier = pullRequestMergeReadinessTier(left) - pullRequestMergeReadinessTier(right);
     if (byTier !== 0) return byTier;
     const measured = Number(hasMeasuredSize(right)) - Number(hasMeasuredSize(left));
     const sized = left.additions + left.deletions - (right.additions + right.deletions);
@@ -848,18 +851,10 @@ function rankByTierThenRecency<Entry extends PullRequestListEntry>(
   });
 }
 
-export function rankPullRequestsBlockedOnAuthor<Entry extends PullRequestListEntry>(
+function rankPullRequestsBlockedOnAuthor<Entry extends PullRequestListEntry>(
   entries: ReadonlyArray<Entry>,
 ): ReadonlyArray<Entry> {
-  return rankByTierThenRecency(entries, (entry) => {
-    if (entry.state !== "open") return 6;
-    if (entry.mergeability === "conflicting") return 0;
-    if (entry.reviewDecision === "changes-requested") return 1;
-    if (entry.checksState === "failing") return 2;
-    if (entry.isDraft) return 3;
-    if (entry.checksState === "passing" && entry.reviewDecision === "approved") return 5;
-    return 4;
-  });
+  return rankByTierThenRecency(entries, pullRequestAuthorPriority);
 }
 
 function rankPullRequestsBlockedOnReviewer<Entry extends PullRequestListEntry>(

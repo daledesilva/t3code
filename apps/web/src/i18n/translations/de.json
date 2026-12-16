@@ -23728,5 +23728,8 @@
   "08af79b31299d04c": [
     { "i": 1, "v": "v" },
     { "t": "span", "i": 2, "c": [" über ", { "i": 3, "v": "v" }] }
-  ]
+  ],
+  "8e0d67b7abe55c86": [["provider"], " doesn't expose usage limits."],
+  "1da67e6a795016b0": [["provider"], " didn't return usage limits for this turn."],
+  "21112093f245f48d": "Usage limits weren't recorded for this turn."
 }

@@ -21,6 +21,7 @@ import {
   type ProviderOptionDescriptor,
   type ServerProvider,
   type ServerProviderModel,
+  type ServerProviderUsageWindow,
   type OrchestrationV2ExecutionNode,
   type OrchestrationV2LimitRecovery,
   type OrchestrationV2ThreadProjection,
@@ -31,6 +32,7 @@ import {
 import {
   backgroundWorkHoldsCompletion,
   derivePendingBackgroundWork,
+  isPullRequestWatchTask,
 } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import {
   DEFAULT_VARIANT_CHOICE_ID,
@@ -40,12 +42,14 @@ import {
   resolveSelectableModel,
   withLegacyUltracodeEffort,
 } from "@t3tools/shared/model";
+import { exhaustedUsageWindow } from "@t3tools/shared/usageLimits";
 import { unsentManualContinuationSource } from "@t3tools/shared/orchestrationV2ManualContinuation";
 import { formatDuration } from "@t3tools/shared/orchestrationTimingCopy";
 import * as DateTime from "effect/DateTime";
 
 import {
   threadRuntimeIsActive,
+  type EnvironmentThreadShell,
   type ThreadRunSummary,
   type ThreadRuntimeSummary,
   type ThreadStructure,
@@ -54,7 +58,7 @@ import {
 } from "./models.ts";
 import { commandDisplayText } from "../work-log/commandLabel.ts";
 import { formatSubagentDisplayTitle } from "./subagentDisplay.ts";
-import { mFallback, msg, plural, part, type Msg } from "gt-i18n";
+import { mSource, msg, plural, part, type Msg } from "gt-i18n";
 import { markedTextEnglish } from "../errors/translatable.ts";
 import type { M } from "gt-i18n";
 
@@ -153,18 +157,23 @@ function providerStartingPhase(phase: string | undefined, provider: string) {
 }
 
 /** The instances a client knows, so a run names its provider before the provider session exists. */
-export type ProviderDrivers = ReadonlyArray<Pick<ServerProvider, "instanceId" | "driver">>;
+export type ProviderDrivers = ReadonlyArray<
+  Pick<ServerProvider, "instanceId" | "driver" | "displayName">
+>;
 
 /** A provider that has not produced output yet: its logo, and the step it reports. */
 export function presentProviderStarting(input: {
   readonly instanceId: ProviderInstanceId;
   readonly driver: ProviderDriverKind | undefined;
+  readonly displayName?: string | undefined;
   readonly phase?: string | undefined;
 }): Pick<
   ThreadRunSummary,
   "providerStartingLabel" | "providerStartingLabelMsg" | "providerStarting"
 > {
-  const name = input.driver === undefined ? undefined : PROVIDER_DISPLAY_NAMES[input.driver];
+  const name =
+    input.displayName?.trim() ||
+    (input.driver === undefined ? undefined : PROVIDER_DISPLAY_NAMES[input.driver]);
   const label =
     name === undefined
       ? msg({ context: "a provider is launching" })`Starting`
@@ -195,11 +204,11 @@ function providerStarting(
   phase: string | undefined,
   providers: ProviderDrivers | undefined,
 ) {
+  const provider = providers?.find((candidate) => candidate.instanceId === run.providerInstanceId);
   return presentProviderStarting({
     instanceId: run.providerInstanceId,
-    driver:
-      session?.driver ??
-      providers?.find((provider) => provider.instanceId === run.providerInstanceId)?.driver,
+    driver: session?.driver ?? provider?.driver,
+    displayName: provider?.displayName,
     phase,
   });
 }
@@ -420,7 +429,7 @@ const SUBAGENT_STATUS_LABELS: Record<OrchestrationV2ExecutionNode["status"], str
 export function formatProviderSubagentStatus(
   status: ProviderSubagentStatus | null,
   nowMs: number,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): string {
   if (status === null) return resolve(msg("Starting"));
   const label = resolve(SUBAGENT_STATUS_LABELS[status.status]);
@@ -597,9 +606,9 @@ const PROVIDER_LIMIT_NOTICE =
   /^(?:You[’']ve hit your (?:(?:5-hour|session|weekly|usage) )?limit|You[’']re out of extra usage|Claude AI usage limit reached)(?: · resets (?:[1-9]|1[0-2])(?::[0-5]\d)?(?:am|pm)(?: \([A-Za-z0-9_+-]+(?:\/[A-Za-z0-9_+-]+)*\))?)?\.?$/i;
 
 /**
- * The timeline rows that repeat a usage-limit pause while its recovery notice shows: the run's
- * limit failure, Claude's pause notices, and the provider's own limit message. They return to
- * history once another run executes.
+ * The timeline rows that repeat a usage-limit pause while its recovery notice shows: Claude's
+ * pause notices and the provider's own limit message. The run's limit failure row stays in the
+ * timeline where the thread stopped so it can show which model hit the limit.
  */
 export function deriveUsageLimitNoticeRows(
   projection: ThreadStructure,
@@ -618,10 +627,10 @@ export function deriveUsageLimitNoticeRows(
       item.type === "error" &&
       item.status === "failed" &&
       item.nodeId === run.rootNodeId &&
-      item.failure.class === "usage_limit"
+      item.failure.class === "usage_limit" &&
+      item.failure === failure
     ) {
-      itemIds.add(item.id);
-      if (item.failure === failure) failedProviderTurnId = item.providerTurnId;
+      failedProviderTurnId = item.providerTurnId;
     }
   }
   let providerNotice: ThreadStructureTurnItem | null = null;
@@ -677,6 +686,131 @@ export function limitRecoveryOwnsSnooze(input: {
     recovery.resetAt === resetAt &&
     snoozedUntil != null &&
     Date.parse(snoozedUntil) === Date.parse(resetAt)
+  );
+}
+
+function usageLimitPoolKey(
+  provider: Pick<ServerProvider, "driver" | "usageLimits"> | undefined,
+  model: string,
+): string | null {
+  const trimmed = model.trim();
+  if (!trimmed) return null;
+  if (!provider) return `model:${trimmed}`;
+  switch (provider.driver) {
+    case "cursor":
+      return /^(auto|default|grok|composer)/.test(trimmed) ? "cursor:auto" : "cursor:api";
+    case "antigravity": {
+      const family = trimmed.match(/^(gemini|claude|gpt)-/)?.[1];
+      if (!family) return `antigravity:${trimmed}`;
+      if (
+        (family === "claude" || family === "gpt") &&
+        (provider.usageLimits?.windows ?? []).some((window) => window.id.startsWith("3p-"))
+      ) {
+        return "antigravity:3p";
+      }
+      return `antigravity:${family}`;
+    }
+    case "opencode":
+      if (trimmed.startsWith("opencode-go/")) return "opencode:go";
+      return (provider.usageLimits?.windows ?? []).some((window) => !window.id.startsWith("go_"))
+        ? "opencode:account"
+        : `opencode:${trimmed}`;
+    default:
+      return (provider.usageLimits?.windows.length ?? 0) > 0
+        ? `${provider.driver}:shared`
+        : `${provider.driver}:${trimmed}`;
+  }
+}
+
+export function sharesUsageLimitPool(input: {
+  readonly selected: ModelSelection | null | undefined;
+  readonly limited: ModelSelection | null | undefined;
+  readonly providers: ReadonlyArray<ServerProvider>;
+  readonly now?: number;
+}): boolean {
+  const { selected, limited, providers } = input;
+  if (!selected || !limited || selected.instanceId !== limited.instanceId) {
+    return false;
+  }
+  const provider = providers.find((entry) => entry.instanceId === selected.instanceId);
+  const selectedModel = selected.model.trim();
+  const limitedModel = limited.model.trim();
+  if (!selectedModel || !limitedModel) return false;
+  if (selectedModel === limitedModel) return true;
+  if (!provider) return false;
+  if (input.now !== undefined) {
+    const selectedWindow = exhaustedUsageWindow(provider, input.now, selectedModel);
+    const limitedWindow = exhaustedUsageWindow(provider, input.now, limitedModel);
+    if (selectedWindow !== undefined && selectedWindow.id === limitedWindow?.id) {
+      return true;
+    }
+  }
+  const selectedPool = usageLimitPoolKey(provider, selectedModel);
+  const limitedPool = usageLimitPoolKey(provider, limitedModel);
+  return selectedPool !== null && selectedPool === limitedPool;
+}
+
+export function shouldShowUsageLimitRecovery(input: {
+  readonly selectedModelSelections: ReadonlyArray<ModelSelection | null | undefined>;
+  readonly limitedModelSelection: ModelSelection | null | undefined;
+  readonly providers: ReadonlyArray<ServerProvider>;
+  readonly now?: number;
+}): boolean {
+  if (!input.limitedModelSelection) return false;
+  return input.selectedModelSelections.some((selected) =>
+    sharesUsageLimitPool({
+      selected,
+      limited: input.limitedModelSelection,
+      providers: input.providers,
+      ...(input.now === undefined ? {} : { now: input.now }),
+    }),
+  );
+}
+
+export interface ExhaustedModelUsageLimit {
+  readonly provider: ServerProvider;
+  readonly modelSelection: ModelSelection;
+  readonly window: ServerProviderUsageWindow;
+  readonly resetsAt: string | null;
+}
+
+export function resolveExhaustedModelUsageLimit(input: {
+  readonly selectedModelSelections: ReadonlyArray<ModelSelection | null | undefined>;
+  readonly providers: ReadonlyArray<ServerProvider>;
+  readonly now?: number;
+}): ExhaustedModelUsageLimit | null {
+  for (const selection of input.selectedModelSelections) {
+    if (!selection) continue;
+    const provider = input.providers.find((entry) => entry.instanceId === selection.instanceId);
+    if (!provider) continue;
+    const modelSlug = selection.model.trim();
+    if (!modelSlug) continue;
+    const checkedAtMs = provider.usageLimits?.checkedAt
+      ? Date.parse(provider.usageLimits.checkedAt)
+      : Number.NaN;
+    const cutoff = input.now ?? (Number.isFinite(checkedAtMs) ? checkedAtMs : 0);
+    const window = exhaustedUsageWindow(provider, cutoff, modelSlug);
+    if (!window) continue;
+    return {
+      provider,
+      modelSelection: selection,
+      window,
+      resetsAt: window.resetsAt ?? null,
+    };
+  }
+  return null;
+}
+
+export function threadLimitRecoveryOwnsSnooze(thread: EnvironmentThreadShell): boolean {
+  return (
+    thread.runtime?.status === "failed" &&
+    thread.runtime.lastErrorClass === "usage_limit" &&
+    limitRecoveryOwnsSnooze({
+      runId: thread.latestRun?.runId,
+      resetAt: thread.runtime.usageLimitResetAt,
+      recovery: thread.limitRecovery,
+      snoozedUntil: thread.snoozedUntil,
+    })
   );
 }
 
@@ -804,6 +938,8 @@ export interface PendingBackgroundWorkItem {
   readonly kind: BackgroundWorkKind;
   readonly label: string;
   readonly childThreadId: ThreadId | undefined;
+  /** Only the user can finish it, such as unlocking a phone; listed first. */
+  readonly needsUserAction: boolean;
 }
 
 export interface PendingBackgroundWorkPresentation {
@@ -815,6 +951,38 @@ export interface PendingBackgroundWorkPresentation {
 function joinWithAnd(parts: ReadonlyArray<string>, resolve: M): string {
   if (parts.length <= 1) return parts.join("");
   return resolve(msg`${{ items: parts.slice(0, -1).join(", ") }} and ${{ last: parts.at(-1)! }}`);
+}
+
+export function compactBackgroundWorkLabels<Label>(
+  items: ReadonlyArray<{
+    readonly taskId: string;
+    readonly kind: BackgroundWorkKind;
+    readonly label: Label;
+  }>,
+  resolve: M = mSource,
+) {
+  if (items.length < 2) return items;
+
+  const watches = new Map<string, string>();
+  for (const item of items) {
+    if (item.kind !== "monitor" || !isPullRequestWatchTask(item)) continue;
+    const reference = /#\d+$/u.exec(item.taskId)?.[0];
+    if (reference !== undefined) watches.set(item.taskId, reference);
+  }
+  if (watches.size < 2) return items;
+
+  const numbers = [...watches.values()];
+  const references =
+    new Set(numbers).size === numbers.length
+      ? numbers
+      : [...watches.keys()].map((taskId) => taskId.slice(taskId.indexOf(":") + 1));
+  const list = joinWithAnd(references, resolve);
+  const label = resolve(msg`Watching pull requests ${{ references: list }}`);
+  const first = watches.keys().next().value;
+  return items.flatMap<{ readonly taskId: string; readonly label: Label | string }>((item) => {
+    if (item.taskId === first) return [{ taskId: item.taskId, label }];
+    return watches.has(item.taskId) ? [] : [item];
+  });
 }
 
 // The Claude adapter forces a stuck query closed after 10 seconds.
@@ -839,7 +1007,7 @@ export function isBackgroundWorkStopPending(
 
 export function presentPendingBackgroundWork(
   tasks: ReadonlyArray<OrchestrationV2PendingBackgroundTask>,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): PendingBackgroundWorkPresentation | null {
   if (tasks.length === 0) return null;
   const waiting = backgroundWorkHoldsCompletion(tasks);
@@ -862,11 +1030,13 @@ export function presentPendingBackgroundWork(
             ? resolve(BACKGROUND_WORK_KINDS[task.kind].singular)
             : label,
         childThreadId: task.kind === "subagent" ? task.childThreadId : undefined,
+        needsUserAction: task.needsUserAction === true,
       };
     })
     // `map` returned a new array; Hermes has no `toSorted`.
     .sort(
       (left, right) =>
+        Number(right.needsUserAction) - Number(left.needsUserAction) ||
         BACKGROUND_WORK_KINDS[left.kind].order - BACKGROUND_WORK_KINDS[right.kind].order,
     );
   const [only] = items;
@@ -893,6 +1063,40 @@ export function presentPendingBackgroundWork(
   };
 }
 
+/**
+ * Awaited work only the user can finish, such as unlocking a phone, apart from the thread's own
+ * background work. The thread reads as Input because of `userAction`, so it is shown on its own.
+ */
+export function splitPendingBackgroundWork(
+  tasks: ReadonlyArray<OrchestrationV2PendingBackgroundTask>,
+  resolve: M = mSource,
+) {
+  const forUser = presentPendingBackgroundWork(
+    tasks.filter((task) => task.needsUserAction === true),
+    resolve,
+  );
+  return {
+    userAction:
+      forUser === null
+        ? null
+        : {
+            ...forUser,
+            title: resolve(
+              msg`Waiting on you · ${{
+                tasks: joinWithAnd(
+                  forUser.items.map((item) => item.label),
+                  resolve,
+                ),
+              }}`,
+            ),
+          },
+    background: presentPendingBackgroundWork(
+      tasks.filter((task) => task.needsUserAction !== true),
+      resolve,
+    ),
+  };
+}
+
 function backgroundWorkSingleTitle(kind: BackgroundWorkKind, waiting: boolean, resolve: M): string {
   switch (kind) {
     case "subagent":
@@ -912,7 +1116,29 @@ export interface ProviderGoalPresentation {
   readonly title: string;
   readonly objective: string;
   readonly usage: string | null;
-  readonly canResume: boolean;
+}
+
+/**
+ * The goal controls to offer. The server rejects every Antigravity goal control and Claude
+ * resume. Resume would stop unrelated work, so it waits for the thread to go idle.
+ */
+export function providerGoalControls(input: {
+  readonly goal: OrchestrationV2ProviderGoal;
+  /** The thread's provider driver; unset until its provider is known. */
+  readonly driver: ProviderDriverKind | null | undefined;
+  readonly busy: boolean;
+}) {
+  const { driver, goal } = input;
+  const canClear = driver !== "antigravity";
+  return {
+    canClear,
+    canResume:
+      canClear &&
+      driver !== "claudeAgent" &&
+      !input.busy &&
+      goal.status !== "active" &&
+      goal.status !== "complete",
+  };
 }
 
 const PROVIDER_GOAL_TITLES: Record<OrchestrationV2ProviderGoal["status"], string> = {
@@ -934,7 +1160,7 @@ function formatGoalTokens(tokens: number): string {
 export function presentProviderGoal(
   goal: OrchestrationV2ProviderGoal,
   working: boolean,
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): ProviderGoalPresentation {
   const usage: Array<string> = [];
   if (goal.tokensUsed !== undefined && goal.tokensUsed > 0) {
@@ -969,7 +1195,6 @@ export function presentProviderGoal(
         : resolve(PROVIDER_GOAL_TITLES[goal.status]),
     objective: goal.objective,
     usage: usage.length === 0 ? null : usage.join(" · "),
-    canResume: goal.status !== "active" && goal.status !== "complete",
   };
 }
 

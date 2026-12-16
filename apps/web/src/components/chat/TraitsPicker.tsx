@@ -22,7 +22,7 @@ import {
   isClaudeUltrathinkPrompt,
   resolveSelectableModel,
 } from "@t3tools/shared/model";
-import { msg, T, useMessages, type Msg } from "gt-react";
+import { type M, mSource, msg, T, useMessages, type Msg } from "gt-react";
 import { memo } from "react";
 import { GaugeIcon } from "lucide-react";
 import {
@@ -36,7 +36,7 @@ import {
 } from "../ui/menu";
 import { useComposerDraftStore, DraftId } from "../../composerDraftStore";
 import { getProviderModelCapabilities, keepsUnavailableModelOptions } from "../../providerModels";
-import { m, type MessageResolver } from "~/i18n/messages";
+import type { MessageResolver } from "~/i18n/messages";
 import { cn } from "~/lib/utils";
 import { Badge } from "../ui/badge";
 import { ComposerControl, ComposerControlIcon, type ComposerControlSize } from "./ComposerControl";
@@ -63,11 +63,31 @@ const SAVED_OPTION_LABELS: Readonly<Record<string, string | Msg>> = {
   variant: msg({ context: "model option name" })`Reasoning`,
 };
 
+const SAVED_OPTION_VALUE_LABELS: Readonly<Record<string, string | Msg>> = {
+  minimal: msg({ context: "reasoning level" })`Minimal`,
+  low: msg({ context: "reasoning level" })`Low`,
+  medium: msg({ context: "reasoning level" })`Medium`,
+  high: msg({ context: "reasoning level" })`High`,
+  xhigh: msg({ context: "reasoning level" })`Extra High`,
+  max: msg({ context: "reasoning level" })`Max`,
+  off: msg({ context: "reasoning level" })`Off`,
+  none: msg({ context: "reasoning level" })`None`,
+};
+
 function savedOptionLabel(id: string, resolve: MessageResolver): string {
   const saved = SAVED_OPTION_LABELS[id];
   return saved !== undefined
     ? resolve(saved)
     : id
+        .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+        .replace(/^./, (character) => character.toUpperCase());
+}
+
+function savedOptionValueLabel(value: string, resolve: MessageResolver): string {
+  const saved = SAVED_OPTION_VALUE_LABELS[value];
+  return saved !== undefined
+    ? resolve(saved)
+    : value
         .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
         .replace(/^./, (character) => character.toUpperCase());
 }
@@ -88,7 +108,9 @@ function buildUnavailableModelOptionDescriptors(
           id: selection.id,
           label: savedOptionLabel(selection.id, resolve),
           type: "select" as const,
-          options: [{ id: selection.value, label: selection.value }],
+          options: [
+            { id: selection.value, label: savedOptionValueLabel(selection.value, resolve) },
+          ],
           currentValue: selection.value,
         },
   );
@@ -124,7 +146,7 @@ function getSelectedTraits(
   modelOptions: ProviderOptions | null | undefined,
   allowPromptInjectedEffort: boolean,
   includePlanAgent: boolean | undefined,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ) {
   const caps = getProviderModelCapabilities(models, model, provider, includePlanAgent);
   const modelIsUnavailable =
@@ -245,17 +267,20 @@ export function getTraitsSectionVisibility(input: {
  * `withImplicitFastModeDefault`) so the persisted selection matches what the
  * picker would write.
  */
-export function getReasoningTraitStep(input: {
-  provider: ProviderDriverKind;
-  instanceId: ProviderInstanceId;
-  model: string;
-  models: ReadonlyArray<ServerProviderModel>;
-  modelOptions: ProviderOptions | undefined;
-  reportedModelSelection: ModelSelection | null | undefined;
-  prompt: string;
-  includePlanAgent?: boolean | undefined;
-  direction: 1 | -1;
-}) {
+export function getReasoningTraitStep(
+  input: {
+    provider: ProviderDriverKind;
+    instanceId: ProviderInstanceId;
+    model: string;
+    models: ReadonlyArray<ServerProviderModel>;
+    modelOptions: ProviderOptions | undefined;
+    reportedModelSelection: ModelSelection | null | undefined;
+    prompt: string;
+    includePlanAgent?: boolean | undefined;
+    direction: 1 | -1;
+  },
+  m: M,
+) {
   const selected = getSelectedTraits(
     input.provider,
     input.models,
@@ -264,6 +289,7 @@ export function getReasoningTraitStep(input: {
     input.modelOptions,
     true,
     input.includePlanAgent,
+    m,
   );
   if (selected.modelIsUnavailable || selected.ultrathinkInBodyText) return null;
   const descriptor = selected.selectDescriptors.find(isReasoningSelect);

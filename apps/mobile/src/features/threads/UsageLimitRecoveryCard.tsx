@@ -2,8 +2,13 @@ import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime"
 import { errorDisplayMessage } from "@t3tools/client-runtime/errors";
 import { AsyncResult } from "effect/reactivity";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import { limitRecoveryOwnsSnooze } from "@t3tools/client-runtime/state/thread-execution";
-import type { EnvironmentId } from "@t3tools/contracts";
+import {
+  limitRecoveryOwnsSnooze,
+  resolveExhaustedModelUsageLimit,
+  shouldShowUsageLimitRecovery,
+} from "@t3tools/client-runtime/state/thread-execution";
+import type { EnvironmentId, ModelSelection, ServerProvider } from "@t3tools/contracts";
+import { formatModelSlugName } from "@t3tools/shared/model";
 import {
   CHATGPT_USAGE_LIMIT_CODE,
   CHATGPT_USAGE_URL,
@@ -11,24 +16,30 @@ import {
   CHATGPT_WORKSPACE_USAGE_LIMIT_CODE,
 } from "@t3tools/shared/usageLimits";
 import * as Clipboard from "expo-clipboard";
-import { T, useGT } from "gt-react-native";
-import { m } from "../../i18n/messages";
+import { useMessages, T, useGT } from "gt-react-native";
+
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
 import { ProviderIcon } from "../../components/ProviderIcon";
 import { AppText as Text } from "../../components/ui/AppText";
 import { useDeadlinePassed } from "../../lib/clock";
+import { notifyClipboardWriteStart } from "../../lib/clipboardWriteObserver";
 import { threadEnvironment } from "../../state/threads";
 import { useAtomCommand } from "../../state/use-atom-command";
 
 export function UsageLimitRecoveryCard({
   thread,
   environmentId,
+  providers = [],
+  limitedModelSelection,
 }: {
   thread: EnvironmentThreadShell;
   environmentId: EnvironmentId;
+  providers?: ReadonlyArray<ServerProvider>;
+  limitedModelSelection?: ModelSelection | null;
 }) {
+  const m = useMessages();
   const gt = useGT();
   const updateMetadata = useAtomCommand(threadEnvironment.updateMetadata);
   const [pending, setPending] = useState(false);
@@ -58,13 +69,54 @@ export function UsageLimitRecoveryCard({
   // OpenAI's partner guidelines specify the ChatGPT notice and its action.
   const workspaceLimit = code === CHATGPT_WORKSPACE_USAGE_LIMIT_CODE;
   const chatGptLimit = workspaceLimit || code === CHATGPT_USAGE_LIMIT_CODE;
-  if (
-    thread.runtime?.status !== "failed" ||
+  const hasStoppedLimitRun =
+    thread.runtime?.status === "failed" &&
     // Older servers report ChatGPT sharing limits as provider errors.
-    (thread.runtime.lastErrorClass !== "usage_limit" && !chatGptLimit) ||
-    !runId
-  )
-    return null;
+    (thread.runtime.lastErrorClass === "usage_limit" || chatGptLimit) &&
+    Boolean(runId);
+  const showStoppedLimitRecovery =
+    hasStoppedLimitRun &&
+    (!thread.modelSelection ||
+      shouldShowUsageLimitRecovery({
+        selectedModelSelections: [thread.modelSelection],
+        limitedModelSelection: limitedModelSelection ?? thread.modelSelection,
+        providers,
+      }));
+  const exhaustedModelLimit =
+    !showStoppedLimitRecovery && thread.modelSelection
+      ? resolveExhaustedModelUsageLimit({
+          selectedModelSelections: [thread.modelSelection],
+          providers,
+        })
+      : null;
+  if (exhaustedModelLimit !== null) {
+    const modelName =
+      exhaustedModelLimit.provider.models.find(
+        (candidate) => candidate.slug === exhaustedModelLimit.modelSelection.model,
+      )?.name ?? formatModelSlugName(exhaustedModelLimit.modelSelection.model);
+    const exhaustedResetText = exhaustedModelLimit.resetsAt
+      ? gt`Resets ${{
+          date: new Date(exhaustedModelLimit.resetsAt).toLocaleString(undefined, {
+            month: "short",
+            day: "numeric",
+            hour: "numeric",
+            minute: "2-digit",
+          }),
+        }}.`
+      : null;
+    return (
+      <View className="mx-3 mb-2 flex-row gap-2 rounded-xl border border-warning-foreground/25 bg-screen p-3">
+        <View className="min-w-0 flex-1 gap-1">
+          <Text className="text-sm text-warning-foreground">
+            {exhaustedResetText
+              ? `${gt`Usage limit reached for ${{ model: modelName }}.`} ${exhaustedResetText}`
+              : gt`Usage limit reached for ${{ model: modelName }}.`}
+          </Text>
+        </View>
+      </View>
+    );
+  }
+  if (!showStoppedLimitRecovery || !runId) return null;
   const resumes = canSchedule && scheduled;
   const resumesUpcoming = resumes && !displayPassed;
   const shownAt = resumesUpcoming ? displayAt : resetAt;
@@ -124,6 +176,7 @@ export function UsageLimitRecoveryCard({
           setError(null);
           setCopied(false);
           setActionPending(true);
+          notifyClipboardWriteStart();
           void Clipboard.setStringAsync(CHATGPT_WORKSPACE_ADMIN_REQUEST)
             .then(
               () => setCopied(true),
@@ -215,7 +268,7 @@ export function UsageLimitRecoveryCard({
           </View>
         ) : null}
         {error ? (
-          <Text accessibilityRole="alert" className="text-sm text-destructive">
+          <Text accessibilityRole="alert" className="text-sm text-danger-foreground">
             {error}
           </Text>
         ) : null}

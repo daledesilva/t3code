@@ -50,7 +50,9 @@ export function exhaustedUsageWindow(
     }
     case "antigravity": {
       // `agy usage` meters Gemini and Claude/GPT ("3p-") models in separate buckets.
-      const family = model.match(/^(gemini|claude|gpt)-/)?.[1];
+      // A saved default is an alias of the model the instance advertises as its default.
+      const slug = provider.models.find((entry) => entry.aliases?.includes(model))?.slug ?? model;
+      const family = slug.match(/^(gemini|claude|gpt)-/)?.[1];
       return exhausted.find((window) => {
         const pool = window.id.match(/^(gemini|3p)-/)?.[1];
         return (
@@ -191,6 +193,7 @@ export function collectExternalUsageLinks(
     {
       readonly label: string;
       readonly url: string;
+      readonly driver: ServerProvider["driver"];
       readonly message: string | undefined;
       readonly accounts: readonly string[];
     }
@@ -203,10 +206,13 @@ export function collectExternalUsageLinks(
           provider.displayName ?? provider.instanceId,
           presentation.entry.target.label,
         );
-        links.set(external.url, {
+        const key = `${provider.driver}\0${external.url}`;
+        const existing = links.get(key);
+        links.set(key, {
           ...external,
-          message: provider.usageLimits?.unavailable?.message,
-          accounts: [...new Set([...(links.get(external.url)?.accounts ?? []), account])],
+          driver: provider.driver,
+          message: existing?.message ?? provider.usageLimits?.unavailable?.message,
+          accounts: [...new Set([...(existing?.accounts ?? []), account])],
         });
       }
     }
@@ -321,22 +327,32 @@ export interface LimitAccount {
 }
 
 export function collectHttpQuotaSources(presentations: Parameters<typeof collectLimitAccounts>[0]) {
-  return [...presentations].flatMap(([environmentId, presentation]) =>
-    (presentation.serverConfig?.usageLimitSources ?? []).flatMap((source) =>
-      source.kind === "http" && source.quotaAccounts?.length
-        ? [
-            {
-              ...source,
-              key: `${environmentId}:${source.id}`,
-              label:
-                presentations.size > 1
-                  ? `${presentation.entry.target.label} · ${source.label}`
-                  : source.label,
-            },
-          ]
-        : [],
-    ),
-  );
+  const sources = new Map<
+    string,
+    { source: UsageLimitSourceSnapshot; environmentLabels: Set<string> }
+  >();
+  for (const [environmentId, presentation] of presentations) {
+    for (const source of presentation.serverConfig?.usageLimitSources ?? []) {
+      if (source.kind !== "http" || !source.quotaAccounts?.length) continue;
+      const key = hubIdentity(environmentId, source);
+      const seen = sources.get(key);
+      const environmentLabels = seen?.environmentLabels ?? new Set<string>();
+      environmentLabels.add(presentation.entry.target.label);
+      const freshest =
+        seen && Date.parse(seen.source.checkedAt) >= Date.parse(source.checkedAt)
+          ? seen.source
+          : source;
+      sources.set(key, { source: freshest, environmentLabels });
+    }
+  }
+  return [...sources].map(([key, { source, environmentLabels }]) => ({
+    ...source,
+    key,
+    label:
+      presentations.size > 1 && environmentLabels.size === 1
+        ? `${[...environmentLabels][0]} · ${source.label}`
+        : source.label,
+  }));
 }
 
 export function collectLimitAccounts(presentations: LimitPresentations): readonly LimitAccount[] {
@@ -495,7 +511,9 @@ export function unshownFailedHubAccounts(
     for (const source of presentation.serverConfig?.usageLimitSources ?? []) {
       for (const account of source.accounts) {
         if (account.usageLimits.unavailable?.reason !== "probeFailed") continue;
-        if (shownRows.has(hubRowKey(resolveKey, environmentId, source, account))) continue;
+        const row = hubRowKey(resolveKey, environmentId, source, account);
+        if (shownRows.has(row)) continue;
+        shownRows.add(row);
         failed.set(account, account.email ?? hubAccountName(account));
       }
     }
@@ -571,6 +589,71 @@ const WINDOW_KIND_ORDER: Record<ServerProviderUsageWindow["kind"], number> = {
   other: 3,
 };
 
+function antigravityWindowGroup(window: Pick<ServerProviderUsageWindow, "id" | "label">): {
+  readonly rank: number;
+  readonly key: string;
+} {
+  // Older servers separate the family with a dot. The primary family now omits its name.
+  const label = window.label.trim().toLowerCase();
+  const labelGroup = label.match(/^(.+?)(?: · .+| session| weekly)$/)?.[1]?.trim();
+  const idPrefix = window.id.match(/^(.+)-[^-]+$/)?.[1]?.toLowerCase();
+  const key =
+    idPrefix ?? (labelGroup !== "antigravity" ? labelGroup : null) ?? window.id.toLowerCase();
+  if (
+    idPrefix === "gemini" ||
+    idPrefix?.startsWith("gemini-") ||
+    label === "session" ||
+    label === "weekly" ||
+    label.startsWith("gemini ") ||
+    labelGroup?.startsWith("gemini")
+  ) {
+    return { rank: 0, key: idPrefix ?? "gemini" };
+  }
+  if (
+    idPrefix === "3p" ||
+    idPrefix?.startsWith("3p-") ||
+    label.startsWith("claude and gpt ") ||
+    labelGroup?.includes("claude") ||
+    labelGroup?.includes("gpt")
+  ) {
+    return { rank: 1, key: idPrefix ?? "3p" };
+  }
+  return { rank: 2, key };
+}
+
+function compareUsageWindows(
+  driver: ServerProvider["driver"] | undefined,
+  left: Pick<ServerProviderUsageWindow, "id" | "kind" | "label">,
+  right: Pick<ServerProviderUsageWindow, "id" | "kind" | "label">,
+): number {
+  if (driver === "antigravity") {
+    const leftGroup = antigravityWindowGroup(left);
+    const rightGroup = antigravityWindowGroup(right);
+    return (
+      leftGroup.rank - rightGroup.rank ||
+      leftGroup.key.localeCompare(rightGroup.key) ||
+      WINDOW_KIND_ORDER[left.kind] - WINDOW_KIND_ORDER[right.kind] ||
+      left.id.localeCompare(right.id)
+    );
+  }
+  return WINDOW_KIND_ORDER[left.kind] - WINDOW_KIND_ORDER[right.kind];
+}
+
+export function sortUsageWindows<
+  T extends Pick<ServerProviderUsageWindow, "id" | "kind" | "label">,
+>(driver: ServerProvider["driver"] | undefined, windows: readonly T[]): readonly T[] {
+  if (driver !== "antigravity" || windows.length < 2) return windows;
+  return [...windows].sort((left, right) => compareUsageWindows(driver, left, right));
+}
+
+function withOrderedWindows(
+  driver: ServerProvider["driver"],
+  limits: ServerProviderUsageLimits,
+): ServerProviderUsageLimits {
+  const windows = sortUsageWindows(driver, limits.windows);
+  return windows === limits.windows ? limits : { ...limits, windows };
+}
+
 export function collectLimitPools(
   accounts: readonly LimitAccount[],
   now: number,
@@ -584,7 +667,7 @@ export function collectLimitPools(
   return [...byDriver].map(([driver, members]) => {
     const orderWindow = members
       .flatMap((account) => account.limits.windows)
-      .sort((left, right) => WINDOW_KIND_ORDER[left.kind] - WINDOW_KIND_ORDER[right.kind])[0];
+      .sort((left, right) => compareUsageWindows(driver, left, right))[0];
     const orderReset = (account: LimitAccount) => {
       const window = account.limits.windows.find(
         (window) => orderWindow && poolKey(driver, window) === poolKey(driver, orderWindow),
@@ -748,6 +831,7 @@ function poolWindows(accounts: readonly LimitAccount[], now: number): readonly L
             ];
       })
       .sort((left, right) => left.at - right.at);
+    const clampedUsed = Math.max(0, Math.min(100, usedPercent));
     return {
       id,
       kind: first.kind,
@@ -756,14 +840,15 @@ function poolWindows(accounts: readonly LimitAccount[], now: number): readonly L
       columns: accounts.map(
         (account) => memberByAccount.get(account.key) ?? { account, window: null },
       ),
-      usedPercent: Math.round(usedPercent),
-      remainingPercent: Math.round(100 - usedPercent),
+      usedPercent: Math.round(clampedUsed),
+      remainingPercent: Math.round(100 - clampedUsed),
       pace: meanElapsed === null ? null : paceOfShares(timedUsed, meanElapsed),
       paceRemainingPercent: meanElapsed === null ? null : Math.round((1 - meanElapsed) * 100),
       resets,
     };
   });
-  return pools.sort((left, right) => WINDOW_KIND_ORDER[left.kind] - WINDOW_KIND_ORDER[right.kind]);
+  const driver = accounts[0]?.driver;
+  return pools.sort((left, right) => compareUsageWindows(driver, left, right));
 }
 
 function limitsNotice(limits: ServerProviderUsageLimits): string | null {
@@ -780,6 +865,10 @@ export function remainingPercent(window: ServerProviderUsageWindow): number {
   return Math.round(100 - Math.max(0, Math.min(100, window.usedPercent)));
 }
 
+export function usageLimitDisplayPercent(remaining: number, showUsed: boolean): number {
+  return showUsed ? 100 - remaining : remaining;
+}
+
 function resetMillis(window: ServerProviderUsageWindow): number | null {
   if (window.resetsAt === undefined) return null;
   const at = Date.parse(window.resetsAt);
@@ -794,7 +883,7 @@ export function elapsedShare(window: ServerProviderUsageWindow, now: number): nu
   return Math.max(0, Math.min(1, (length - (resetsAt - now)) / length));
 }
 
-// Bars show quota remaining, so even pace tracks time remaining.
+// The remaining view places even pace at time remaining.
 export function paceRemainingPercent(
   window: ServerProviderUsageWindow,
   now: number,
@@ -1052,6 +1141,7 @@ export function collectProviderUsageLimits(
     const shownCredits = showHubCredits
       ? hubCredits.account.usageLimits.resetCredits
       : credits?.limits.resetCredits;
+    const orderedLimits = withOrderedWindows(provider.driver, limits);
     accounts.push({
       id: provider.instanceId,
       driver: provider.driver,
@@ -1069,7 +1159,7 @@ export function collectProviderUsageLimits(
       ...(provider.displayName ? { displayName: provider.displayName } : {}),
       ...(provider.accentColor ? { accentColor: provider.accentColor } : {}),
       ...(provider.auth.email ? { email: provider.auth.email } : {}),
-      limits: shownCredits ? { ...limits, resetCredits: shownCredits } : limits,
+      limits: shownCredits ? { ...orderedLimits, resetCredits: shownCredits } : orderedLimits,
     });
   }
   for (const source of shownHubs) {
@@ -1093,7 +1183,7 @@ export function collectProviderUsageLimits(
           : {}),
         ...(account.plan ? { plan: account.plan } : {}),
         ...(account.email ? { email: account.email } : {}),
-        limits: account.usageLimits,
+        limits: withOrderedWindows(account.driver, account.usageLimits),
       });
     }
     if (source.error && (matching.length > 0 || source.accounts.length === 0)) {
@@ -1101,4 +1191,165 @@ export function collectProviderUsageLimits(
     }
   }
   return { createdAt: DateTime.formatIso(DateTime.makeUnsafe(now)), accounts, notices };
+}
+
+export interface RunUsageLimitWindowDelta {
+  readonly id: string;
+  readonly kind: ServerProviderUsageWindow["kind"];
+  readonly label: string;
+  readonly remainingBefore: number;
+  readonly remainingAfter: number;
+  readonly usedDelta: number;
+  readonly windowAfter: ServerProviderUsageWindow;
+  readonly afterAtMs: number;
+}
+
+const claudeScopeToken = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+
+export function usageWindowAppliesToModel(
+  driver: ServerProvider["driver"],
+  model: string,
+  window: ServerProviderUsageWindow,
+  allWindows: ReadonlyArray<ServerProviderUsageWindow>,
+): boolean {
+  if (window.modelIds !== undefined && !window.modelIds.includes(model)) return false;
+  if (window.providerIds !== undefined && !window.providerIds.includes(model.split("/")[0] ?? "")) {
+    return false;
+  }
+  switch (driver) {
+    case "cursor": {
+      const hasAuto = allWindows.some((entry) => entry.id === "autoPercentUsed");
+      const hasApi = allWindows.some((entry) => entry.id === "apiPercentUsed");
+      if (hasAuto && hasApi) {
+        const isCursorModel = /^(auto|default|grok|composer)/i.test(model);
+        return isCursorModel ? window.id === "autoPercentUsed" : window.id === "apiPercentUsed";
+      }
+      return true;
+    }
+    case "antigravity": {
+      const hasArgon = allWindows.some((entry) => entry.id.startsWith("gemini-argon-"));
+      const hasCarbon = allWindows.some((entry) => entry.id.startsWith("gemini-carbon-"));
+      const hasOtherGemini = allWindows.some(
+        (entry) =>
+          entry.id.startsWith("gemini-") &&
+          !entry.id.startsWith("gemini-argon-") &&
+          !entry.id.startsWith("gemini-carbon-"),
+      );
+      const hasClaude = allWindows.some(
+        (entry) => entry.id.startsWith("claude-") || entry.id.startsWith("3p-"),
+      );
+      const hasGpt = allWindows.some(
+        (entry) => entry.id.startsWith("gpt-") || entry.id.startsWith("3p-"),
+      );
+      if (/^gemini-.*argon/i.test(model) && hasArgon) {
+        return window.id.startsWith("gemini-argon-");
+      }
+      if (/^gemini-.*carbon/i.test(model) && hasCarbon) {
+        return window.id.startsWith("gemini-carbon-");
+      }
+      if (/^gemini-/i.test(model) && hasOtherGemini) {
+        return (
+          window.id.startsWith("gemini-") &&
+          !window.id.startsWith("gemini-argon-") &&
+          !window.id.startsWith("gemini-carbon-")
+        );
+      }
+      if (/^claude-/i.test(model) && hasClaude) {
+        return window.id.startsWith("claude-") || window.id.startsWith("3p-");
+      }
+      if (/^gpt-/i.test(model) && hasGpt) {
+        return window.id.startsWith("gpt-") || window.id.startsWith("3p-");
+      }
+      return true;
+    }
+    case "claudeAgent": {
+      if (!window.id.startsWith("seven_day_")) return true;
+      const scope = window.id.slice("seven_day_".length);
+      if (scope === "overage_included") return true;
+      return claudeScopeToken(model).includes(scope);
+    }
+    case "codex": {
+      const hasPlanWindows = allWindows.some(
+        (entry) => entry.id === "primary" || entry.id === "secondary",
+      );
+      return window.id !== "individual" || !hasPlanWindows;
+    }
+    case "opencode":
+      return !window.id.startsWith("go_") || model.startsWith("opencode-go/");
+    default:
+      return true;
+  }
+}
+
+function runUsageWindowLabel(
+  driver: ServerProvider["driver"],
+  window: ServerProviderUsageWindow,
+): string {
+  if (driver === "cursor") {
+    const details = CURSOR_USAGE_WINDOWS.find((entry) => entry.id === window.id);
+    if (details) return details.label;
+  }
+  return window.label;
+}
+
+export function formatRunUsageUsedPercent(usedDelta: number): string {
+  if (!Number.isFinite(usedDelta) || usedDelta <= 0) return "0";
+  const cleaned = Number(usedDelta.toPrecision(12));
+  if (cleaned >= 1) return String(Math.round(cleaned));
+  const decimals = Math.max(1, -Math.floor(Math.log10(cleaned)));
+  if (decimals > 12) return "0";
+  return cleaned.toFixed(decimals).replace(/\.?0+$/, "");
+}
+
+export function resolveRunUsageLimitWindows(input: {
+  readonly driver: ServerProvider["driver"];
+  readonly model: string;
+  readonly before:
+    | { readonly checkedAt: string; readonly windows: ReadonlyArray<ServerProviderUsageWindow> }
+    | undefined;
+  readonly after:
+    | { readonly checkedAt: string; readonly windows: ReadonlyArray<ServerProviderUsageWindow> }
+    | undefined;
+}): ReadonlyArray<RunUsageLimitWindowDelta> {
+  if (!input.after || input.after.windows.length === 0) return [];
+  const beforeById = new Map(
+    (input.before?.windows ?? []).map((window) => [window.id, window] as const),
+  );
+  const parsedAfterAt = Date.parse(input.after.checkedAt);
+  const afterAtMs = Number.isFinite(parsedAfterAt) ? parsedAfterAt : 0;
+  const clampPercent = (value: number) => Math.max(0, Math.min(100, value));
+
+  return input.after.windows
+    .filter((window) =>
+      usageWindowAppliesToModel(input.driver, input.model, window, input.after!.windows),
+    )
+    .sort((left, right) => WINDOW_KIND_ORDER[left.kind] - WINDOW_KIND_ORDER[right.kind])
+    .map((windowAfter) => {
+      const windowBefore = beforeById.get(windowAfter.id);
+      const remainingAfter = remainingPercent(windowAfter);
+      const rawRemainingBefore = windowBefore ? remainingPercent(windowBefore) : remainingAfter;
+      const usedAfter = clampPercent(windowAfter.usedPercent);
+      const usedBefore = windowBefore ? clampPercent(windowBefore.usedPercent) : usedAfter;
+      const beforeReset = windowBefore?.resetsAt ? Date.parse(windowBefore.resetsAt) : Number.NaN;
+      const afterReset = windowAfter.resetsAt ? Date.parse(windowAfter.resetsAt) : Number.NaN;
+      const windowResetOccurred =
+        (Number.isFinite(beforeReset) &&
+          Number.isFinite(afterReset) &&
+          afterReset > beforeReset + MINUTE) ||
+        usedAfter < usedBefore;
+      const remainingBefore = windowResetOccurred ? remainingAfter : rawRemainingBefore;
+      const usedDelta = windowResetOccurred
+        ? 0
+        : Number(Math.max(0, usedAfter - usedBefore).toPrecision(12));
+      return {
+        id: windowAfter.id,
+        kind: windowAfter.kind,
+        label: runUsageWindowLabel(input.driver, windowAfter),
+        remainingBefore,
+        remainingAfter,
+        usedDelta,
+        windowAfter,
+        afterAtMs,
+      };
+    });
 }

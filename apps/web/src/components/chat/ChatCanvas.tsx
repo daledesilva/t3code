@@ -1,6 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties } from "react";
 import { useStore } from "zustand";
-import { ChatCanvasContext } from "./ChatCanvasContext";
+import { ChatCanvasContext, ChatCanvasTimelineContext } from "./ChatCanvasContext";
 import type { ChatCanvasPreview } from "./chatCanvasLayout";
 import {
   resolveChatCanvasModel,
@@ -40,10 +40,15 @@ function measureTransitionWidths(element: HTMLElement, transitions: CSSTransitio
     if (startWidth < element.clientWidth) animation.currentTime = 0;
   }
   const narrowestWidth = element.clientWidth;
+  for (const animation of transitions) {
+    const end = Number(animation.effect?.getComputedTiming().endTime ?? 0);
+    animation.currentTime = animation.currentTime === 0 ? end : 0;
+  }
+  const widestWidth = element.clientWidth;
   transitions.forEach((animation, index) => {
     animation.currentTime = times[index] ?? null;
   });
-  return { transitions, narrowestWidth };
+  return { transitions, narrowestWidth, widestWidth };
 }
 
 export function ChatCanvas({
@@ -125,6 +130,7 @@ export function ChatCanvas({
               : null,
           width,
           narrowestWidth: transitionWidths?.narrowestWidth ?? width,
+          widestWidth: transitionWidths?.widestWidth ?? width,
           height: element.clientHeight,
           padding: Number.parseFloat(styles.paddingLeft),
           maxChatWidth: Number.parseFloat(styles.width),
@@ -167,13 +173,18 @@ export function ChatCanvas({
     lane: model.lane,
     layout: model.layout,
     previewKey: preview?.key ?? null,
-    registerTimeline,
     measureDetailsCard: store.getState().measureDetailsCard,
     detailsCardTopInset: model.detailsCardTopInset,
     preferredDetailsCard: model.preferredDetailsCard,
     detailsCardPlacement: model.detailsCardPlacement,
   };
   const { layout } = context;
+  const frame = layout.overlapsChat ? layout.frame : null;
+  const height = model.container.height;
+  // A floating preview over the lower half of the chat covers the timeline's last rows.
+  const previewEndInset =
+    !frame || frame.y + frame.height / 2 < height / 2 ? null : Math.ceil(height - frame.y);
+  const timelineContext = { previewEndInset, registerTimeline };
   const htmlPreviewLane =
     layout.htmlPreview.width > layout.chat.width
       ? {
@@ -193,7 +204,7 @@ export function ChatCanvas({
           {
             "--chat-timeline-gutter": `${measurements.timelineGutter}px`,
             "--chat-lane-inset-start": `${layout.chat.insetStart}px`,
-            "--chat-lane-inset-end": `${layout.chat.insetEnd}px`,
+            "--chat-lane-inset-end": model.chatLaneInsetEnd,
             ...htmlPreviewLane,
           } as CSSProperties
         }
@@ -213,7 +224,7 @@ export function ChatCanvas({
           aria-hidden
           className="pointer-events-none invisible absolute h-0 w-(--thread-details-panel-width)"
         />
-        {children}
+        <ChatCanvasTimelineContext value={timelineContext}>{children}</ChatCanvasTimelineContext>
       </div>
     </ChatCanvasContext>
   );

@@ -10458,8 +10458,6 @@
   "145ee126152c5479": "Placer cette commande en tête de la file d’attente",
   "e22cc8c6ea3fcab1": "Envoyer dans le tour en cours",
   "916d94493a523a44": "Annuler la modification du message en file d’attente",
-  "a9c0add2f73225a3": ["Modifier dans la zone de saisie (", ["shortcut"], ")"],
-  "36a859115a6595f4": "Modifier dans la zone de saisie",
   "e4b2c52a5ab2fcf9": "File d’attente interrompue",
   "b710ac00f0196d8c": "S’arrête ici",
   "02fcf54c16fbf66b": "Réorganiser l’arrêt de la file d’attente",
@@ -10470,7 +10468,6 @@
   "5582011065039481": "Agent",
   "d506b798402041ab": "Envoyer maintenant",
   "0a390286be34ef82": "Enregistrement",
-  "aa48b4d278b7fae5": "Modification dans la zone de saisie",
   "49414ffb9aed57ab": "Retirer de la file d’attente",
   "f6d95832e6e94fec": "Fusionner avec le message suivant en file d’attente",
   "6b76aed521a09798": "Fusionner",
@@ -11765,8 +11762,8 @@
     ["title"],
     " » a été abandonnée."
   ],
-  "0550e4adbe79adcf": "Impossible de déplacer le message en file d’attente vers le stash",
-  "486d0cee0fb48dda": "Le message est toujours en file d’attente.",
+  "0550e4adbe79adcf": "Could not move the queued message to the stash",
+  "486d0cee0fb48dda": "The message is still queued.",
   "4b8bc85206949238": ["Un message peut contenir au plus ", ["max"], " pièces jointes."],
   "e52142cc42fac170": "La modification précédente a été enregistrée. Relisez vos changements plus récents et enregistrez à nouveau.",
   "52174c81d384c1b8": "Impossible d’ouvrir le navigateur",
@@ -23798,5 +23795,7 @@
     { "i": 1, "v": "v" },
     { "t": "span", "i": 2, "c": [" via ", { "i": 3, "v": "v" }] }
   ],
+  "74986395dafe43f4": "Cancel editing",
+  "140976c244e4d99a": ["Edit queued message (", ["shortcut"], ")"],
   "831ea314000b73be": "Réorganiser le message en file d’attente"
 }

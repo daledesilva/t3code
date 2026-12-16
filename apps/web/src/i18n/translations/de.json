@@ -10497,8 +10497,6 @@
   "145ee126152c5479": "Diesen Befehl an den Anfang der Warteschlange verschieben",
   "e22cc8c6ea3fcab1": "In die aktuelle Runde senden",
   "916d94493a523a44": "Bearbeiten der eingereihten Nachricht abbrechen",
-  "a9c0add2f73225a3": ["Im Eingabefeld bearbeiten (", ["shortcut"], ")"],
-  "36a859115a6595f4": "Im Eingabefeld bearbeiten",
   "e4b2c52a5ab2fcf9": "Warteschlange unterbrochen",
   "b710ac00f0196d8c": "Stoppt hier",
   "02fcf54c16fbf66b": "Warteschlangen-Stopp neu anordnen",
@@ -10509,7 +10507,6 @@
   "5582011065039481": "Agent",
   "d506b798402041ab": "Jetzt senden",
   "0a390286be34ef82": "Wird gespeichert",
-  "aa48b4d278b7fae5": "Wird im Eingabefeld bearbeitet",
   "49414ffb9aed57ab": "Aus der Warteschlange entfernen",
   "f6d95832e6e94fec": "Mit der nächsten Nachricht in der Warteschlange zusammenführen",
   "6b76aed521a09798": "Zusammenführen",
@@ -11822,8 +11819,8 @@
     "“ wurde im Eingabefeld behalten."
   ],
   "93da381284a75ab3": ["Deine nicht gespeicherte Änderung in „", ["title"], "“ wurde verworfen."],
-  "0550e4adbe79adcf": "Die Nachricht in der Warteschlange konnte nicht in den Stash verschoben werden",
-  "486d0cee0fb48dda": "Die Nachricht ist weiterhin in der Warteschlange.",
+  "0550e4adbe79adcf": "Could not move the queued message to the stash",
+  "486d0cee0fb48dda": "The message is still queued.",
   "4b8bc85206949238": ["Eine Nachricht kann höchstens ", ["max"], " Anhänge haben."],
   "e52142cc42fac170": "Die frühere Änderung wurde gespeichert. Prüfe deine neueren Änderungen und speichere erneut.",
   "52174c81d384c1b8": "Browser kann nicht geöffnet werden",
@@ -23761,5 +23758,7 @@
     { "i": 1, "v": "v" },
     { "t": "span", "i": 2, "c": [" über ", { "i": 3, "v": "v" }] }
   ],
+  "74986395dafe43f4": "Cancel editing",
+  "140976c244e4d99a": ["Edit queued message (", ["shortcut"], ")"],
   "831ea314000b73be": "Eingereihte Nachricht neu anordnen"
 }

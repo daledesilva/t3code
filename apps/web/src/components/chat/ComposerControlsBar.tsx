@@ -49,8 +49,8 @@ export function ComposerControlsBar(props: {
   routeKind: ChatComposerProps["routeKind"];
   routeThreadRef: ChatComposerProps["routeThreadRef"];
   draftId: ChatComposerProps["draftId"];
-  composerDraftTarget: ComposerThreadTarget;
-  isEditingQueuedMessage: boolean;
+  composerDraftTarget?: ComposerThreadTarget;
+  isEditingQueuedMessage?: boolean;
   contextImplication?: QueuedRunContextImplication | null | undefined;
   precedingModelSelection?: ModelSelection | null | undefined;
   selectedProvider: ProviderDriverKind;
@@ -102,7 +102,7 @@ export function ComposerControlsBar(props: {
     routeThreadRef,
     draftId,
     composerDraftTarget,
-    isEditingQueuedMessage,
+    isEditingQueuedMessage = false,
     contextImplication = null,
     precedingModelSelection = null,
     selectedProvider,
@@ -148,16 +148,18 @@ export function ComposerControlsBar(props: {
   const accessMatchesDefault = compatibleRuntimeMode === defaultRuntimeMode;
   const {
     accessDisplay,
-    showModeBlock,
+    showModeBlock: resolvedShowModeBlock,
     hiddenBlockCount: restingHiddenBlockCount,
     hiddenBlockIds: hiddenRestingBlockIds,
     overflowShowsPermissions,
-    pickerOwnsModeShortcut,
+    pickerOwnsModeShortcut: resolvedPickerOwnsModeShortcut,
   } = resolveComposerControlsOwnership({
     matchesDefault: accessMatchesDefault || props.permissionsShownInStrip,
     collapsed: composerControlsCollapsed,
     measuredHiddenBlockCount,
   });
+  const showModeBlock = resolvedShowModeBlock && !isEditingQueuedMessage;
+  const pickerOwnsModeShortcut = resolvedPickerOwnsModeShortcut && !isEditingQueuedMessage;
   const controlSize = composerControlsCollapsed ? "xs" : "sm";
   const gt = useGT();
   const m = useMessages();
@@ -242,12 +244,16 @@ export function ComposerControlsBar(props: {
       }
       effortColumn={<ComposerEffortColumn traits={traitsInput} />}
       footer={
-        <ComposerPickerFooter
-          traits={traitsInput}
-          runtimeMode={compatibleRuntimeMode}
-          runtimeModeOptions={compatibleRuntimeModeOptions}
-          onRuntimeModeChange={handleRuntimeModeChange}
-        />
+        isEditingQueuedMessage ? (
+          <ComposerPickerFooter traits={traitsInput} />
+        ) : (
+          <ComposerPickerFooter
+            traits={traitsInput}
+            runtimeMode={compatibleRuntimeMode}
+            runtimeModeOptions={compatibleRuntimeModeOptions}
+            onRuntimeModeChange={handleRuntimeModeChange}
+          />
+        )
       }
       terminalOpen={terminalOpen}
       open={modelPickerOpen}

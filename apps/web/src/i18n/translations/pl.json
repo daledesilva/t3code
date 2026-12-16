@@ -11391,8 +11391,6 @@
   "145ee126152c5479": "Przenieś to polecenie na początek kolejki",
   "e22cc8c6ea3fcab1": "Wyślij do bieżącej tury",
   "916d94493a523a44": "Anuluj edycję wiadomości w kolejce",
-  "a9c0add2f73225a3": ["Edytuj w kompozytorze (", ["shortcut"], ")"],
-  "36a859115a6595f4": "Edytuj w kompozytorze",
   "e4b2c52a5ab2fcf9": "Kolejka przerwana",
   "b710ac00f0196d8c": "Zatrzymuje się tutaj",
   "02fcf54c16fbf66b": "Zmień pozycję zatrzymania kolejki",
@@ -11403,7 +11401,6 @@
   "5582011065039481": "Agent",
   "d506b798402041ab": "Wyślij teraz",
   "0a390286be34ef82": "Zapisywanie",
-  "aa48b4d278b7fae5": "Edytowanie w kompozytorze",
   "49414ffb9aed57ab": "Usuń z kolejki",
   "f6d95832e6e94fec": "Połącz z następną wiadomością w kolejce",
   "6b76aed521a09798": "Połącz",
@@ -12759,8 +12756,8 @@
     "” została zachowana w kompozytorze."
   ],
   "93da381284a75ab3": ["Twoja niezapisana edycja w “", ["title"], "” została odrzucona."],
-  "0550e4adbe79adcf": "Nie udało się przenieść wiadomości z kolejki do schowka",
-  "486d0cee0fb48dda": "Wiadomość nadal jest w kolejce.",
+  "0550e4adbe79adcf": "Could not move the queued message to the stash",
+  "486d0cee0fb48dda": "The message is still queued.",
   "4b8bc85206949238": ["Wiadomość może mieć co najwyżej ", ["max"], " załączników."],
   "e52142cc42fac170": "Wcześniejsza edycja została zapisana. Przejrzyj nowsze zmiany i zapisz ponownie.",
   "52174c81d384c1b8": "Nie można otworzyć przeglądarki",
@@ -25389,5 +25386,7 @@
     { "i": 1, "v": "v" },
     { "t": "span", "i": 2, "c": [" przez ", { "i": 3, "v": "v" }] }
   ],
+  "74986395dafe43f4": "Cancel editing",
+  "140976c244e4d99a": ["Edit queued message (", ["shortcut"], ")"],
   "831ea314000b73be": "Zmień kolejność wiadomości w kolejce"
 }

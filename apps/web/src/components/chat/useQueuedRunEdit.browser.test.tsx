@@ -26,7 +26,6 @@ import { deriveComposerSendState } from "../ChatView.logic";
 import { ComposerPrimaryActions } from "./ComposerPrimaryActions";
 import { AppAtomRegistryProvider, appAtomRegistry } from "../../rpc/atomRegistry";
 import { useQueuedRunEdit } from "./useQueuedRunEdit";
-import type { ChatComposerHandle } from "./ChatComposer";
 import { useAttachmentUploadStore } from "../../lib/attachmentUploadQueue";
 
 interface RunStatus {
@@ -139,17 +138,11 @@ function setRuns(ref: ScopedThreadRef, status: string) {
   appAtomRegistry.set(mocks.threadRuns(runsKey(ref)), [{ id: RUN, status }]);
 }
 
-interface ComposerRefs {
-  readonly promptRef: RefObject<string>;
-  readonly composerRef: Parameters<typeof useQueuedRunEdit>[0]["composerRef"];
-}
-
 function Harness(props: {
   readonly threadRef: ScopedThreadRef;
   readonly runStatus: string;
   readonly hookRef: RefObject<HookResult | null>;
   readonly messages: ReadonlyArray<unknown>;
-  readonly composer?: ComposerRefs | undefined;
 }) {
   const threadKey = scopedThreadKey(props.threadRef);
   const currentRouteThreadKeyRef = useRef<string | null>(threadKey);
@@ -169,8 +162,6 @@ function Harness(props: {
       [{ id: RUN, status: props.runStatus, modelSelection: savedContent("").modelSelection }],
       props.messages,
     ),
-    promptRef: props.composer?.promptRef ?? { current: "" },
-    composerRef: props.composer?.composerRef ?? { current: null },
   });
   useImperativeHandle(props.hookRef, () => result);
   const draft = useComposerThreadDraft(result.draftTarget);
@@ -205,17 +196,10 @@ function view(
   runStatus: string,
   hook: { current: HookResult | null },
   messages: ReadonlyArray<unknown> = [],
-  composer?: ComposerRefs,
 ) {
   return (
     <AppAtomRegistryProvider>
-      <Harness
-        threadRef={threadRef}
-        runStatus={runStatus}
-        hookRef={hook}
-        messages={messages}
-        composer={composer}
-      />
+      <Harness threadRef={threadRef} runStatus={runStatus} hookRef={hook} messages={messages} />
     </AppAtomRegistryProvider>
   );
 }
@@ -268,9 +252,9 @@ const promptOf = (ref: ScopedThreadRef) =>
   useComposerDraftStore.getState().getComposerDraft(ref)?.prompt ?? "";
 
 describe("useQueuedRunEdit", () => {
-  it.each([{ navigation: "stays on thread", resets: true, focuses: true }])(
-    "finishes a successful queued edit when the user $navigation",
-    async (scenario) => {
+  it.each(["switches before the reply", "stays on thread"] as const)(
+    "finishes a successful queued edit when the user %s without touching the thread draft",
+    async (navigation) => {
       const { hook } = setup();
       const requested = Promise.withResolvers<void>();
       const reply = Promise.withResolvers<{ readonly _tag: "Success" }>();
@@ -278,48 +262,24 @@ describe("useQueuedRunEdit", () => {
         requested.resolve();
         return reply.promise;
       });
-      const focusAtEnd = vi.fn();
-      const resetCursorState = vi.fn();
-      const composer: ComposerRefs = {
-        promptRef: { current: "changed" },
-        composerRef: { current: null },
-      };
-      await using screen = await render(view(THREAD_A, "queued", hook, [], composer));
-      const frames: FrameRequestCallback[] = [];
-      using _frame = vi.spyOn(window, "requestAnimationFrame").mockImplementation((callback) => {
-        frames.push(callback);
-        return 0;
-      });
+      await using screen = await render(view(THREAD_A, "queued", hook));
+      useComposerDraftStore.getState().setPrompt(THREAD_A, "thread draft");
+      useComposerDraftStore.getState().setPrompt(THREAD_B, "other thread draft");
       await beginChangedEdit(hook);
-      await act(() => {
-        for (const frame of frames.splice(0)) frame(0);
-      });
-      composer.composerRef.current = {
-        focusAtEnd,
-        resetCursorState,
-      } as unknown as ChatComposerHandle;
+      const editTarget = requireHook(hook).editDraftTarget!;
 
       const setThreadError = vi.fn();
       const saved = requireHook(hook).saveEdit(savedContent("changed"), setThreadError);
       await requested.promise;
-      const openOtherThread = async () => {
-        await screen.rerender(view(THREAD_B, "queued", hook, [], composer));
-        composer.promptRef.current = "other thread draft";
-      };
-      if (scenario.navigation === "switches before the reply") await openOtherThread();
+      if (navigation === "switches before the reply") {
+        await screen.rerender(view(THREAD_B, "queued", hook));
+      }
       reply.resolve({ _tag: "Success" });
       await act(() => saved);
       expect(setThreadError).toHaveBeenCalledExactlyOnceWith(THREAD_A.threadId, null);
-      expect(resetCursorState).toHaveBeenCalledTimes(Number(scenario.resets));
-
-      if (scenario.navigation === "switches before the frame") await openOtherThread();
-      await act(() => {
-        for (const frame of frames.splice(0)) frame(0);
-      });
-      expect(focusAtEnd).toHaveBeenCalledTimes(Number(scenario.focuses));
-      expect(composer.promptRef.current).toBe(
-        scenario.navigation === "stays on thread" ? "" : "other thread draft",
-      );
+      expect(useComposerDraftStore.getState().getComposerDraft(editTarget)).toBeNull();
+      expect(promptOf(THREAD_A)).toBe("thread draft");
+      expect(promptOf(THREAD_B)).toBe("other thread draft");
     },
   );
 
@@ -501,11 +461,7 @@ describe("useQueuedRunEdit", () => {
       mocks.cancelQueuedRun.mockImplementation(
         () => new Promise((resolve) => (settleCancel = resolve)),
       );
-      const composer: ComposerRefs = {
-        promptRef: { current: "changed" },
-        composerRef: { current: null },
-      };
-      await using _screen = await render(view(THREAD_A, "queued", hook, [], composer));
+      await using _screen = await render(view(THREAD_A, "queued", hook));
       await beginChangedEdit(hook);
       const editTarget = requireHook(hook).draftTarget;
       const move = { unstash: vi.fn(), clearComposer: vi.fn() };

@@ -29,6 +29,7 @@ export type ThreadListStatusInput = Pick<
 > & {
   readonly pendingBackgroundTasks?: EnvironmentThreadShell["pendingBackgroundTasks"] | undefined;
   readonly source?: Pick<EnvironmentThreadShell["source"], "pendingRuntimeRequest"> | undefined;
+  readonly startAfterThreadId?: EnvironmentThreadShell["startAfterThreadId"] | undefined;
 };
 
 export type ThreadUnseenCompletionInput = Pick<EnvironmentThreadShell, "latestRun"> & {
@@ -99,7 +100,7 @@ export function resolveThreadListStatus(thread: ThreadListStatusInput): ThreadLi
   ) {
     return "working";
   }
-  if (thread.runtime?.status === "idle") {
+  if (thread.runtime?.status === "idle" || thread.startAfterThreadId != null) {
     return "waiting";
   }
   if (thread.remoteWorking) return "working";

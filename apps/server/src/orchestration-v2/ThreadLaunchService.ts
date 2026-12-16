@@ -123,6 +123,7 @@ export interface ThreadLaunchInput {
   /** The group a new thread starts in. */
   readonly group?: ThreadGroup;
   readonly workspaceStrategy: ThreadLaunchWorkspaceStrategy;
+  readonly startAfterThreadId?: ThreadId | null;
   readonly initialMessage?: ThreadLaunchInitialMessage;
   readonly importedNativeThread?: {
     readonly ref: {
@@ -1681,6 +1682,9 @@ const make = Effect.gen(function* () {
               interactionMode: input.interactionMode,
               branch: initialBranch,
               worktreePath: initialWorktreePath,
+              ...(input.startAfterThreadId === undefined
+                ? {}
+                : { startAfterThreadId: input.startAfterThreadId }),
               ...(input.toolOverrides === undefined ? {} : { toolOverrides: input.toolOverrides }),
               ...(input.group === undefined ? {} : { group: input.group }),
               ...(input.importedNativeThread === undefined
@@ -1707,6 +1711,16 @@ const make = Effect.gen(function* () {
       const threadId =
         claimed.storedEvents.find((stored) => stored.event.type.startsWith("thread."))?.event
           .threadId ?? candidateThreadId;
+      if (input.reuseExistingThread === true && input.startAfterThreadId != null) {
+        yield* threads
+          .dispatch({
+            type: "thread.start-after.set",
+            commandId: CommandId.make(`${input.commandId}:start-after`),
+            threadId,
+            startAfterThreadId: input.startAfterThreadId,
+          })
+          .pipe(Effect.mapError(mapError(input, "update-thread", threadId)));
+      }
       const committedThread = yield* threads
         .getThreadShell(threadId)
         .pipe(Effect.mapError(mapError(input, "resolve-project", threadId)));

@@ -1,4 +1,5 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
+import { resolveThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
 import { type M, msg, T, useGT, useMessages, plural, part } from "gt-react";
 import { useSearchQueryHistoryStore } from "../searchQueryHistoryStore";
 import { attachSidebarTree } from "../lib/sidebarTree";
@@ -3301,6 +3302,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         );
         // The menu item the user reads decides the action, also when the pop-out closes meanwhile.
         const wasPoppedOut = isThreadPoppedOut(threadRef);
+        const listStatus = resolveThreadListStatus(thread);
+        const runtimeBusy =
+          thread.runtime !== null &&
+          ["preparing", "queued", "starting", "running", "waiting", "idle"].includes(
+            thread.runtime.status,
+          );
+        const canFollowOnBranch =
+          runtimeBusy ||
+          sectionByThreadKeyRef.current.get(threadKey) === "working" ||
+          listStatus === "working" ||
+          listStatus === "preparing" ||
+          listStatus === "waiting" ||
+          thread.startAfterThreadId != null;
         const clicked = await settlePromise(() =>
           api.contextMenu.show(
             buildSidebarThreadMenuItems(
@@ -3314,6 +3328,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   ? { grouped: !!thread.group }
                   : {}),
                 branch: thread.branch ?? null,
+                canFollowOnBranch,
                 isPinned,
                 isSettled,
                 isSnoozed,
@@ -3378,6 +3393,29 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           case "ungroup":
             void setThreadGroups(ungrouped([thread]));
             return;
+          case "follow-on-thread-on-branch": {
+            if (isMobile) setOpenMobile(false);
+            const result = await settlePromise(() =>
+              handleNewThread(scopeProjectRef(thread.environmentId, thread.projectId), {
+                branch: thread.branch,
+                worktreePath: thread.worktreePath,
+                envMode: thread.worktreePath ? "worktree" : "local",
+                startFromOrigin: false,
+                startAfterThreadId: thread.id,
+              }),
+            );
+            if (result._tag === "Failure") {
+              const error = squashAtomCommandFailure(result);
+              toastManager.add(
+                stackedThreadToast({
+                  type: "error",
+                  title: gt`Could not create thread`,
+                  description: thrownErrorMessage(error, messages) ?? gt`An error occurred.`,
+                }),
+              );
+            }
+            return;
+          }
           case "popout":
             if (wasPoppedOut) closeThreadPopout(threadRef);
             else popOutThread(threadRef, messages);

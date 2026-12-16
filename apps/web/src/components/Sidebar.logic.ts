@@ -902,6 +902,7 @@ type ThreadStatusInput = Pick<
     | Pick<SidebarThreadSummary["source"], "pendingRuntimeRequest" | "latestRunQuiet">
     | undefined;
   blockedOnThreadWait?: boolean | undefined;
+  startAfterThreadId?: SidebarThreadSummary["startAfterThreadId"] | undefined;
 };
 
 // Read at event time: subscribing Sidebar to terminal or modifier state re-renders every row.
@@ -1355,7 +1356,12 @@ export function resolveThreadStatusPill(input: {
     dotClass: "bg-sidebar-muted-foreground",
     pulse: false,
   };
-  if (thread.runtime?.status === "running" && thread.blockedOnThreadWait === true) return waiting;
+  if (
+    (thread.runtime?.status === "running" && thread.blockedOnThreadWait === true) ||
+    thread.startAfterThreadId != null
+  ) {
+    return waiting;
+  }
 
   // A failed run goes to the inbox even while background work holds the thread.
   if (hasUnseenRunFailure(thread)) {

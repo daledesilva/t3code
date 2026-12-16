@@ -25,6 +25,7 @@ import { useRouter } from "@tanstack/react-router";
 import { type M, useMessages, msg } from "gt-react";
 
 import { pickSnoozePreset, resolveSnoozePresets } from "../components/Sidebar.snooze";
+import { resolveThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
 import {
   buildThreadActionMenuItems,
   canMarkLatestRunUnread,
@@ -155,6 +156,18 @@ export function useThreadActionMenu(input: {
     const groups = joinableGroups([thread]);
     // The menu item the user reads decides the action, also when the pop-out closes meanwhile.
     const wasPoppedOut = isThreadPoppedOut(threadRef);
+    const listStatus = resolveThreadListStatus(thread);
+    const runtimeBusy =
+      thread.runtime !== null &&
+      ["preparing", "queued", "starting", "running", "waiting", "idle"].includes(
+        thread.runtime.status,
+      );
+    const canFollowOnBranch =
+      runtimeBusy ||
+      listStatus === "working" ||
+      listStatus === "preparing" ||
+      listStatus === "waiting" ||
+      thread.startAfterThreadId != null;
     const items = buildThreadActionMenuItems(
       {
         canOperate: readEnvironmentScope(threadRef.environmentId, AuthOrchestrationOperateScope),
@@ -166,6 +179,7 @@ export function useThreadActionMenu(input: {
         canRename: onStartRename !== undefined,
         ...(groups ? { grouped: !!thread.group, groups } : {}),
         branch: thread.branch ?? null,
+        canFollowOnBranch,
         isPinned: thread.pinnedAt != null,
         isSettled: supports.settlement && thread.settledOverride === "settled",
         autoSettleEnabled: thread.autoSettleDisabledAt == null,
@@ -275,13 +289,16 @@ export function useThreadActionMenu(input: {
           });
           return;
         }
+        case "follow-on-thread-on-branch":
         case "new-thread-on-branch": {
+          const startAfterThreadId = action === "follow-on-thread-on-branch" ? thread.id : null;
           const result = await settlePromise(() =>
             handleNewThread(scopeProjectRef(threadRef.environmentId, thread.projectId), {
               branch: thread.branch,
               worktreePath: thread.worktreePath,
               envMode: thread.worktreePath ? "worktree" : "local",
               startFromOrigin: false,
+              startAfterThreadId,
             }),
           );
           if (result._tag === "Failure") {

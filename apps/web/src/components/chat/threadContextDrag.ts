@@ -1,4 +1,4 @@
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
 import { type RefObject, useEffect, useEffectEvent, useSyncExternalStore } from "react";
 
 import type { ThreadContextDropRef } from "./threadContextDrop.logic";
@@ -40,29 +40,54 @@ export interface ThreadContextDragGhost {
   readonly y: number;
   readonly title: string;
   readonly count: number;
+  readonly threads?: ReadonlyArray<ScopedThreadRef> | undefined;
 }
 
 let ghost: ThreadContextDragGhost | null = null;
+let overTarget: HTMLElement | null = null;
 const listeners = new Set<() => void>();
+
+function notifyListeners() {
+  for (const listener of listeners) listener();
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
 
 function setGhost(next: ThreadContextDragGhost | null) {
   if (ghost === next) return;
   ghost = next;
-  for (const listener of listeners) listener();
+  notifyListeners();
+}
+
+export function getThreadContextDragGhost(): ThreadContextDragGhost | null {
+  return ghost;
 }
 
 export function useThreadContextDragGhost(): ThreadContextDragGhost | null {
   return useSyncExternalStore(
-    (listener) => {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
+    subscribe,
     () => ghost,
     () => null,
   );
 }
 
-let overTarget: HTMLElement | null = null;
+export function useThreadContextDropAreaSnapshot<T>(
+  targetRef: RefObject<HTMLElement | null>,
+  readWhenOver: (ghost: ThreadContextDragGhost) => T,
+  fallback: T,
+): T {
+  return useSyncExternalStore(
+    subscribe,
+    () =>
+      targetRef.current !== null && overTarget === targetRef.current && ghost !== null
+        ? readWhenOver(ghost)
+        : fallback,
+    () => fallback,
+  );
+}
 
 function findDropTarget(point: { x: number; y: number }): HTMLElement | null {
   return (
@@ -74,15 +99,21 @@ function findDropTarget(point: { x: number; y: number }): HTMLElement | null {
 
 export function moveThreadContextDrag(
   point: { x: number; y: number },
-  label: { title: string; count: number },
+  label: {
+    title: string;
+    count: number;
+    threads?: ReadonlyArray<ScopedThreadRef> | undefined;
+  },
 ) {
   const target = findDropTarget(point);
-  if (target !== overTarget) {
+  const targetChanged = target !== overTarget;
+  if (targetChanged) {
     overTarget?.removeAttribute(DROP_OVER_ATTRIBUTE);
     target?.setAttribute(DROP_OVER_ATTRIBUTE, "true");
     overTarget = target;
   }
-  setGhost({ x: point.x, y: point.y, ...label });
+  ghost = { x: point.x, y: point.y, ...label };
+  notifyListeners();
 }
 
 export function endThreadContextDrag() {

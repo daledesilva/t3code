@@ -107,6 +107,7 @@ export interface CreateThreadInput extends CommandMetadata {
   readonly interactionMode: ProviderInteractionMode;
   readonly branch: string | null;
   readonly worktreePath: string | null;
+  readonly startAfterThreadId?: ThreadId | null;
 }
 
 export interface ThreadCommandInput extends CommandMetadata {
@@ -145,6 +146,18 @@ export interface SnoozeThreadInput extends ThreadCommandInput {
 
 export interface UnsnoozeThreadInput extends ThreadCommandInput {
   readonly reason: "user";
+}
+
+export interface SetThreadStartAfterInput extends ThreadCommandInput {
+  readonly startAfterThreadId: ThreadId;
+}
+
+export interface ReorderThreadStartAfterInput extends ThreadCommandInput {
+  readonly startAfterThreadId: ThreadId;
+}
+
+export interface ClearThreadStartAfterInput extends ThreadCommandInput {
+  readonly pauseQueue?: boolean;
 }
 
 export interface VisitThreadInput extends ThreadCommandInput {
@@ -194,6 +207,7 @@ interface StartThreadBootstrap {
     readonly interactionMode: ProviderInteractionMode;
     readonly branch: string | null;
     readonly worktreePath: string | null;
+    readonly startAfterThreadId?: ThreadId | null;
     readonly createdAt: string;
     /** The group the new thread starts in. */
     readonly group?: ThreadGroup;
@@ -589,6 +603,9 @@ export const createThread = Effect.fn("EnvironmentCommands.createThread")(functi
     interactionMode: input.interactionMode,
     branch: input.branch,
     worktreePath: input.worktreePath,
+    ...(input.startAfterThreadId === undefined
+      ? {}
+      : { startAfterThreadId: input.startAfterThreadId }),
   });
 });
 
@@ -599,7 +616,8 @@ function simpleThreadCommand(
     | "thread.settle"
     | "thread.pin"
     | "thread.unpin"
-    | "thread.guest-share.close",
+    | "thread.guest-share.close"
+    | "thread.start-after.clear",
   input: ThreadCommandInput,
 ) {
   return allocateCommandId(input).pipe(
@@ -765,6 +783,39 @@ export const unsnoozeThread = Effect.fn("EnvironmentCommands.unsnoozeThread")(fu
     reason: input.reason,
   });
 });
+
+export const setThreadStartAfter = Effect.fn("EnvironmentCommands.setThreadStartAfter")(function* (
+  input: SetThreadStartAfterInput,
+) {
+  return yield* dispatch({
+    type: "thread.start-after.set",
+    commandId: yield* allocateCommandId(input),
+    threadId: input.threadId,
+    startAfterThreadId: input.startAfterThreadId,
+  });
+});
+
+export const reorderThreadStartAfter = Effect.fn("EnvironmentCommands.reorderThreadStartAfter")(
+  function* (input: ReorderThreadStartAfterInput) {
+    return yield* dispatch({
+      type: "thread.start-after.reorder",
+      commandId: yield* allocateCommandId(input),
+      threadId: input.threadId,
+      startAfterThreadId: input.startAfterThreadId,
+    });
+  },
+);
+
+export const clearThreadStartAfter = Effect.fn("EnvironmentCommands.clearThreadStartAfter")(
+  function* (input: ClearThreadStartAfterInput) {
+    return yield* dispatch({
+      type: "thread.start-after.clear",
+      commandId: yield* allocateCommandId(input),
+      threadId: input.threadId,
+      ...(input.pauseQueue ? { pauseQueue: true } : {}),
+    });
+  },
+);
 
 export const visitThread = Effect.fn("EnvironmentCommands.visitThread")(function* (
   input: VisitThreadInput,
@@ -944,6 +995,9 @@ export const startThreadTurn = Effect.fn("EnvironmentCommands.startThreadTurn")(
       runtimeMode: input.runtimeMode,
       interactionMode: input.interactionMode,
       workspaceStrategy,
+      ...(bootstrap?.startAfterThreadId === undefined
+        ? {}
+        : { startAfterThreadId: bootstrap.startAfterThreadId }),
       ...(bootstrap?.group === undefined ? {} : { group: bootstrap.group }),
       initialMessage: {
         messageId: input.message.messageId,

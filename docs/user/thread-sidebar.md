@@ -69,6 +69,28 @@ While the setting is off for a machine, its threads list as normal threads on ev
 
 Mobile cannot start a thread in a group, drag threads, add several selected threads to a group, or pin, settle, or snooze a whole group; use web or desktop for those. Threads on a machine with an older server cannot join a group until you update it. Rename and ungroup do not reach archived threads, or older settled threads this device has not loaded.
 
+### Queue a follow-on thread
+
+To queue a new thread so it starts automatically after a working thread finishes, right-click the
+working thread in the sidebar and choose **Follow on thread on \<branch\>**, or drag a working thread
+from the sidebar into a new thread draft.
+
+When a draft is set up to queue:
+
+- **Wait for...** appears above the new-thread heading with links to the threads ahead of the
+  draft and shows which thread is currently running.
+- If other threads are already queued after the thread you selected, the new thread is inserted
+  directly after it and those threads appear under **Then run...**, below the composer.
+- Drag items within any visible queue to change their order, or drop a working thread from the
+  sidebar above, between, or below items in the queue.
+- Sending your first message queues the thread on the server. When the prior thread finishes and
+  goes idle, the next thread in the queue starts automatically and the queue display hides.
+
+On an existing conversation, drag a working thread from the sidebar onto **Wait for...**, which
+appears just above the message box. Messages you queue in that conversation sit below it, and
+they wait until those threads finish. This is available while the conversation is idle. Use
+**Send now** on a queued message—or remove a waiting thread from the list—to start immediately.
+
 ### Group threads by project (beta)
 
 Enable **Settings → Labs → Boring sidebar (group by project)** on web, desktop, or mobile (per device) to group active threads into collapsible project folders. Pinned threads stay above; Snoozed and Settled stay below. In this mode, the Working section and active thread reordering are disabled (dragging a thread onto the composer on web/desktop still works). On web and desktop, drop a thread on another project's folder to open **Move to project…** with that project chosen.

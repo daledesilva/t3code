@@ -87,6 +87,8 @@ import { useNowMinute } from "../../hooks/useNowMinute";
 import { vcsEnvironment, vcsBranchRevalidation } from "../../state/vcs";
 import { useEnvironmentQuery } from "../../state/query";
 import { threadEnvironment } from "../../state/threads";
+import { useOrchestrationCommand } from "../../state/use-orchestration-command";
+import { requestEditFirstQueuedRun } from "../chat/FollowOnQueue";
 import {
   readEnvironmentScope,
   useEnvironmentScope,
@@ -1220,6 +1222,29 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     event.stopPropagation();
     onSettle(threadRef);
   };
+  const clearThreadStartAfter = useOrchestrationCommand(threadEnvironment.clearStartAfter);
+  const showUnqueueAction =
+    thread.startAfterThreadId != null && variantAction === "settle" && !props.preview;
+  const handleUnqueueClick = (event: ReactMouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    void (async () => {
+      const result = await clearThreadStartAfter({
+        environmentId: threadRef.environmentId,
+        input: {
+          threadId: threadRef.threadId,
+          createdAt: new Date().toISOString(),
+          pauseQueue: true,
+        },
+      });
+      if (result._tag === "Failure") return;
+      requestEditFirstQueuedRun(threadRef);
+      onThreadActivate(threadRef);
+    })();
+  };
+  const handleUnqueuePointerDown = (event: ReactPointerEvent) => {
+    event.stopPropagation();
+  };
   const handleActionPointerDown = (event: ReactPointerEvent) => {
     if (!event.isPrimary || event.button !== 0) return;
     event.stopPropagation();
@@ -1277,7 +1302,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   // Closing here, not just masking, keeps the menu from reopening when the button returns.
   if (snoozeMenuOpenRaw && !showSnoozeButton) setSnoozeMenuOpen(false);
   const snoozeMenuOpen = snoozeMenuOpenRaw && showSnoozeButton;
-  const hasStatusSlotControls = props.settlementSupported || showSnoozeButton || hasUnsentDraft;
+  const hasStatusSlotControls =
+    showUnqueueAction || props.settlementSupported || showSnoozeButton || hasUnsentDraft;
   const jumpHintLabel = snoozeMenuOpen ? null : props.jumpLabel;
   const handlePrClick = (event: ReactMouseEvent<HTMLElement>, targetUrl?: string) => {
     const url = targetUrl ?? pr?.url ?? currentLinkedPr?.url;
@@ -1858,7 +1884,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     const hoverControlRenders =
       variantAction === "unsnooze"
         ? props.snoozeSupported
-        : props.settlementSupported || (variantAction !== "unsettle" && showSnoozeButton);
+        : showUnqueueAction ||
+          props.settlementSupported ||
+          (variantAction !== "unsettle" && showSnoozeButton);
     return (
       <li
         data-thread-item={threadKey}
@@ -2051,6 +2079,29 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   >
                     <AlarmClockOffIcon className="mb-px size-3" />
                   </button>
+                ) : showUnqueueAction ? (
+                  <SharedTooltipTrigger
+                    side="right"
+                    render={
+                      <button
+                        type="button"
+                        aria-label={gt`Unqueue thread`}
+                        onClick={handleUnqueueClick}
+                        onPointerDown={handleUnqueuePointerDown}
+                        className={cn(
+                          "pointer-events-none absolute inset-y-0 right-0 -mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:pointer-events-auto focus-visible:opacity-100 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100",
+                          controlsTakeRoom,
+                        )}
+                      />
+                    }
+                    label={
+                      <>
+                        <T>Unqueue thread</T>
+                      </>
+                    }
+                  >
+                    <Undo2Icon className="mb-px size-3.5" />
+                  </SharedTooltipTrigger>
                 ) : variantAction === "unsettle" ? (
                   <SharedTooltipTrigger
                     side="right"
@@ -2267,7 +2318,28 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                         onDismissWoke={handleDismissWoke}
                       />
                     ) : null}
-                    {props.settlementSupported ? (
+                    {showUnqueueAction ? (
+                      <SharedTooltipTrigger
+                        side="right"
+                        render={
+                          <button
+                            type="button"
+                            aria-label={gt`Unqueue thread`}
+                            onClick={handleUnqueueClick}
+                            onPointerDown={handleUnqueuePointerDown}
+                            className="-mr-1 inline-flex cursor-pointer items-center gap-1 rounded-md bg-transparent px-1.5 text-xs text-muted-foreground hover:text-foreground"
+                          />
+                        }
+                        label={
+                          <>
+                            <T>Unqueue thread</T>
+                          </>
+                        }
+                      >
+                        <Undo2Icon className="size-3.5" />
+                        <T>Unqueue</T>
+                      </SharedTooltipTrigger>
+                    ) : props.settlementSupported ? (
                       <SharedTooltipTrigger
                         side="right"
                         render={

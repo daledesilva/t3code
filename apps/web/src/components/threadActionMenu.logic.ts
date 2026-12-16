@@ -7,6 +7,7 @@ import type { MessageResolver } from "../i18n/messages";
 export type ThreadActionMenuId =
   | "find"
   | "popout"
+  | "follow-on-thread-on-branch"
   | "new-thread-on-branch"
   | "turn-into-project"
   | "project-settings"
@@ -115,6 +116,7 @@ export interface ThreadActionMenuState {
   /** The groups this thread can join. */
   readonly groups?: ReadonlyArray<ThreadGroup>;
   readonly branch: string | null;
+  readonly canFollowOnBranch?: boolean;
   readonly isPinned: boolean;
   readonly isSettled: boolean;
   readonly autoSettleEnabled: boolean;
@@ -167,6 +169,7 @@ export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean
     "organize",
     "hand-off",
     "popout",
+    "follow-on-thread-on-branch",
     "new-thread-on-branch",
     "project-settings",
     "mark-unread",
@@ -368,6 +371,14 @@ export function buildSidebarThreadMenuItems(
   resolve: MessageResolver = mSource,
 ): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
   const status: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
+    ...(state.canFollowOnBranch
+      ? [
+          {
+            id: "follow-on-thread-on-branch" as const,
+            label: resolve(msg("Follow on thread")),
+          },
+        ]
+      : []),
     ...(state.supports.pinning
       ? [
           state.isPinned
@@ -531,6 +542,7 @@ export function buildThreadActionMenuItems(
   state: ThreadActionMenuState,
   resolve: MessageResolver = mSource,
 ): ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> {
+  const separatorAfterBranchActions = Boolean(state.canFollowOnBranch);
   const menuItems: ReadonlyArray<ContextMenuItem<ThreadActionMenuId>> = [
     // The way back leads a popped-out thread's menu.
     ...(state.canPopout && state.isPoppedOut
@@ -554,6 +566,17 @@ export function buildThreadActionMenuItems(
           },
         ]
       : []),
+    ...(state.canFollowOnBranch
+      ? [
+          {
+            id: "follow-on-thread-on-branch" as const,
+            label: state.branch
+              ? resolve(msg`Follow on thread on ${{ branch: state.branch }}`)
+              : resolve(msg("Follow on thread")),
+            icon: "list-plus",
+          },
+        ]
+      : []),
     ...(state.branch
       ? [
           {
@@ -566,8 +589,18 @@ export function buildThreadActionMenuItems(
     ...(state.supports.pinning
       ? [
           state.isPinned
-            ? { id: "unpin" as const, label: resolve(msg("Unpin thread")), icon: "pin-off" }
-            : { id: "pin" as const, label: resolve(msg("Pin thread")), icon: "pin" },
+            ? {
+                id: "unpin" as const,
+                label: resolve(msg("Unpin thread")),
+                icon: "pin-off",
+                separatorBefore: separatorAfterBranchActions,
+              }
+            : {
+                id: "pin" as const,
+                label: resolve(msg("Pin thread")),
+                icon: "pin",
+                separatorBefore: separatorAfterBranchActions,
+              },
         ]
       : []),
     ...(state.supports.settlement
@@ -577,8 +610,14 @@ export function buildThreadActionMenuItems(
                 id: "unsettle" as const,
                 label: resolve(msg("Un-settle thread")),
                 icon: "circle-check",
+                separatorBefore: !state.supports.pinning && separatorAfterBranchActions,
               }
-            : { id: "settle" as const, label: resolve(msg("Settle thread")), icon: "circle-check" },
+            : {
+                id: "settle" as const,
+                label: resolve(msg("Settle thread")),
+                icon: "circle-check",
+                separatorBefore: !state.supports.pinning && separatorAfterBranchActions,
+              },
         ]
       : []),
     ...(state.supports.snooze

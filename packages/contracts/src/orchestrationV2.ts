@@ -642,6 +642,7 @@ export const OrchestrationV2AppThread = Schema.Struct({
   snoozedUntil: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   snoozedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   lastSnoozeWakeAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
+  startAfterThreadId: Schema.optional(Schema.NullOr(ThreadId)),
   limitRecovery: Schema.optional(Schema.NullOr(OrchestrationV2LimitRecovery)),
   guestShare: Schema.optional(Schema.NullOr(ThreadGuestShare)),
   pinnedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
@@ -931,6 +932,7 @@ export const OrchestrationV2QueueHoldReason = Schema.Literals([
   "stop",
   "failure",
   "worktree",
+  "start_after",
 ]);
 export type OrchestrationV2QueueHoldReason = typeof OrchestrationV2QueueHoldReason.Type;
 
@@ -952,6 +954,8 @@ export const ORCHESTRATION_V2_QUEUE_HOLD_RULES: Readonly<
   stop: { pausesQueue: true, release: "general" },
   failure: { pausesQueue: true, release: "general" },
   worktree: { pausesQueue: true, release: "general" },
+  // Waiting on a prior thread is not a pause; that thread going idle releases it, or Resume.
+  start_after: { pausesQueue: false, release: "resume" },
 };
 
 /** A run's hold reasons; legacy records carry only `queueHeld: true`, which meant a stop. */
@@ -2534,6 +2538,7 @@ export const OrchestrationV2DomainEvent = Schema.Union([
       "thread.unsettled",
       "thread.snoozed",
       "thread.unsnoozed",
+      "thread.start-after-updated",
       "thread.pinned",
       "thread.auto-settle-set",
       "thread.unpinned",
@@ -2811,6 +2816,7 @@ export const OrchestrationV2ThreadShell = Schema.Struct({
   unsettledAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   snoozedUntil: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   snoozedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
+  startAfterThreadId: Schema.optional(Schema.NullOr(ThreadId)),
   limitRecovery: Schema.optional(Schema.NullOr(OrchestrationV2LimitRecovery)),
   pinnedAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
   autoSettleDisabledAt: Schema.optional(Schema.NullOr(Schema.DateTimeUtc)),
@@ -2910,6 +2916,7 @@ export const OrchestrationV2ThreadShellPatch = Schema.Struct({
   activeOrderAt: OrchestrationV2ThreadShell.fields.activeOrderAt,
   tags: OrchestrationV2ThreadShell.fields.tags,
   group: OrchestrationV2ThreadShell.fields.group,
+  startAfterThreadId: OrchestrationV2ThreadShell.fields.startAfterThreadId,
   toolOverrides: OrchestrationV2ThreadShell.fields.toolOverrides,
   lastVisitedAt: OrchestrationV2ThreadShell.fields.lastVisitedAt,
   opens: OrchestrationV2ThreadShell.fields.opens,
@@ -3415,6 +3422,7 @@ export const OrchestrationV2DomainEventJson = Schema.Union([
       "thread.unsettled",
       "thread.snoozed",
       "thread.unsnoozed",
+      "thread.start-after-updated",
       "thread.pinned",
       "thread.auto-settle-set",
       "thread.unpinned",
@@ -3583,6 +3591,7 @@ export const OrchestrationV2Command = Schema.Union([
     interactionMode: ProviderInteractionMode,
     branch: Schema.NullOr(GitRefName),
     worktreePath: Schema.NullOr(TrimmedNonEmptyString),
+    startAfterThreadId: Schema.optional(Schema.NullOr(ThreadId)),
     toolOverrides: Schema.optional(ThreadToolOverrides),
     /** The group the new thread starts in. Ignored while Thread groups is off. */
     group: Schema.optional(ThreadGroup),
@@ -3683,6 +3692,24 @@ export const OrchestrationV2Command = Schema.Union([
     commandId: CommandId,
     threadId: ThreadId,
     reason: Schema.Literal("user"),
+  }),
+  Schema.Struct({
+    type: Schema.Literal("thread.start-after.set"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    startAfterThreadId: ThreadId,
+  }),
+  Schema.Struct({
+    type: Schema.Literal("thread.start-after.reorder"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    startAfterThreadId: ThreadId,
+  }),
+  Schema.Struct({
+    type: Schema.Literal("thread.start-after.clear"),
+    commandId: CommandId,
+    threadId: ThreadId,
+    pauseQueue: Schema.optional(Schema.Boolean),
   }),
   Schema.Struct({
     type: Schema.Literal("thread.auto-settle.set"),
@@ -4550,6 +4577,7 @@ export const OrchestrationV2ThreadLaunchInput = Schema.Struct({
   ]),
   /** The group a new thread starts in. Ignored for an existing thread or while Thread groups is off. */
   group: Schema.optional(ThreadGroup),
+  startAfterThreadId: Schema.optional(Schema.NullOr(ThreadId)),
   initialMessage: Schema.optional(
     Schema.Struct({
       messageId: Schema.optional(MessageId),

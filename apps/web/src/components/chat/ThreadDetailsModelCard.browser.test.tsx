@@ -526,6 +526,39 @@ describe("ThreadDetailsModelCard", () => {
     await combinedPools.unmount();
   });
 
+  it("shows Antigravity's usage windows instead of an app button", async () => {
+    const antigravity = makeProvider({
+      instanceId: ProviderInstanceId.make("antigravity"),
+      driver: ProviderDriverKind.make("antigravity"),
+      displayName: "Antigravity",
+      models: [
+        { slug: "gemini-4-neon", name: "Gemini 4 Neon", isCustom: false, capabilities: null },
+      ],
+    });
+    await using screen = await render(
+      <ThreadDetailsModelCard
+        environmentId={ENVIRONMENT_ID}
+        providerEntry={makeEntry(antigravity)}
+        selectedModel="gemini-4-neon"
+        providers={[antigravity]}
+        sources={[]}
+        threadRuns={[]}
+        isServerThread={true}
+        isEditingQueuedRun={false}
+        mcpServers={[]}
+        runtimeModeLimits={[]}
+        cwd="/repo"
+      />,
+    );
+
+    await expect.element(page.getByRole("button", { name: /^Usage/ })).toBeVisible();
+    await expect.element(page.getByTestId("model-card-usage-open-app")).not.toBeInTheDocument();
+    await expect
+      .element(page.getByText("Antigravity doesn't expose usage limits."))
+      .not.toBeInTheDocument();
+    await screen.unmount();
+  });
+
   it("shows a See <provider> app button when a provider with a desktop app does not expose usage limits, and Unknown for CLI-only providers", async () => {
     const openExternal = vi.fn(async () => true);
     const originalDesktopBridge = window.desktopBridge;
@@ -533,23 +566,21 @@ describe("ThreadDetailsModelCard", () => {
       openExternal,
     }) as NonNullable<typeof window.desktopBridge>;
 
-    const antigravity = makeProvider({
-      instanceId: ProviderInstanceId.make("antigravity"),
-      driver: ProviderDriverKind.make("antigravity"),
-      displayName: "Antigravity",
+    const kiro = makeProvider({
+      instanceId: ProviderInstanceId.make("kiro"),
+      driver: ProviderDriverKind.make("kiro"),
+      displayName: "Kiro",
       usageLimits: undefined,
-      models: [
-        { slug: "gemini-4-neon", name: "Gemini 4 Neon", isCustom: false, capabilities: null },
-      ],
+      models: [{ slug: "kiro-model", name: "Kiro Model", isCustom: false, capabilities: null }],
     });
 
     try {
-      await using agScreen = await render(
+      await using kiroScreen = await render(
         <ThreadDetailsModelCard
           environmentId={ENVIRONMENT_ID}
-          providerEntry={makeEntry(antigravity)}
-          selectedModel="gemini-4-neon"
-          providers={[antigravity]}
+          providerEntry={makeEntry(kiro)}
+          selectedModel="kiro-model"
+          providers={[kiro]}
           sources={[]}
           threadRuns={[]}
           isServerThread={true}
@@ -566,15 +597,13 @@ describe("ThreadDetailsModelCard", () => {
       await expect.element(page.getByRole("button", { name: /^Usage/ })).not.toBeInTheDocument();
       await expect.element(page.getByText("Usage limits")).not.toBeInTheDocument();
       await expect.element(page.getByTestId("model-card-usage-unknown")).not.toBeInTheDocument();
-      const seeButton = openAppRow.getByRole("button", { name: "See Antigravity" });
+      const seeButton = openAppRow.getByRole("button", { name: "See Kiro" });
       await expect.element(seeButton).toBeVisible();
       await seeButton.hover();
-      await expect
-        .element(page.getByText("Antigravity doesn't expose usage limits."))
-        .toBeVisible();
+      await expect.element(page.getByText("Kiro doesn't expose usage limits.")).toBeVisible();
       await seeButton.click();
-      expect(openExternal).toHaveBeenCalledWith("antigravity://");
-      await agScreen.unmount();
+      expect(openExternal).toHaveBeenCalledWith("kiro://");
+      await kiroScreen.unmount();
     } finally {
       if (originalDesktopBridge === undefined) {
         delete window.desktopBridge;

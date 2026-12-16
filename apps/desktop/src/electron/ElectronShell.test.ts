@@ -47,22 +47,21 @@ describe("ElectronShell", () => {
       const electronShell = yield* ElectronShell.ElectronShell;
       const results = yield* Effect.forEach(
         [
-          "antigravity://",
           "cursor://",
           "kiro://",
           "claude://",
           "codex://",
-          "antigravity://open/evil",
-          "antigravity://?q=1",
-          "antigravity://#frag",
+          "kiro://open/evil",
+          "kiro://?q=1",
+          "kiro://#frag",
+          "antigravity://",
           "unknownapp://",
         ],
         (url) => electronShell.openExternal(url),
       );
 
-      assert.deepEqual(results, [true, true, true, true, true, false, false, false, false]);
+      assert.deepEqual(results, [true, true, true, true, false, false, false, false, false]);
       assert.deepEqual(openExternalMock.mock.calls, [
-        ["antigravity://"],
         ["cursor://"],
         ["kiro://"],
         ["claude://"],

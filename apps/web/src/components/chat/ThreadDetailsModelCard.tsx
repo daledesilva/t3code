@@ -110,7 +110,6 @@ const SKILLS_OR_COMMANDS_SUPPORTED_DRIVERS = new Set<string>([
 ]);
 
 const PROVIDER_APP_LAUNCH_URLS: Readonly<Record<string, string>> = {
-  antigravity: "antigravity://",
   cursor: "cursor://",
   kiro: "kiro://",
   claudeAgent: "claude://",

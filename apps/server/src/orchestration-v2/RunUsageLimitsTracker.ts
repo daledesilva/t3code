@@ -72,7 +72,7 @@ export const layerFromProviderInstanceRegistry = Layer.effect(
     ) {
       const instance = yield* instances.getInstance(instanceId);
       if (!instance?.snapshot.refreshUsage) return undefined;
-      yield* instance.snapshot.refreshUsage.pipe(Effect.ignoreCause({ log: true }));
+      yield* instance.snapshot.refreshUsage().pipe(Effect.ignoreCause({ log: true }));
       const snapshot = yield* instance.snapshot.getSnapshot;
       return toRunUsageLimitsSnapshot(snapshot.usageLimits);
     });

@@ -7,9 +7,11 @@ import {
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as PubSub from "effect/PubSub";
 import * as Ref from "effect/Ref";
 import * as Stream from "effect/Stream";
 
+import type { ProviderInstance } from "@t3tools/provider-core/server/driver";
 import * as ProviderInstanceRegistry from "../provider/ProviderInstanceRegistry.ts";
 import {
   RunUsageLimitsTracker,
@@ -43,29 +45,33 @@ describe("RunUsageLimitsTracker", () => {
           windows: [{ id: "five_hour", kind: "session", label: "Session", usedPercent: 20 }],
         }),
       );
-      const mockRegistry = Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({
-        getInstance: () =>
-          Effect.succeed({
-            snapshot: {
-              getSnapshot: Ref.get(current),
-              refresh: Ref.get(current),
-              refreshUsage: Ref.set(
-                current,
-                makeSnapshot({
-                  checkedAt: "2026-10-01T00:01:00.000Z",
-                  windows: [
-                    { id: "five_hour", kind: "session", label: "Session", usedPercent: 34 },
-                  ],
-                }),
-              ),
-              streamChanges: Stream.empty,
-              applyUsageLimits: () => Effect.void,
-              resolveMaintenance: () => Effect.die("unused"),
-            },
-          } as never),
-      });
+      const instance = {
+        snapshot: {
+          getSnapshot: Ref.get(current),
+          refreshUsage: () =>
+            Ref.set(
+              current,
+              makeSnapshot({
+                checkedAt: "2026-10-01T00:01:00.000Z",
+                windows: [{ id: "five_hour", kind: "session", label: "Session", usedPercent: 34 }],
+              }),
+            ),
+        },
+      } as unknown as ProviderInstance;
+      const registry = Layer.effect(
+        ProviderInstanceRegistry.ProviderInstanceRegistry,
+        Effect.map(PubSub.unbounded<void>(), (changes) =>
+          ProviderInstanceRegistry.ProviderInstanceRegistry.of({
+            getInstance: () => Effect.succeed(instance),
+            listInstances: Effect.succeed([instance]),
+            listUnavailable: Effect.succeed([]),
+            streamChanges: Stream.fromPubSub(changes),
+            subscribeChanges: PubSub.subscribe(changes),
+          }),
+        ),
+      );
 
-      const layer = layerFromProviderInstanceRegistry.pipe(Layer.provide(mockRegistry));
+      const layer = layerFromProviderInstanceRegistry.pipe(Layer.provide(registry));
       const { before, after } = yield* Effect.gen(function* () {
         const tracker = yield* RunUsageLimitsTracker;
         const before = yield* tracker.readCurrent(ProviderInstanceId.make("claudeAgent"));

@@ -10,12 +10,12 @@ import {
   type ServerProvider,
   type ServerProviderUsageWindow,
 } from "@t3tools/contracts";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as IdAllocator from "@t3tools/provider-core/server/IdAllocator";
 import { assert, describe, it } from "@effect/vitest";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import * as Stream from "effect/Stream";
 
 import * as ProviderRegistry from "../provider/ProviderRegistry.ts";
 import * as EventSink from "./EventSink.ts";
@@ -237,24 +237,25 @@ describe("RunUsageShareReactor", () => {
       const layer = runUsageShareReactorLayer.pipe(
         Layer.provide(
           Layer.mergeAll(
-            Layer.mock(Orchestrator.OrchestratorV2)({ streamDomainEvents: Stream.empty }),
-            Layer.mock(ProviderRegistry.ProviderRegistry)({
-              getProviders: Effect.succeed([]),
-              streamChanges: Stream.empty,
-            }),
-            Layer.mock(ProjectionStore.ProjectionStoreV2)({
-              findThread: (threadId) =>
+            // `handle` is driven directly, so the event and provider streams stay unused.
+            Layer.succeed(
+              Orchestrator.OrchestratorV2,
+              {} as Orchestrator.OrchestratorV2["Service"],
+            ),
+            ProviderRegistry.layerEmpty,
+            Layer.succeed(ProjectionStore.ProjectionStoreV2, {
+              findThread: (threadId: ThreadId) =>
                 Effect.succeed({
                   lineage:
                     threadId === childThreadId
                       ? { parentThreadId, relationshipToParent: "subagent" }
                       : { parentThreadId: null, relationshipToParent: null },
                 } as never),
-              getThreadRecords: (threadId) =>
+              getThreadRecords: (threadId: ThreadId) =>
                 Effect.succeed({ runs: runs.get(threadId) ?? [] } as never),
-            }),
-            Layer.mock(EventSink.EventSinkV2)({
-              write: ({ events }) =>
+            } as unknown as ProjectionStore.ProjectionStoreV2["Service"]),
+            Layer.succeed(EventSink.EventSinkV2, {
+              write: ({ events }: { events: ReadonlyArray<OrchestrationV2DomainEvent> }) =>
                 Effect.sync(() => {
                   for (const event of events) {
                     if (event.type !== "run.usage-share-updated") continue;
@@ -269,8 +270,8 @@ describe("RunUsageShareReactor", () => {
                   }
                   return [];
                 }),
-            }),
-            IdAllocator.layer,
+            } as unknown as EventSink.EventSinkV2["Service"]),
+            IdAllocator.layer.pipe(Layer.provide(NodeCrypto.layer)),
           ),
         ),
       );

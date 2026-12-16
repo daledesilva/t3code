@@ -6,7 +6,7 @@ import {
   isClaudeUltrathinkPrompt,
 } from "@t3tools/shared/model";
 import { REASONING_EFFORT_OPTION_IDS } from "./state/threadExecution.ts";
-import { mFallback, msg } from "gt-i18n";
+import { mSource, msg } from "gt-i18n";
 import type { M } from "gt-i18n";
 
 const REASONING_DESCRIPTOR_IDS: ReadonlySet<string> = new Set([
@@ -85,6 +85,13 @@ export function getPromptControlledTraits(
   return { primarySelectDescriptor, ultrathinkPromptControlled, ultrathinkInBodyText };
 }
 
+/** A pin's effort replaces a typed leading Ultrathink; null when the prompt text itself owns the effort. */
+export function getPinPromptChange(prompt: string): { readonly prompt: string } | null {
+  if (!isClaudeUltrathinkPrompt(prompt)) return { prompt };
+  const withoutPrefix = prompt.replace(/^Ultrathink:\s*/i, "");
+  return isClaudeUltrathinkPrompt(withoutPrefix) ? null : { prompt: withoutPrefix };
+}
+
 export function getTraitSelectChange(
   selected: ReturnType<typeof getPromptControlledTraits> & {
     descriptors: ReadonlyArray<ProviderOptionDescriptor>;
@@ -115,7 +122,7 @@ export function buildTraitsTriggerDisplay(
     modelSelection?: ModelSelection | null;
     reportedModelSelection?: ModelSelection | null | undefined;
   },
-  resolve: M = mFallback,
+  resolve: M = mSource,
 ): {
   label: string;
   /** "Fast" or "Ultrafast" when a speed option is on. */

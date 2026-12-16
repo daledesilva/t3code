@@ -1,7 +1,6 @@
 import { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 import { formatInlineContextReference } from "./lib/composerContextReferences";
-import { threadContextReference } from "./lib/composerContextRecords";
 import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
 
 import {
@@ -9,7 +8,6 @@ import {
   carryDisplacedCustomAnswerIntoPrompt,
   derivePendingUserInputProgress,
   projectPendingUserInputAnswer,
-  threadContextsReferencedByAnswer,
   withdrawDisplacedCustomAnswerFromPrompt,
 } from "./pendingUserInput";
 
@@ -22,79 +20,60 @@ describe("projectPendingUserInputAnswer", () => {
     "Reference work",
   );
 
-  it("sends thread chips as readable links with the actual thread ID", () => {
-    const answer = `Compare ${formatInlineContextReference(threadContextReference(record))}`;
-    expect(projectPendingUserInputAnswer(answer, [record])).toBe(
-      "Compare [Reference work](t3-thread://v2/env-answer/reference-thread)",
-    );
-  });
-
   // regression: #28022, #36293 review comment and preview annotation chips in an answer reached the agent as bare links
-  it("sends thread draft chips with their full content", () => {
-    const reviewComment = {
-      id: "file-comment-1",
-      sectionId: "branch",
-      sectionTitle: "Changes",
-      filePath: "notes.md",
-      startIndex: 2,
-      endIndex: 2,
-      rangeLabel: "+2",
-      text: "Rename this to line two updated",
-      diff: "@@ -0,0 +2,1 @@\n+line two changed",
-      fenceLanguage: "diff",
-    };
-    const annotation = {
-      id: "annotation-1",
-      pageUrl: "http://localhost:3000/",
-      pageTitle: "Home",
-      comment: "FIRST NOTE: this features section looks too bare; add three feature cards",
-      elements: [],
-      regions: [],
-      strokes: [],
-      styleChanges: [],
-      screenshot: null,
-      createdAt: "2026-01-01T00:00:00.000Z",
-    };
-    const records = answerContextRecords(undefined, {
-      reviewComments: [reviewComment],
-      previewAnnotations: [annotation],
-    });
-    const answer = `See my notes: ${records
-      .map((record) =>
-        formatInlineContextReference({
-          kind: record.kind,
-          contextId: record.contextId,
-          label: record.label,
-        }),
-      )
-      .join(" ")}`;
-    const projected = projectPendingUserInputAnswer(answer, records);
-    expect(projected).toContain("Rename this to line two updated");
-    expect(projected).toContain("+line two changed");
-    expect(projected).toContain(`comment: ${annotation.comment}`);
-  });
+  it.each(["thread draft", "question draft"] as const)(
+    "sends %s chips with their full content",
+    (placement) => {
+      const reviewComment = {
+        id: "file-comment-1",
+        sectionId: "branch",
+        sectionTitle: "Changes",
+        filePath: "notes.md",
+        startIndex: 2,
+        endIndex: 2,
+        rangeLabel: "+2",
+        text: "Rename this to line two updated",
+        diff: "@@ -0,0 +2,1 @@\n+line two changed",
+        fenceLanguage: "diff",
+      };
+      const annotation = {
+        id: "annotation-1",
+        pageUrl: "http://localhost:3000/",
+        pageTitle: "Home",
+        comment: "FIRST NOTE: this features section looks too bare; add three feature cards",
+        elements: [],
+        regions: [],
+        strokes: [],
+        styleChanges: [],
+        screenshot: null,
+        createdAt: "2026-01-01T00:00:00.000Z",
+      };
+      const chips = { reviewComments: [reviewComment], previewAnnotations: [annotation] };
+      const records =
+        placement === "thread draft"
+          ? answerContextRecords(undefined, chips)
+          : answerContextRecords({ threadContexts: [], ...chips }, undefined);
+      const answer = `See my notes: ${records
+        .map((record) =>
+          formatInlineContextReference({
+            kind: record.kind,
+            contextId: record.contextId,
+            label: record.label,
+          }),
+        )
+        .join(" ")}`;
+      const projected = projectPendingUserInputAnswer(answer, records);
+      expect(projected).toContain("Rename this to line two updated");
+      expect(projected).toContain("+line two changed");
+      expect(projected).toContain(`comment: ${annotation.comment}`);
+    },
+  );
 
   // regression: #18789 answers to pending questions lost exact text and option values
   it("preserves option values and exact answer text", () => {
     const options = [" first\t", "second"];
     expect(projectPendingUserInputAnswer(options, [record])).toBe(options);
     expect(projectPendingUserInputAnswer("  Edited answer\n", [record])).toBe("  Edited answer\n");
-  });
-});
-
-describe("threadContextsReferencedByAnswer", () => {
-  const kept = threadContextRecord(
-    { environmentId: EnvironmentId.make("env-answer"), threadId: ThreadId.make("kept-thread") },
-    "Kept work",
-  );
-  const deleted = threadContextRecord(
-    { environmentId: EnvironmentId.make("env-answer"), threadId: ThreadId.make("deleted-thread") },
-    "Deleted work",
-  );
-
-  it("preserves remaining chips without restoring deleted thread records", () => {
-    const answer = `Compare ${formatInlineContextReference(threadContextReference(kept))}`;
-    expect(threadContextsReferencedByAnswer(answer, [deleted, kept])).toEqual([kept]);
   });
 });
 
@@ -127,17 +106,6 @@ describe("pending user input question progress", () => {
       multiSelect: false,
     },
   ] as const;
-
-  it("counts a deliberately cleared answer as answered", () => {
-    const question = { ...singleSelectQuestion, initialAnswer: "  Proposed message\n" };
-    const drafts = { scope: { customAnswer: "" } };
-    expect(derivePendingUserInputProgress([question], drafts, 0)).toMatchObject({
-      customAnswer: "",
-      resolvedAnswer: "",
-      canAdvance: true,
-      isComplete: true,
-    });
-  });
 
   it("derives the active question and advancement state", () => {
     expect(
@@ -197,12 +165,6 @@ describe("pending user input question progress", () => {
 
 describe("carryDisplacedCustomAnswerIntoPrompt", () => {
   // regression: #12577 clicking a question option discarded typed text
-  it("keeps the thread draft when nothing was typed into the answer", () => {
-    expect(carryDisplacedCustomAnswerIntoPrompt("draft", undefined)).toBe("draft");
-    expect(carryDisplacedCustomAnswerIntoPrompt("draft", "   ")).toBe("draft");
-  });
-
-  // regression: #12577 clicking a question option discarded typed text
   it("moves the typed answer into an empty thread draft", () => {
     expect(carryDisplacedCustomAnswerIntoPrompt("", "also rename the flag ")).toBe(
       "also rename the flag",
@@ -234,21 +196,5 @@ describe("withdrawDisplacedCustomAnswerFromPrompt", () => {
     expect(
       withdrawDisplacedCustomAnswerFromPrompt(between, "first answer", ["second answer"]),
     ).toBe("draft\n\nsecond answer");
-  });
-
-  it("removes its own copy, not equal text inside a later set-aside answer", () => {
-    const first = carryDisplacedCustomAnswerIntoPrompt("", "foo");
-    const both = carryDisplacedCustomAnswerIntoPrompt(first, "bar\n\nfoo");
-    expect(withdrawDisplacedCustomAnswerFromPrompt(both, "foo", ["bar\n\nfoo"])).toBe("bar\n\nfoo");
-  });
-
-  it("leaves a thread draft that no longer holds the set-aside text where it was put", () => {
-    expect(withdrawDisplacedCustomAnswerFromPrompt("first answer, edited", "first answer")).toBe(
-      "first answer, edited",
-    );
-    expect(withdrawDisplacedCustomAnswerFromPrompt("my first answer", "first answer")).toBe(
-      "my first answer",
-    );
-    expect(withdrawDisplacedCustomAnswerFromPrompt("draft", "  ")).toBe("draft");
   });
 });

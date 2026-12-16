@@ -1,7 +1,7 @@
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { type CSSProperties, type ReactNode, useLayoutEffect } from "react";
+import { type ReactNode, useLayoutEffect } from "react";
 import { cn } from "~/lib/utils";
 import {
   animateSidebarLayoutChanges,
@@ -13,10 +13,8 @@ import { SIDEBAR_SORTABLE_DRAG_DISABLED } from "./SidebarThreadRow";
 function SortableSidebarMarker(props: {
   marker: SidebarListMarker;
   className?: string;
-  style?: CSSProperties;
   children?: ReactNode;
   revealOverflow?: boolean;
-  shiftGuardIgnore?: boolean;
   "data-testid"?: string;
 }) {
   const { node, setNodeRef, transform, transition } = useSortable({
@@ -34,11 +32,9 @@ function SortableSidebarMarker(props: {
     <li
       ref={setNodeRef}
       data-thread-selection-safe
-      data-sidebar-shift-guard-ignore={props.shiftGuardIgnore ? "true" : undefined}
       data-testid={props["data-testid"]}
       className={cn("list-none", props.className)}
       style={{
-        ...props.style,
         transform: CSS.Translate.toString(transform),
         transition: props.marker.endsWith("-placeholder") ? "none" : transition,
         visibility: transform?.scaleY === 0 ? "hidden" : undefined,
@@ -89,7 +85,7 @@ export function SidebarDragBoundary(props: {
     <SortableSidebarMarker
       marker={props.marker}
       data-testid={`sidebar-${props.marker}`}
-      className="pointer-events-none relative mx-0.5 -mb-px h-0"
+      className={cn("pointer-events-none relative mx-0.5 -mb-px", props.visible ? "h-6" : "h-0")}
     >
       {props.visible ? (
         <div className="sidebar-drag-boundary-label absolute inset-x-2 top-1 flex h-4 items-center gap-2">
@@ -114,25 +110,6 @@ export function SidebarDragBoundary(props: {
   );
 }
 
-export function SidebarSearchHeader(props: { hasPinnedAbove: boolean; children: ReactNode }) {
-  return (
-    <SortableSidebarMarker
-      marker="search-header"
-      data-testid="sidebar-search-header"
-      shiftGuardIgnore
-      className={cn(
-        "relative z-[1] pb-2",
-        props.hasPinnedAbove && "sidebar-section-cap mt-1.5 pt-2",
-      )}
-      {...(props.hasPinnedAbove
-        ? { style: { "--sidebar-section-cap-extend": "-2.75rem" } as CSSProperties }
-        : {})}
-    >
-      {props.children}
-    </SortableSidebarMarker>
-  );
-}
-
 export function SidebarSectionHeader(props: {
   marker: "working-header" | "snoozed-header" | "settled-header";
   label: string;
@@ -149,18 +126,11 @@ export function SidebarSectionHeader(props: {
       : props.marker === "snoozed-header"
         ? "snoozed"
         : "settled";
-  const extendCap =
-    props.toggle.expanded && props.count > 0 && !props.dragging
-      ? shelf === "working"
-        ? "-2.75rem"
-        : "-1.5rem"
-      : "0px";
   return (
     <SortableSidebarMarker
       marker={props.marker}
       data-testid={`sidebar-${props.marker}`}
-      className={cn("sidebar-section-cap mt-1.5 h-9", props.className)}
-      style={{ "--sidebar-section-cap-extend": extendCap } as CSSProperties}
+      className={cn("relative mx-0.5 h-8", props.className)}
     >
       <CollapsibleSectionHeader
         data-sidebar-row={`shelf:${shelf}`}

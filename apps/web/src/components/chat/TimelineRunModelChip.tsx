@@ -9,10 +9,10 @@ import {
 } from "@t3tools/contracts";
 import { useAtomValue } from "@effect/atom-react";
 import { formatModelSlugName, resolveSelectableModel } from "@t3tools/shared/model";
-import { msg, useMessages } from "gt-react";
+import { mSource, msg, useMessages } from "gt-react";
 import { memo } from "react";
 
-import { m, type MessageResolver } from "~/i18n/messages";
+import type { MessageResolver } from "~/i18n/messages";
 
 import { usePrimarySettings } from "~/hooks/useSettings";
 import { cn } from "~/lib/utils";
@@ -45,7 +45,7 @@ export function resolveModelTriggerLabel(input: {
   readonly retainedModel?: ModelEsque | undefined;
   readonly resolve?: MessageResolver;
 }) {
-  const resolve = input.resolve ?? m;
+  const resolve = input.resolve ?? mSource;
   const normalizedModel =
     (input.driverKind
       ? resolveSelectableModel(

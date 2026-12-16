@@ -1,8 +1,11 @@
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
-import { msg } from "gt-react";
-import { m, type MessageResolver } from "../../i18n/messages";
-import { resolveSidebarThreadStatus, type SidebarThreadStatus } from "../Sidebar.logic";
+import {
+  resolveThreadListStatus,
+  type ThreadListStatus,
+} from "@t3tools/client-runtime/state/thread-status";
+import { mSource, msg } from "gt-react";
+import type { MessageResolver } from "../../i18n/messages";
 
 export type FollowOnQueueThreadInput = Pick<
   EnvironmentThreadShell,
@@ -28,7 +31,7 @@ export interface FollowOnQueueItem {
   readonly title: string;
   readonly branch: string | null;
   readonly isRunning: boolean;
-  readonly status: SidebarThreadStatus;
+  readonly status: ThreadListStatus;
   readonly startAfterThreadId: ThreadId | null;
 }
 
@@ -59,7 +62,7 @@ export function existingThreadCanQueueBehindPredecessor(
 
 export function isSidebarThreadEligibleForFollowOnQueue(thread: FollowOnQueueThreadInput): boolean {
   if (thread.deletedAt !== null || thread.archivedAt !== null) return false;
-  const status = resolveSidebarThreadStatus(thread);
+  const status = resolveThreadListStatus(thread);
   const runtimeBusy =
     thread.runtime !== null &&
     ["preparing", "queued", "starting", "running", "waiting", "idle"].includes(
@@ -77,9 +80,9 @@ export function isSidebarThreadEligibleForFollowOnQueue(thread: FollowOnQueueThr
 /** Components pass `useMessages()` so the fallback title follows a language switch. */
 export function toFollowOnQueueItem(
   thread: FollowOnQueueThreadInput,
-  resolve: MessageResolver = m,
+  resolve: MessageResolver = mSource,
 ): FollowOnQueueItem {
-  const status = resolveSidebarThreadStatus(thread);
+  const status = resolveThreadListStatus(thread);
   return {
     id: thread.id,
     environmentId: thread.environmentId,
@@ -101,7 +104,7 @@ export function buildFollowOnQueueLists(input: {
   readonly currentThreadId?: ThreadId | null | undefined;
   readonly resolve?: MessageResolver | undefined;
 }): FollowOnQueueLists {
-  const { threads, priorThreadId, currentThreadId = null, resolve = m } = input;
+  const { threads, priorThreadId, currentThreadId = null, resolve = mSource } = input;
   if (priorThreadId === null) {
     return { beforeQueue: [], afterQueue: [] };
   }
